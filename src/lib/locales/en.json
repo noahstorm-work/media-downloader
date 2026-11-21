@@ -1,0 +1,21 @@
+{
+  "app": { "name": "Media Downloader" },
+  "nav": {
+    "home": "Home",
+    "queue": "Queue",
+    "library": "Library",
+    "settings": "Settings"
+  },
+  "home": {
+    "title": "Download",
+    "subtitle": "Paste a YouTube link to get started.",
+    "urlPlaceholder": "https://www.youtube.com/watch?v=...",
+    "download": "Download"
+  },
+  "queue": { "title": "Queue", "empty": "No downloads yet." },
+  "library": {
+    "title": "Library",
+    "empty": "Your downloads will appear here."
+  },
+  "settings": { "title": "Settings" }
+}

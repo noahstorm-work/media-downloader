@@ -1,0 +1,49 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type {
+  AppSettings,
+  DownloadEvent,
+  DownloadItem,
+  EngineStatus,
+  MetadataResult,
+  QueuePlaylistRequest,
+  QueueRequest,
+} from "./types";
+
+export const api = {
+  fetchMetadata: (url: string) =>
+    invoke<MetadataResult>("fetch_metadata", { url }),
+
+  queueDownload: (request: QueueRequest) =>
+    invoke<DownloadItem>("queue_download", { request }),
+
+  queuePlaylist: (request: QueuePlaylistRequest) =>
+    invoke<DownloadItem[]>("queue_playlist", { request }),
+
+  getDownloads: () => invoke<DownloadItem[]>("get_downloads"),
+
+  pauseDownload: (id: string) => invoke<void>("pause_download", { id }),
+
+  resumeDownload: (id: string) => invoke<void>("resume_download", { id }),
+
+  cancelDownload: (id: string) => invoke<void>("cancel_download", { id }),
+
+  removeDownload: (id: string) => invoke<void>("remove_download", { id }),
+
+  clearFinished: () => invoke<void>("clear_finished"),
+
+  getSettings: () => invoke<AppSettings>("get_settings"),
+
+  saveSettings: (value: AppSettings) =>
+    invoke<void>("save_settings", { value }),
+
+  engineStatus: () => invoke<EngineStatus>("engine_status"),
+};
+
+export async function onDownloadEvent(
+  callback: (event: DownloadEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<DownloadEvent>("download:event", (event) => {
+    callback(event.payload);
+  });
+}

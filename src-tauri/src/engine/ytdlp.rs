@@ -1,0 +1,539 @@
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::OnceLock;
+
+use anyhow::{anyhow, bail, Context, Result};
+use regex::Regex;
+use serde_json::Value;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::Command;
+use tokio::sync::mpsc::UnboundedSender;
+use tokio_util::sync::CancellationToken;
+
+use crate::models::{
+    DownloadEvent, FormatInfo, FormatKind, FormatSelection, MediaInfo, MediaKind, MetadataResult,
+    PlaylistInfo, PlaylistItem, SubtitleTrack,
+};
+
+pub struct YtDlp {
+    pub binary: PathBuf,
+    pub ffmpeg: Option<PathBuf>,
+    pub js_runtime: Option<(String, PathBuf)>,
+    pub proxy: parking_lot::RwLock<Option<String>>,
+}
+
+struct Progress {
+    fraction: f64,
+    speed: Option<f64>,
+    eta: Option<i64>,
+    total: Option<i64>,
+}
+
+fn regexes() -> &'static (Regex, Regex, Regex, Regex) {
+    static CELL: OnceLock<(Regex, Regex, Regex, Regex)> = OnceLock::new();
+    CELL.get_or_init(|| {
+        (
+            Regex::new(r"\[download\]\s+([0-9.]+)%").unwrap(),
+            Regex::new(r"of\s+~?\s*([0-9.]+)\s*([KMGTP]?i?B)").unwrap(),
+            Regex::new(r"at\s+~?\s*([0-9.]+)\s*([KMGTP]?i?B)/s").unwrap(),
+            Regex::new(r"ETA\s+(?:(\d+):)?(\d+):(\d+)").unwrap(),
+        )
+    })
+}
+
+fn size_value(num: &str, unit: &str) -> Option<i64> {
+    let n: f64 = num.parse().ok()?;
+    let mult = match unit.to_uppercase().as_str() {
+        "B" => 1.0,
+        "K" | "KIB" => 1024.0,
+        "M" | "MIB" => 1024.0 * 1024.0,
+        "G" | "GIB" => 1024.0 * 1024.0 * 1024.0,
+        "T" | "TIB" => 1024.0f64.powi(4),
+        "P" | "PIB" => 1024.0f64.powi(5),
+        _ => 1.0,
+    };
+    Some((n * mult) as i64)
+}
+
+fn parse_progress(line: &str) -> Option<Progress> {
+    let (pct_re, size_re, speed_re, eta_re) = regexes();
+    let caps = pct_re.captures(line)?;
+    let fraction: f64 = caps.get(1)?.as_str().parse().ok()?;
+    let total = size_re
+        .captures(line)
+        .and_then(|c| size_value(c.get(1)?.as_str(), c.get(2)?.as_str()));
+    let speed = speed_re
+        .captures(line)
+        .and_then(|c| size_value(c.get(1)?.as_str(), c.get(2)?.as_str()));
+    let eta = eta_re.captures(line).map(|c| {
+        let hours = c
+            .get(1)
+            .and_then(|m| m.as_str().parse::<i64>().ok())
+            .unwrap_or(0);
+        let mins = c
+            .get(2)
+            .and_then(|m| m.as_str().parse::<i64>().ok())
+            .unwrap_or(0);
+        let secs = c
+            .get(3)
+            .and_then(|m| m.as_str().parse::<i64>().ok())
+            .unwrap_or(0);
+        hours * 3600 + mins * 60 + secs
+    });
+    Some(Progress {
+        fraction,
+        speed: speed.map(|s| s as f64),
+        eta,
+        total,
+    })
+}
+
+impl YtDlp {
+    pub fn new(
+        binary: PathBuf,
+        ffmpeg: Option<PathBuf>,
+        js_runtime: Option<(String, PathBuf)>,
+        proxy: Option<String>,
+    ) -> Self {
+        Self {
+            binary,
+            ffmpeg,
+            js_runtime,
+            proxy: parking_lot::RwLock::new(proxy),
+        }
+    }
+
+    pub fn set_proxy(&self, proxy: Option<String>) {
+        *self.proxy.write() = proxy;
+    }
+
+    fn base_command(&self) -> Command {
+        let mut cmd = Command::new(&self.binary);
+        cmd.kill_on_drop(true);
+        cmd.stdin(Stdio::null());
+        cmd.env("NO_COLOR", "1");
+        if let Some(ffmpeg) = &self.ffmpeg {
+            cmd.arg("--ffmpeg-location").arg(ffmpeg);
+        }
+        if let Some(proxy) = self.proxy.read().as_ref() {
+            cmd.arg("--proxy").arg(proxy);
+        }
+        if let Some((name, path)) = &self.js_runtime {
+            cmd.arg("--js-runtimes")
+                .arg(format!("{}:{}", name, path.display()));
+        }
+        cmd
+    }
+
+    pub async fn version(&self) -> Result<String> {
+        let out = self
+            .base_command()
+            .arg("--version")
+            .output()
+            .await
+            .context("failed to run yt-dlp --version")?;
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    pub async fn fetch_metadata(&self, url: &str) -> Result<MetadataResult> {
+        let playlist_url = looks_like_playlist(url);
+        let mut cmd = self.base_command();
+        if playlist_url {
+            cmd.arg("--flat-playlist");
+        }
+        let out = cmd
+            .arg("--dump-single-json")
+            .arg("--no-warnings")
+            .arg(url)
+            .output()
+            .await
+            .context("failed to run yt-dlp")?;
+
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            bail!("yt-dlp failed: {}", stderr.trim());
+        }
+
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let value: Value = serde_json::from_str(stdout.trim())
+            .context("could not parse yt-dlp metadata")?;
+
+        let is_playlist = value
+            .get("_type")
+            .and_then(|t| t.as_str())
+            .map(|t| t == "playlist" || t == "multi_video")
+            .unwrap_or(false);
+
+        if is_playlist || value.get("entries").is_some() {
+            return Ok(MetadataResult::Playlist(parse_playlist(&value)));
+        }
+
+        Ok(MetadataResult::Video(parse_video(&value)))
+    }
+
+    pub fn build_args(
+        &self,
+        url: &str,
+        format: &FormatSelection,
+        output_path: &Path,
+        track: Option<(i64, i64)>,
+    ) -> Vec<String> {
+        let mut args: Vec<String> = Vec::new();
+
+        if let Some(custom) = &format.custom_format {
+            if !custom.trim().is_empty() {
+                args.push("-f".into());
+                args.push(custom.trim().to_string());
+            }
+        } else {
+            match format.kind {
+                MediaKind::Video => {
+                    args.push("-f".into());
+                    args.push(video_selector(&format.quality));
+                    if let Some(container) = &format.container {
+                        args.push("--merge-output-format".into());
+                        args.push(container.clone());
+                    }
+                }
+                MediaKind::Audio => {
+                    args.push("-x".into());
+                    args.push("--audio-format".into());
+                    let audio_format = format
+                        .audio_format
+                        .clone()
+                        .unwrap_or_else(|| "mp3".to_string());
+                    args.push(audio_format.clone());
+
+                    let mut pp: Vec<String> = Vec::new();
+                    if let Some(quality) = &format.audio_quality {
+                        let lossless = matches!(audio_format.as_str(), "flac" | "wav");
+                        if quality != "best" && !quality.is_empty() && !lossless {
+                            pp.push(format!("-b:a {}k", quality));
+                        }
+                    }
+                    if let Some((index, total)) = track {
+                        pp.push(format!("-metadata track={}", index));
+                        pp.push(format!("-metadata tracktotal={}", total));
+                    }
+                    if !pp.is_empty() {
+                        args.push("--postprocessor-args".into());
+                        args.push(format!("ExtractAudio:{}", pp.join(" ")));
+                    }
+                }
+            }
+        }
+
+        if track.is_none() {
+            args.push("--no-playlist".into());
+        }
+        if format.write_subtitles {
+            args.push("--write-subs".into());
+            args.push("--write-auto-subs".into());
+            if !format.subtitle_langs.is_empty() {
+                args.push("--sub-langs".into());
+                args.push(format.subtitle_langs.join(","));
+            }
+            args.push("--convert-subs".into());
+            args.push("srt".into());
+        }
+        if format.write_thumbnail {
+            args.push("--write-thumbnail".into());
+        }
+        if format.embed_metadata {
+            args.push("--embed-metadata".into());
+            args.push("--embed-chapters".into());
+            args.push("--embed-thumbnail".into());
+        }
+        if format.sponsorblock {
+            args.push("--sponsorblock-remove".into());
+            args.push("sponsor".into());
+        }
+        if let (Some(start), Some(end)) = (&format.clip_start, &format.clip_end) {
+            args.push("--download-sections".into());
+            args.push(format!("*{}-{}", start, end));
+        }
+
+        args.push("--continue".into());
+        args.push("--no-overwrites".into());
+        args.push("--newline".into());
+        args.push("--progress".into());
+        args.push("--no-colors".into());
+        args.push("--output".into());
+        args.push(output_path.to_string_lossy().to_string());
+        args.push("--".into());
+        args.push(url.to_string());
+        args
+    }
+
+    pub async fn run(
+        &self,
+        id: &str,
+        url: &str,
+        format: &FormatSelection,
+        output_path: &Path,
+        track: Option<(i64, i64)>,
+        tx: &UnboundedSender<DownloadEvent>,
+        cancel: CancellationToken,
+    ) -> Result<PathBuf> {
+        let args = self.build_args(url, format, output_path, track);
+        let mut cmd = self.base_command();
+        cmd.args(&args);
+        cmd.stdout(Stdio::piped());
+        cmd.stderr(Stdio::piped());
+
+        let mut child = cmd.spawn().context("failed to spawn yt-dlp")?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| anyhow!("missing yt-dlp stdout"))?;
+        let mut reader = BufReader::new(stdout).lines();
+
+        let mut raw_log = String::new();
+        let mut total_size: Option<i64> = None;
+
+        loop {
+            tokio::select! {
+                line = reader.next_line() => {
+                    match line {
+                        Ok(Some(line)) => {
+                            raw_log.push_str(&line);
+                            raw_log.push('\n');
+                            let _ = tx.send(DownloadEvent::Log { id: id.to_string(), line: line.clone() });
+                            if let Some(p) = parse_progress(&line) {
+                                let total = p.total.or(total_size);
+                                if total_size.is_none() {
+                                    total_size = p.total;
+                                }
+                                let downloaded = total
+                                    .map(|size| ((size as f64) * (p.fraction / 100.0)) as i64);
+                                let _ = tx.send(DownloadEvent::Progress {
+                                    id: id.to_string(),
+                                    fraction: p.fraction,
+                                    speed: p.speed,
+                                    eta: p.eta,
+                                    downloaded,
+                                    total,
+                                });
+                            }
+                        }
+                        Ok(None) => break,
+                        Err(err) => bail!("failed reading yt-dlp output: {}", err),
+                    }
+                }
+                _ = cancel.cancelled() => {
+                    let _ = child.kill().await;
+                    bail!("cancelled");
+                }
+            }
+        }
+
+        let status = child.wait().await?;
+        if !status.success() {
+            bail!(raw_log);
+        }
+
+        Ok(find_output(output_path)?)
+    }
+}
+
+fn video_selector(quality: &str) -> String {
+    match quality {
+        "best" => "bv*+ba/b".to_string(),
+        q => format!("bv*[height<={}]+ba/b[height<={}]", q, q),
+    }
+}
+
+fn find_output(base: &Path) -> Result<PathBuf> {
+    if base.exists() {
+        return Ok(base.to_path_buf());
+    }
+    let parent = base.parent().ok_or_else(|| anyhow!("output path has no parent"))?;
+    let stem = base
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let mut candidates: Vec<PathBuf> = std::fs::read_dir(parent)?
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| {
+            path.file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default()
+                == stem
+        })
+        .collect();
+    candidates.sort_by_key(|p| p.metadata().and_then(|m| m.modified()).ok());
+    candidates
+        .into_iter()
+        .last()
+        .ok_or_else(|| anyhow!("output file not found"))
+}
+
+fn looks_like_playlist(url: &str) -> bool {
+    let lower = url.to_lowercase();
+    let single_video = lower.contains("watch?v=")
+        || lower.contains("youtu.be/")
+        || lower.contains("/shorts/")
+        || lower.contains("/embed/");
+    if single_video {
+        return false;
+    }
+    lower.contains("list=")
+        || lower.contains("/playlist")
+        || lower.contains("/@")
+        || lower.contains("/channel/")
+        || lower.contains("/user/")
+        || lower.contains("/c/")
+        || lower.contains("/videos")
+        || lower.contains("/streams")
+}
+
+fn playlist_thumbnail(entry: &Value) -> Option<String> {
+    opt_str(entry, "thumbnail").or_else(|| {
+        entry
+            .get("thumbnails")
+            .and_then(|t| t.as_array())
+            .and_then(|list| list.last())
+            .and_then(|thumb| opt_str(thumb, "url"))
+    })
+}
+fn parse_video(value: &Value) -> MediaInfo {
+    let formats = value
+        .get("formats")
+        .and_then(|f| f.as_array())
+        .map(|arr| arr.iter().map(parse_format).collect())
+        .unwrap_or_default();
+
+    let mut subtitles: Vec<SubtitleTrack> = Vec::new();
+    if let Some(map) = value.get("subtitles").and_then(|s| s.as_object()) {
+        for (lang, list) in map {
+            if let Some(arr) = list.as_array() {
+                for item in arr {
+                    subtitles.push(SubtitleTrack {
+                        lang: lang.clone(),
+                        name: item
+                            .get("name")
+                            .and_then(|n| n.as_str())
+                            .map(String::from),
+                        ext: item
+                            .get("ext")
+                            .and_then(|e| e.as_str())
+                            .unwrap_or("vtt")
+                            .to_string(),
+                        auto_generated: false,
+                    });
+                }
+            }
+        }
+    }
+
+    MediaInfo {
+        id: str_field(value, "id"),
+        title: str_field(value, "title"),
+        webpage_url: opt_str(value, "webpage_url").unwrap_or_else(|| {
+            format!("https://www.youtube.com/watch?v={}", str_field(value, "id"))
+        }),
+        uploader: opt_str(value, "uploader"),
+        channel: opt_str(value, "channel"),
+        duration: value.get("duration").and_then(|d| d.as_f64()),
+        thumbnail: opt_str(value, "thumbnail"),
+        upload_date: opt_str(value, "upload_date"),
+        view_count: value.get("view_count").and_then(|v| v.as_i64()),
+        description: opt_str(value, "description"),
+        is_live: value
+            .get("is_live")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        availability: opt_str(value, "availability"),
+        formats,
+        subtitles,
+        playlist_title: opt_str(value, "playlist_title"),
+        playlist_index: value.get("playlist_index").and_then(|v| v.as_i64()),
+        playlist_count: value.get("playlist_count").and_then(|v| v.as_i64()),
+    }
+}
+
+fn parse_playlist(value: &Value) -> PlaylistInfo {
+    let items: Vec<PlaylistItem> = value
+        .get("entries")
+        .and_then(|e| e.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter(|entry| !str_field(entry, "id").is_empty())
+                .enumerate()
+                .map(|(i, entry)| {
+                    let id = str_field(entry, "id");
+                    let webpage_url = opt_str(entry, "url")
+                        .or_else(|| opt_str(entry, "webpage_url"))
+                        .unwrap_or_else(|| format!("https://www.youtube.com/watch?v={}", id));
+                    PlaylistItem {
+                        id: id.clone(),
+                        title: opt_str(entry, "title").unwrap_or(id),
+                        webpage_url,
+                        duration: entry.get("duration").and_then(|d| d.as_f64()),
+                        thumbnail: playlist_thumbnail(entry),
+                        uploader: opt_str(entry, "uploader"),
+                        index: entry
+                            .get("playlist_index")
+                            .and_then(|v| v.as_i64())
+                            .unwrap_or(i as i64 + 1),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    PlaylistInfo {
+        id: str_field(value, "id"),
+        title: opt_str(value, "title").unwrap_or_else(|| "Playlist".to_string()),
+        uploader: opt_str(value, "uploader"),
+        item_count: value
+            .get("playlist_count")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(items.len() as i64),
+        items,
+    }
+}
+
+fn parse_format(value: &Value) -> FormatInfo {
+    let vcodec = opt_str(value, "vcodec").unwrap_or_else(|| "none".to_string());
+    let acodec = opt_str(value, "acodec").unwrap_or_else(|| "none".to_string());
+    let has_video = vcodec != "none" && !vcodec.is_empty();
+    let has_audio = acodec != "none" && !acodec.is_empty();
+    let kind = match (has_video, has_audio) {
+        (true, true) => FormatKind::VideoAudio,
+        (true, false) => FormatKind::Video,
+        (false, true) => FormatKind::Audio,
+        (false, false) => FormatKind::Video,
+    };
+    let height = value.get("height").and_then(|h| h.as_i64());
+    let quality = opt_str(value, "format_note")
+        .or_else(|| height.map(|h| format!("{}p", h)))
+        .unwrap_or_default();
+
+    FormatInfo {
+        format_id: str_field(value, "format_id"),
+        ext: str_field(value, "ext"),
+        resolution: opt_str(value, "resolution"),
+        width: value.get("width").and_then(|w| w.as_i64()),
+        height,
+        fps: value.get("fps").and_then(|f| f.as_f64()),
+        vcodec: Some(vcodec),
+        acodec: Some(acodec),
+        abr: value.get("abr").and_then(|a| a.as_f64()),
+        filesize: value.get("filesize").and_then(|f| f.as_i64()),
+        filesize_approx: value.get("filesize_approx").and_then(|f| f.as_i64()),
+        quality,
+        kind,
+    }
+}
+
+fn str_field(value: &Value, key: &str) -> String {
+    opt_str(value, key).unwrap_or_default()
+}
+
+fn opt_str(value: &Value, key: &str) -> Option<String> {
+    value
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+}

@@ -1,0 +1,254 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaKind {
+    Video,
+    Audio,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadStatus {
+    Queued,
+    Downloading,
+    Paused,
+    Completed,
+    Failed,
+    Cancelled,
+}
+
+impl DownloadStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            DownloadStatus::Queued => "queued",
+            DownloadStatus::Downloading => "downloading",
+            DownloadStatus::Paused => "paused",
+            DownloadStatus::Completed => "completed",
+            DownloadStatus::Failed => "failed",
+            DownloadStatus::Cancelled => "cancelled",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FormatKind {
+    Video,
+    Audio,
+    VideoAudio,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormatInfo {
+    pub format_id: String,
+    pub ext: String,
+    pub resolution: Option<String>,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub fps: Option<f64>,
+    pub vcodec: Option<String>,
+    pub acodec: Option<String>,
+    pub abr: Option<f64>,
+    pub filesize: Option<i64>,
+    pub filesize_approx: Option<i64>,
+    pub quality: String,
+    pub kind: FormatKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleTrack {
+    pub lang: String,
+    pub name: Option<String>,
+    pub ext: String,
+    pub auto_generated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaInfo {
+    pub id: String,
+    pub title: String,
+    pub webpage_url: String,
+    pub uploader: Option<String>,
+    pub channel: Option<String>,
+    pub duration: Option<f64>,
+    pub thumbnail: Option<String>,
+    pub upload_date: Option<String>,
+    pub view_count: Option<i64>,
+    pub description: Option<String>,
+    pub is_live: bool,
+    pub availability: Option<String>,
+    pub formats: Vec<FormatInfo>,
+    pub subtitles: Vec<SubtitleTrack>,
+    pub playlist_title: Option<String>,
+    pub playlist_index: Option<i64>,
+    pub playlist_count: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistItem {
+    pub id: String,
+    pub title: String,
+    pub webpage_url: String,
+    pub duration: Option<f64>,
+    pub thumbnail: Option<String>,
+    pub uploader: Option<String>,
+    pub index: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistInfo {
+    pub id: String,
+    pub title: String,
+    pub uploader: Option<String>,
+    pub item_count: i64,
+    pub items: Vec<PlaylistItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MetadataResult {
+    Video(MediaInfo),
+    Playlist(PlaylistInfo),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormatSelection {
+    pub kind: MediaKind,
+    pub quality: String,
+    pub container: Option<String>,
+    pub audio_format: Option<String>,
+    pub audio_quality: Option<String>,
+    pub custom_format: Option<String>,
+    pub write_subtitles: bool,
+    pub subtitle_langs: Vec<String>,
+    pub write_thumbnail: bool,
+    pub embed_metadata: bool,
+    pub sponsorblock: bool,
+    pub clip_start: Option<String>,
+    pub clip_end: Option<String>,
+}
+
+impl Default for FormatSelection {
+    fn default() -> Self {
+        Self {
+            kind: MediaKind::Video,
+            quality: "best".to_string(),
+            container: Some("mp4".to_string()),
+            audio_format: Some("mp3".to_string()),
+            audio_quality: Some("best".to_string()),
+            custom_format: None,
+            write_subtitles: false,
+            subtitle_langs: Vec::new(),
+            write_thumbnail: false,
+            embed_metadata: true,
+            sponsorblock: false,
+            clip_start: None,
+            clip_end: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadItem {
+    pub id: String,
+    pub url: String,
+    pub title: Option<String>,
+    pub thumbnail: Option<String>,
+    pub uploader: Option<String>,
+    pub duration: Option<f64>,
+    pub status: DownloadStatus,
+    pub progress: f64,
+    pub speed: Option<f64>,
+    pub eta: Option<i64>,
+    pub total_size: Option<i64>,
+    pub downloaded_size: Option<i64>,
+    pub format: FormatSelection,
+    pub output_path: Option<String>,
+    pub error: Option<String>,
+    pub playlist_id: Option<String>,
+    pub playlist_index: Option<i64>,
+    pub playlist_title: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub raw_log: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase", tag = "type", content = "data")]
+pub enum DownloadEvent {
+    Started {
+        id: String,
+        total_size: Option<i64>,
+    },
+    Progress {
+        id: String,
+        fraction: f64,
+        speed: Option<f64>,
+        eta: Option<i64>,
+        downloaded: Option<i64>,
+        total: Option<i64>,
+    },
+    Status {
+        id: String,
+        status: DownloadStatus,
+    },
+    Completed {
+        id: String,
+        output_path: String,
+    },
+    Failed {
+        id: String,
+        error: String,
+        raw_log: String,
+    },
+    Log {
+        id: String,
+        line: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    pub download_dir: String,
+    pub filename_pattern: String,
+    pub playlist_filename_pattern: String,
+    pub playlist_index_prefix: bool,
+    pub playlist_prefix_template: String,
+    pub concurrency: i64,
+    pub bandwidth_limit: Option<String>,
+    pub proxy: Option<String>,
+    pub default_format: FormatSelection,
+    pub create_m3u8: bool,
+    pub theme: String,
+    pub language: String,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            download_dir: dirs::download_dir()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|| ".".to_string()),
+            filename_pattern: "{uploader}/{title}".to_string(),
+            playlist_filename_pattern: "{uploader}/{playlist}/{index} - {title}".to_string(),
+            playlist_index_prefix: true,
+            playlist_prefix_template: "{index} - {title}".to_string(),
+            concurrency: 3,
+            bandwidth_limit: None,
+            proxy: None,
+            default_format: FormatSelection::default(),
+            create_m3u8: true,
+            theme: "system".to_string(),
+            language: "en".to_string(),
+        }
+    }
+}
