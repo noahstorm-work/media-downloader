@@ -1,0 +1,156 @@
+import type { Page } from "@playwright/test";
+
+export const MOCK_VIDEO = {
+  id: "dQw4w9WgXcQ",
+  title: "Sample Video Title",
+  webpageUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  uploader: "Sample Channel",
+  duration: 213,
+  thumbnail: "",
+  isLive: false,
+  formats: [
+    {
+      formatId: "137",
+      ext: "mp4",
+      height: 1080,
+      width: 1920,
+      fps: 30,
+      vcodec: "avc1",
+      acodec: "none",
+      quality: "1080p",
+      kind: "video",
+    },
+  ],
+  subtitles: [],
+};
+
+export interface MockDownload {
+  id: string;
+  url: string;
+  title?: string;
+  status: string;
+  outputPath?: string;
+}
+
+/**
+ * The app talks to the Rust backend through `window.__TAURI_INTERNALS__`.
+ * Installing a fake bridge before any app script runs lets Playwright drive
+ * the real UI in a plain browser: no Tauri window needed.
+ */
+export async function installTauriMock(page: Page): Promise<void> {
+  await page.addInitScript((video) => {
+    const downloads: MockDownload[] = [];
+    const callbacks = new Map<number, (event: unknown) => void>();
+    let nextId = 1;
+
+    const settings = {
+      downloadDir: "C:\\Users\\test\\Downloads",
+      filenamePattern: "{uploader}/{title}",
+      playlistFilenamePattern: "{uploader}/{playlist}/{index} - {title}",
+      playlistIndexPrefix: true,
+      concurrency: 3,
+      bandwidthLimit: "",
+      proxy: "",
+      defaultFormat: {
+        kind: "video",
+        quality: "best",
+        container: "mp4",
+        audioFormat: "mp3",
+        audioQuality: "best",
+        writeSubtitles: false,
+        subtitleLangs: [],
+        writeThumbnail: false,
+        embedMetadata: true,
+        sponsorblock: false,
+      },
+      createM3u8: true,
+      theme: "system",
+      language: "en",
+    };
+
+    const responses: Record<string, () => unknown> = {
+      get_downloads: () => downloads,
+      get_settings: () => settings,
+      save_settings: () => null,
+      engine_status: () => ({
+        ytDlp: "C:\\bin\\yt-dlp.exe",
+        ffmpeg: "C:\\bin\\ffmpeg.exe",
+        jsRuntime: "C:\\Program Files\\nodejs\\node.exe",
+        jsRuntimeName: "node",
+        ytDlpVersion: "2026.10.26",
+        ffmpegVersion: "9.1",
+        jsRuntimeVersion: "v24.0.0",
+      }),
+      fetch_metadata: () => ({ video }),
+      queue_download: () => {
+        const item: MockDownload = {
+          id: `item-${nextId}`,
+          url: video.webpageUrl,
+          title: video.title,
+          thumbnail: "",
+          uploader: video.uploader,
+          duration: video.duration,
+          status: "queued",
+          progress: 0,
+          totalSize: 1_000_000,
+          downloadedSize: 0,
+          format: settings.defaultFormat,
+          playlistTitle: undefined,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          rawLog: "",
+        } as unknown as MockDownload;
+        nextId += 1;
+        downloads.push(item);
+        return item;
+      },
+      queue_playlist: () => [],
+      pause_download: () => null,
+      resume_download: () => null,
+      cancel_download: () => null,
+      remove_download: () => null,
+      clear_finished: () => null,
+    };
+
+    // Test-only handles; see tests/e2e/global.d.ts.
+    window.__downloads = downloads;
+    window.__emit = (payload: unknown) => {
+      for (const handler of callbacks.values()) {
+        handler({ payload });
+      }
+    };
+
+    window.__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === "plugin:event|listen") {
+          const id = nextId;
+          nextId += 1;
+          const handler = callbacks.get((args?.handler as number) ?? -1);
+          if (handler) {
+            callbacks.set(id, handler);
+          }
+          return id;
+        }
+        const key = cmd.replace(/^plugin:[a-z-]+\|/, "");
+        const handler = responses[key];
+        if (!handler) {
+          throw new Error(`unmocked command: ${key}`);
+        }
+        return handler();
+      },
+      transformCallback: (callback: (event: unknown) => void) => {
+        const id = nextId;
+        nextId += 1;
+        callbacks.set(id, callback);
+        return id;
+      },
+      unregisterCallback: (id: number) => {
+        callbacks.delete(id);
+      },
+      unregisterListener: (id: number) => {
+        callbacks.delete(id);
+      },
+      convertFileSrc: (path: string) => path,
+    };
+  }, MOCK_VIDEO);
+}

@@ -125,21 +125,13 @@ impl YtDlp {
         cmd
     }
 
-    pub async fn version(&self) -> Result<String> {
-        let out = self
-            .base_command()
-            .arg("--version")
-            .output()
-            .await
-            .context("failed to run yt-dlp --version")?;
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-    }
-
     pub async fn fetch_metadata(&self, url: &str) -> Result<MetadataResult> {
         let playlist_url = looks_like_playlist(url);
         let mut cmd = self.base_command();
         if playlist_url {
             cmd.arg("--flat-playlist");
+        } else {
+            cmd.arg("--no-playlist");
         }
         let out = cmd
             .arg("--dump-single-json")
@@ -177,6 +169,7 @@ impl YtDlp {
         format: &FormatSelection,
         output_path: &Path,
         track: Option<(i64, i64)>,
+        limit_rate: Option<&str>,
     ) -> Vec<String> {
         let mut args: Vec<String> = Vec::new();
 
@@ -204,28 +197,28 @@ impl YtDlp {
                         .unwrap_or_else(|| "mp3".to_string());
                     args.push(audio_format.clone());
 
-                    let mut pp: Vec<String> = Vec::new();
                     if let Some(quality) = &format.audio_quality {
                         let lossless = matches!(audio_format.as_str(), "flac" | "wav");
                         if quality != "best" && !quality.is_empty() && !lossless {
-                            pp.push(format!("-b:a {}k", quality));
+                            args.push("--postprocessor-args".into());
+                            args.push(format!("ExtractAudio:-b:a {}k", quality));
                         }
-                    }
-                    if let Some((index, total)) = track {
-                        pp.push(format!("-metadata track={}", index));
-                        pp.push(format!("-metadata tracktotal={}", total));
-                    }
-                    if !pp.is_empty() {
-                        args.push("--postprocessor-args".into());
-                        args.push(format!("ExtractAudio:{}", pp.join(" ")));
                     }
                 }
             }
         }
 
-        if track.is_none() {
-            args.push("--no-playlist".into());
+        // Every queued entry is an individual video, even when it came from a
+        // playlist, so never let yt-dlp expand it into the full playlist again.
+        args.push("--no-playlist".into());
+
+        // yt-dlp maps track_number -> the audio/video "track" tag, which keeps
+        // playlist order when files are imported into a music player.
+        if let Some((index, total)) = track {
+            args.push("--parse-metadata".into());
+            args.push(format!("{}/{}:track_number", index, total));
         }
+
         if format.write_subtitles {
             args.push("--write-subs".into());
             args.push("--write-auto-subs".into());
@@ -242,7 +235,11 @@ impl YtDlp {
         if format.embed_metadata {
             args.push("--embed-metadata".into());
             args.push("--embed-chapters".into());
-            args.push("--embed-thumbnail".into());
+            // Cover art is only supported by some containers. Asking for it on
+            // WAV/WebM/Opus can make an otherwise fine download fail.
+            if supports_embedded_thumbnail(format) {
+                args.push("--embed-thumbnail".into());
+            }
         }
         if format.sponsorblock {
             args.push("--sponsorblock-remove".into());
@@ -251,6 +248,12 @@ impl YtDlp {
         if let (Some(start), Some(end)) = (&format.clip_start, &format.clip_end) {
             args.push("--download-sections".into());
             args.push(format!("*{}-{}", start, end));
+        }
+        if let Some(rate) = limit_rate {
+            if !rate.trim().is_empty() {
+                args.push("--limit-rate".into());
+                args.push(rate.trim().to_string());
+            }
         }
 
         args.push("--continue".into());
@@ -272,16 +275,21 @@ impl YtDlp {
         format: &FormatSelection,
         output_path: &Path,
         track: Option<(i64, i64)>,
+        limit_rate: Option<&str>,
         tx: &UnboundedSender<DownloadEvent>,
         cancel: CancellationToken,
     ) -> Result<PathBuf> {
-        let args = self.build_args(url, format, output_path, track);
+        let args = self.build_args(url, format, output_path, track, limit_rate);
         let mut cmd = self.base_command();
         cmd.args(&args);
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
 
         let mut child = cmd.spawn().context("failed to spawn yt-dlp")?;
+        let _ = tx.send(DownloadEvent::Started {
+            id: id.to_string(),
+            total_size: None,
+        });
         let stdout = child
             .stdout
             .take()
@@ -336,6 +344,23 @@ impl YtDlp {
     }
 }
 
+fn supports_embedded_thumbnail(format: &FormatSelection) -> bool {
+    if format
+        .custom_format
+        .as_ref()
+        .is_some_and(|value| !value.trim().is_empty())
+    {
+        return false;
+    }
+    match format.kind {
+        MediaKind::Audio => matches!(
+            format.audio_format.as_deref(),
+            Some("mp3") | Some("m4a") | Some("flac")
+        ),
+        MediaKind::Video => matches!(format.container.as_deref(), Some("mp4") | Some("mkv")),
+    }
+}
+
 fn video_selector(quality: &str) -> String {
     match quality {
         "best" => "bv*+ba/b".to_string(),
@@ -352,15 +377,53 @@ fn find_output(base: &Path) -> Result<PathBuf> {
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
+    let expected_ext = base
+        .extension()
+        .map(|s| s.to_string_lossy().to_lowercase());
+    // yt-dlp writes thumbnails, subtitles and info files next to the media.
+    // Never mistake one of those for the downloaded track.
+    let sidecars = [
+        "vtt", "srt", "ass", "lrc", "webp", "jpg", "jpeg", "png", "json", "description",
+        "part", "ytdl", "temp",
+    ];
+
     let mut candidates: Vec<PathBuf> = std::fs::read_dir(parent)?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .filter(|path| {
-            path.file_stem()
+            if !path.is_file() {
+                return false;
+            }
+            let path_stem = path
+                .file_stem()
                 .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_default()
-                == stem
+                .unwrap_or_default();
+            if path_stem != stem {
+                return false;
+            }
+            let ext = path
+                .extension()
+                .map(|s| s.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            !sidecars.contains(&ext.as_str())
         })
         .collect();
+
+    if let Some(expected) = &expected_ext {
+        let matching: Vec<PathBuf> = candidates
+            .iter()
+            .filter(|path| {
+                path.extension()
+                    .map(|s| s.to_string_lossy().to_lowercase())
+                    .as_deref()
+                    == Some(expected.as_str())
+            })
+            .cloned()
+            .collect();
+        if !matching.is_empty() {
+            candidates = matching;
+        }
+    }
+
     candidates.sort_by_key(|p| p.metadata().and_then(|m| m.modified()).ok());
     candidates
         .into_iter()
@@ -536,4 +599,90 @@ fn opt_str(value: &Value, key: &str) -> Option<String> {
         .get(key)
         .and_then(|v| v.as_str())
         .map(|s| s.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{FormatSelection, MediaKind};
+
+    fn ytdlp() -> YtDlp {
+        YtDlp::new(PathBuf::from("yt-dlp"), None, None, None)
+    }
+
+    fn video_format() -> FormatSelection {
+        FormatSelection::default()
+    }
+
+    #[test]
+    fn video_args_keep_playlist_order_and_single_video() {
+        let args = ytdlp().build_args(
+            "https://example.com/watch?v=x",
+            &video_format(),
+            Path::new("out.mp4"),
+            Some((3, 10)),
+            Some("4M"),
+        );
+        assert!(args.contains(&"--no-playlist".to_string()));
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--parse-metadata" && w[1] == "3/10:track_number"));
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--limit-rate" && w[1] == "4M"));
+        assert!(args.contains(&"out.mp4".to_string()));
+    }
+
+    #[test]
+    fn audio_args_set_bitrate_and_track() {
+        let mut format = video_format();
+        format.kind = MediaKind::Audio;
+        format.audio_format = Some("mp3".into());
+        format.audio_quality = Some("192".into());
+        let args = ytdlp().build_args(
+            "u",
+            &format,
+            Path::new("out.mp3"),
+            Some((2, 5)),
+            None,
+        );
+        assert!(args.contains(&"-x".to_string()));
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--audio-format" && w[1] == "mp3"));
+        assert!(args.windows(2).any(|w| {
+            w[0] == "--postprocessor-args" && w[1] == "ExtractAudio:-b:a 192k"
+        }));
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--parse-metadata" && w[1] == "2/5:track_number"));
+    }
+
+    #[test]
+    fn no_track_metadata_for_single_videos() {
+        let args = ytdlp().build_args(
+            "u",
+            &video_format(),
+            Path::new("out.mp4"),
+            None,
+            None,
+        );
+        assert!(!args.iter().any(|a| a == "--parse-metadata"));
+    }
+
+    #[test]
+    fn find_output_ignores_sidecars() {
+        let dir = std::env::temp_dir().join(format!("md-find-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let media = dir.join("Title.mp4");
+        std::fs::write(&media, b"media").unwrap();
+        std::fs::write(dir.join("Title.webp"), b"thumb").unwrap();
+        std::fs::write(dir.join("Title.en.vtt"), b"subs").unwrap();
+
+        // Ask for a container yt-dlp did not produce; it must still pick the
+        // media file rather than the thumbnail.
+        let found = find_output(&dir.join("Title.mkv")).unwrap();
+        assert_eq!(found, media);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

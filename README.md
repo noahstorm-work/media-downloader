@@ -6,15 +6,19 @@ powered by **yt-dlp**.
 
 ## Features
 
-- Download a single video or an entire playlist from a URL.
+- Download a single video or an entire playlist from a URL, choosing which entries to keep.
 - Video formats: **MP4 / MKV / WebM** (360p up to 4K/8K, or best).
 - Audio-only extraction: **MP3 / M4A / AAC / OPUS / FLAC / WAV** with bitrate control.
-- Playlist order is preserved: files are zero-padded (`01 - Title.mp4`), audio gets
-  `track`/`tracktotal` tags, and an optional `playlist.m3u8` is generated.
-- Queue with pause / resume / cancel, concurrent downloads, and resume of partial files.
-- Library with search, tags and storage info; history survives restarts.
-- Download Doctor: plain-language explanations and one-click fixes for common yt-dlp errors.
-- Light / dark theme, full keyboard support, open source (MIT).
+- Playlist order is preserved three ways: zero-padded filenames (`01 - Title.mp4`), a
+  `track` tag in the media metadata, and an optional `<playlist>.m3u8` written next to the files.
+- Queue with pause / resume / cancel, concurrency limits, bandwidth caps and resume of partial files.
+- Library with search, tags and storage info; history survives restarts via SQLite.
+- Download Doctor: plain-language explanations and one-click fixes for common yt-dlp errors,
+  plus a collapsible raw log.
+- Desktop notifications on completion or failure, a native confirm dialog for destructive actions,
+  light / dark / system theme and full i18n support (English today, more languages welcome).
+- Keyboard shortcuts: `Ctrl+1..4` switch tabs, `Ctrl+L` focuses the URL field.
+- Open source (MIT).
 
 ## Tech stack
 
@@ -23,7 +27,7 @@ powered by **yt-dlp**.
 | Shell    | Tauri v2 (Rust)                                     |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui |
 | State    | Zustand, TanStack Query                             |
-| Engine   | yt-dlp + ffmpeg + Deno (JS challenge runtime)       |
+| Engine   | yt-dlp + ffmpeg + Deno or Node.js (JS runtime)      |
 | Storage  | SQLite (rusqlite)                                   |
 
 ## Prerequisites
@@ -33,6 +37,10 @@ powered by **yt-dlp**.
 - On Windows: Visual Studio C++ Build Tools
 - On Linux: `libwebkit2gtk-4.1-dev libgtk-3-dev libappindicator3-dev librsvg2-dev patchelf`
 - On macOS: Xcode Command Line Tools
+- Engine binaries: drop `yt-dlp`, `ffmpeg` and `ffprobe` into
+  `%APPDATA%\media-downloader\bin` (Windows) or `~/.local/share/media-downloader/bin`
+  (Linux/macOS). They are also picked up from your `PATH`. A JS runtime (Deno preferred,
+  Node.js works) is required for YouTube's signature challenge.
 
 ## Getting started
 
@@ -49,31 +57,38 @@ pnpm tauri build
 
 ## Scripts
 
-| Command            | Description                       |
-| ------------------ | --------------------------------- |
-| `pnpm dev`         | Start the Vite dev server         |
-| `pnpm build`       | Type-check and build the frontend |
-| `pnpm tauri dev`   | Run the app in development        |
-| `pnpm tauri build` | Build production installers       |
-| `pnpm lint`        | ESLint                            |
-| `pnpm format`      | Prettier                          |
-| `pnpm typecheck`   | TypeScript type-check             |
-| `pnpm test`        | Unit tests (Vitest)               |
-| `pnpm test:e2e`    | End-to-end tests (Playwright)     |
+| Command                  | Description                                        |
+| ------------------------ | -------------------------------------------------- |
+| `pnpm dev`               | Start the Vite dev server                          |
+| `pnpm build`             | Type-check and build the frontend                  |
+| `pnpm tauri dev`         | Run the app in development                         |
+| `pnpm tauri build`       | Build production installers                        |
+| `pnpm lint`              | ESLint                                             |
+| `pnpm format`            | Prettier                                           |
+| `pnpm typecheck`         | TypeScript type-check                              |
+| `pnpm test`              | Unit tests (Vitest)                                |
+| `pnpm test:e2e`          | End-to-end tests (Playwright, mocked Tauri bridge) |
+| `cmd /c build-check.bat` | `cargo check` with the MSVC environment            |
+| `cmd /c test-check.bat`  | `cargo test` with the MSVC environment             |
+| `cmd /c smoke-check.bat` | Real download smoke tests (needs network)          |
+
+The smoke tests under `src-tauri/tests/` are ignored by default so CI stays offline.
+They exercise the real yt-dlp pipeline against a short Creative Commons clip.
 
 ## Project structure
 
 ```
 src/                     Frontend (React)
-  components/            UI primitives and feature components
+  components/            UI primitives, layout, error boundary, feature components
   features/              Home, Queue, Library, Settings
-  stores/                Zustand stores
-  lib/                   Tauri bindings, types, helpers
+  stores/                Zustand stores (downloads, settings, theme)
+  lib/                   Tauri bindings, types, helpers, i18n
 src-tauri/               Rust backend
   src/commands/          Tauri commands
   src/engine/            yt-dlp wrapper, download manager, organizer
   src/db/                SQLite layer
-tests/e2e/               Playwright tests
+  tests/                 Ignored end-to-end engine smoke tests
+tests/e2e/               Playwright UI tests with a mocked Tauri IPC bridge
 ```
 
 ## Notes

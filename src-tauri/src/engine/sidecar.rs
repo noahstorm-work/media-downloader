@@ -20,7 +20,10 @@ pub fn resource_bin_dir(app: &AppHandle) -> Option<PathBuf> {
 pub fn find_binary(app: &AppHandle, name: &str) -> Option<PathBuf> {
     let exe = format!("{}{}", name, std::env::consts::EXE_SUFFIX);
 
-    let bundled = [bin_dir().map(|d| d.join(&exe)), resource_bin_dir(app).map(|d| d.join(&exe))];
+    let bundled = [
+        bin_dir().map(|d| d.join(&exe)),
+        resource_bin_dir(app).map(|d| d.join(&exe)),
+    ];
     for candidate in bundled.into_iter().flatten() {
         if candidate.is_file() {
             return Some(candidate);
@@ -39,13 +42,21 @@ pub fn find_binary(app: &AppHandle, name: &str) -> Option<PathBuf> {
     None
 }
 
+/// Prefer Deno for yt-dlp's signature solving, but fall back to Node.js.
+pub fn find_js_runtime(app: &AppHandle) -> Option<(String, PathBuf)> {
+    find_binary(app, "deno")
+        .map(|path| ("deno".to_string(), path))
+        .or_else(|| find_binary(app, "node").map(|path| ("node".to_string(), path)))
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineStatus {
     pub yt_dlp: Option<String>,
     pub ffmpeg: Option<String>,
-    pub deno: Option<String>,
+    pub js_runtime: Option<String>,
+    pub js_runtime_name: Option<String>,
     pub yt_dlp_version: Option<String>,
     pub ffmpeg_version: Option<String>,
-    pub deno_version: Option<String>,
+    pub js_runtime_version: Option<String>,
 }

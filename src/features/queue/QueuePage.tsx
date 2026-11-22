@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   FileVideo,
   FolderOpen,
@@ -8,29 +9,30 @@ import {
   X,
 } from "lucide-react";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { confirm } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { useDownloadStore } from "@/stores/downloadStore";
-import type { DownloadItem, DownloadStatus } from "@/lib/types";
-
-const STATUS_LABEL: Record<DownloadStatus, string> = {
-  queued: "Queued",
-  downloading: "Downloading",
-  paused: "Paused",
-  completed: "Completed",
-  failed: "Failed",
-  cancelled: "Cancelled",
-};
+import type { DownloadItem } from "@/lib/types";
 
 export function QueuePage() {
+  const { t } = useTranslation();
   const items = useDownloadStore((state) => state.items);
   const pause = useDownloadStore((state) => state.pause);
   const resume = useDownloadStore((state) => state.resume);
   const cancel = useDownloadStore((state) => state.cancel);
   const remove = useDownloadStore((state) => state.remove);
   const clearFinished = useDownloadStore((state) => state.clearFinished);
+
+  const clearHistory = async () => {
+    const ok = await confirm(t("queue.clearConfirm"), {
+      title: t("queue.clearHistory"),
+      kind: "warning",
+    });
+    if (ok) await clearFinished();
+  };
 
   const active = items.filter(
     (item) =>
@@ -49,31 +51,28 @@ export function QueuePage() {
     <div className="mx-auto max-w-5xl space-y-6 p-8">
       <header className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Queue</h1>
+          <h1 className="text-2xl font-semibold">{t("queue.title")}</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            {active.length} active · {finished.length} finished
+            {t("queue.summary", {
+              active: active.length,
+              finished: finished.length,
+            })}
           </p>
         </div>
         {finished.length > 0 && (
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              if (
-                window.confirm("Clear all finished downloads from the list?")
-              ) {
-                void clearFinished();
-              }
-            }}
+            onClick={() => void clearHistory()}
           >
-            <Trash2 /> Clear history
+            <Trash2 /> {t("queue.clearHistory")}
           </Button>
         )}
       </header>
 
       {items.length === 0 && (
         <p className="border-border text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-          No downloads yet. Paste a link on the Home tab to get started.
+          {t("queue.empty")}
         </p>
       )}
 
@@ -92,7 +91,9 @@ export function QueuePage() {
 
       {finished.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-muted-foreground text-sm font-medium">History</h2>
+          <h2 className="text-muted-foreground text-sm font-medium">
+            {t("queue.history")}
+          </h2>
           {finished.map((item) => (
             <QueueRow
               key={item.id}
@@ -122,6 +123,7 @@ function QueueRow({
   onCancel: () => void;
   onRemove: () => void;
 }) {
+  const { t } = useTranslation();
   const isAudio = item.format.kind === "audio";
   const Icon = isAudio ? Music : FileVideo;
   const progress = Math.max(0, Math.min(100, item.progress));
@@ -156,11 +158,13 @@ function QueueRow({
                 item.status === "cancelled" && "bg-muted text-muted-foreground",
               )}
             >
-              {STATUS_LABEL[item.status]}
+              {t(`status.${item.status}` as const)}
             </span>
           </div>
           <p className="text-muted-foreground mt-0.5 truncate text-xs">
-            {item.uploader ?? "Unknown"} · {isAudio ? "Audio" : "Video"}
+            {item.uploader ?? t("common.unknown")} ·{" "}
+            {isAudio ? t("common.audio") : t("common.video")}
+            {item.playlistTitle ? ` · ${item.playlistTitle}` : ""}
             {item.totalSize ? ` · ${formatBytes(item.totalSize)}` : ""}
           </p>
 
@@ -188,9 +192,11 @@ function QueueRow({
               <p className="line-clamp-2 text-xs text-red-600">{item.error}</p>
               <DownloadDoctor rawLog={item.rawLog} itemId={item.id} />
               <details className="text-muted-foreground text-xs">
-                <summary className="cursor-pointer">Raw log</summary>
+                <summary className="cursor-pointer">
+                  {t("queue.rawLog")}
+                </summary>
                 <pre className="bg-muted mt-1 max-h-40 overflow-auto rounded p-2 whitespace-pre-wrap">
-                  {item.rawLog || "No output recorded."}
+                  {item.rawLog || t("queue.noOutput")}
                 </pre>
               </details>
             </div>
@@ -203,7 +209,7 @@ function QueueRow({
               variant="ghost"
               size="icon"
               onClick={onPause}
-              aria-label="Pause"
+              aria-label={t("queue.pause")}
             >
               <Pause />
             </Button>
@@ -213,7 +219,7 @@ function QueueRow({
               variant="ghost"
               size="icon"
               onClick={onResume}
-              aria-label="Resume"
+              aria-label={t("queue.resume")}
             >
               <Play />
             </Button>
@@ -223,7 +229,7 @@ function QueueRow({
               variant="ghost"
               size="icon"
               onClick={onCancel}
-              aria-label="Cancel"
+              aria-label={t("queue.cancel")}
             >
               <X />
             </Button>
@@ -233,7 +239,7 @@ function QueueRow({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Open file"
+                aria-label={t("queue.openFile")}
                 onClick={() => void openPath(item.outputPath!)}
               >
                 <FileVideo />
@@ -241,7 +247,7 @@ function QueueRow({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Reveal in folder"
+                aria-label={t("queue.revealInFolder")}
                 onClick={() => void revealItemInDir(item.outputPath!)}
               >
                 <FolderOpen />
@@ -252,7 +258,7 @@ function QueueRow({
             variant="ghost"
             size="icon"
             onClick={onRemove}
-            aria-label="Remove"
+            aria-label={t("common.remove")}
           >
             <Trash2 />
           </Button>

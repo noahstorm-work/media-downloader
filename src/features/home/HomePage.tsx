@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ClipboardPaste, Download, Loader2 } from "lucide-react";
@@ -20,6 +21,7 @@ function isVideo(result: MetadataResult): result is { video: MediaInfo } {
 }
 
 export function HomePage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
@@ -34,14 +36,14 @@ export function HomePage() {
       const text = await navigator.clipboard.readText();
       if (text) setUrl(text.trim());
     } catch {
-      toast.error("Could not read the clipboard.");
+      toast.error(t("home.errors.clipboard"));
     }
   };
 
   const submit = async () => {
     const trimmed = url.trim();
     if (!trimmed) {
-      toast.error("Paste a YouTube link first.");
+      toast.error(t("home.errors.emptyUrl"));
       return;
     }
     setLoading(true);
@@ -52,9 +54,7 @@ export function HomePage() {
         setSelected(new Set(metadata.playlist.items.map((item) => item.index)));
       }
     } catch (error) {
-      toast.error("Could not fetch video info.", {
-        description: String(error),
-      });
+      toast.error(t("home.errors.fetch"), { description: String(error) });
     } finally {
       setLoading(false);
     }
@@ -71,14 +71,14 @@ export function HomePage() {
         uploader: result.video.uploader,
         duration: result.video.duration,
       });
-      toast.success("Added to the queue.", { description: result.video.title });
+      toast.success(t("home.toasts.queued"), {
+        description: result.video.title,
+      });
       setResult(null);
       setUrl("");
       navigate("/queue");
     } catch (error) {
-      toast.error("Could not queue the download.", {
-        description: String(error),
-      });
+      toast.error(t("home.errors.queue"), { description: String(error) });
     }
   };
 
@@ -87,7 +87,7 @@ export function HomePage() {
     const playlist = (result as { playlist: PlaylistInfo }).playlist;
     const items = playlist.items.filter((item) => selected.has(item.index));
     if (items.length === 0) {
-      toast.error("Select at least one video.");
+      toast.error(t("home.errors.noSelection"));
       return;
     }
     try {
@@ -104,14 +104,14 @@ export function HomePage() {
           index: item.index,
         })),
       });
-      toast.success(`Queued ${items.length} videos.`, {
+      toast.success(t("home.toasts.queuedCount", { count: items.length }), {
         description: playlist.title,
       });
       setResult(null);
       setUrl("");
       navigate("/queue");
     } catch (error) {
-      toast.error("Could not queue the playlist.", {
+      toast.error(t("home.errors.queuePlaylist"), {
         description: String(error),
       });
     }
@@ -128,9 +128,9 @@ export function HomePage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-8">
       <header>
-        <h1 className="text-2xl font-semibold">Download</h1>
+        <h1 className="text-2xl font-semibold">{t("home.title")}</h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          Paste a YouTube link to fetch formats, then choose video or audio.
+          {t("home.subtitle")}
         </p>
       </header>
 
@@ -142,9 +142,13 @@ export function HomePage() {
         }}
       >
         <input
+          id="url-input"
           value={url}
           onChange={(event) => setUrl(event.target.value)}
-          placeholder="https://www.youtube.com/watch?v=... or a playlist link"
+          placeholder={t("home.placeholder")}
+          spellCheck={false}
+          autoFocus
+          aria-label={t("home.urlLabel")}
           className="border-input bg-background focus-visible:ring-ring h-10 flex-1 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1"
         />
         <Button
@@ -153,13 +157,22 @@ export function HomePage() {
           onClick={() => void pasteFromClipboard()}
         >
           <ClipboardPaste />
-          Paste
+          {t("home.paste")}
         </Button>
         <Button type="submit" disabled={loading}>
           {loading ? <Loader2 className="animate-spin" /> : <Download />}
-          {loading ? "Fetching..." : "Fetch"}
+          {loading ? t("home.fetching") : t("home.fetch")}
         </Button>
       </form>
+
+      {!result && (
+        <div className="border-border text-muted-foreground rounded-lg border border-dashed p-6 text-sm">
+          <p className="text-foreground font-medium">{t("home.emptyTitle")}</p>
+          <p className="mt-1">
+            {t("home.emptyBody", { ctrl: t("common.ctrl") })}
+          </p>
+        </div>
+      )}
 
       {result && isVideo(result) && (
         <div className="space-y-4">
@@ -176,11 +189,13 @@ export function HomePage() {
                 {result.video.title}
               </h2>
               <p className="text-muted-foreground text-sm">
-                {result.video.uploader ?? "Unknown channel"} ·{" "}
+                {result.video.uploader ?? t("home.unknownChannel")} ·{" "}
                 {formatDuration(result.video.duration)}
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
-                {result.video.formats.length} formats available
+                {t("home.formatsAvailable", {
+                  count: result.video.formats.length,
+                })}
               </p>
             </div>
           </div>
@@ -193,7 +208,7 @@ export function HomePage() {
 
           <div className="flex justify-end">
             <Button onClick={() => void downloadVideo()}>
-              <Download /> Add to queue
+              <Download /> {t("home.addToQueue")}
             </Button>
           </div>
         </div>
@@ -231,6 +246,7 @@ function PlaylistView({
   setFormat: (value: FormatSelection) => void;
   onDownload: () => void;
 }) {
+  const { t } = useTranslation();
   const totalSize = playlist.items
     .filter((item) => selected.has(item.index))
     .reduce((sum, item) => sum + (item.duration ?? 0), 0);
@@ -241,11 +257,14 @@ function PlaylistView({
         <div>
           <h2 className="text-lg font-semibold">{playlist.title}</h2>
           <p className="text-muted-foreground text-sm">
-            {playlist.uploader ?? "Unknown"} · {playlist.items.length} videos
+            {playlist.uploader ?? t("common.unknown")} ·{" "}
+            {t("home.playlistVideos", { count: playlist.items.length })}
           </p>
         </div>
         <Button variant="outline" onClick={() => toggleAll(playlist)}>
-          {selected.size === playlist.items.length ? "Clear all" : "Select all"}
+          {selected.size === playlist.items.length
+            ? t("home.clearAll")
+            : t("home.selectAll")}
         </Button>
       </div>
 
@@ -290,10 +309,13 @@ function PlaylistView({
 
       <div className="flex items-center justify-between">
         <p className="text-muted-foreground text-sm">
-          {selected.size} selected · {formatDuration(totalSize)} total
+          {t("home.selectedSummary", {
+            count: selected.size,
+            duration: formatDuration(totalSize),
+          })}
         </p>
         <Button onClick={onDownload} disabled={selected.size === 0}>
-          <Download /> Download selected
+          <Download /> {t("home.downloadSelected")}
         </Button>
       </div>
     </div>

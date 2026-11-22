@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -10,7 +10,9 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::db::Database;
-use crate::engine::organizer::{build_output_path, format_index, unique_path, with_extension};
+use crate::engine::organizer::{
+    build_output_path, format_index, unique_path, with_extension,
+};
 use crate::engine::ytdlp::YtDlp;
 use crate::models::{
     AppSettings, DownloadEvent, DownloadItem, DownloadStatus, FormatSelection, MediaKind,
@@ -35,6 +37,15 @@ pub struct DownloadManager {
     cancel: Mutex<HashMap<String, CancellationToken>>,
     paused: Mutex<HashSet<String>>,
     running: Mutex<usize>,
+    /// Output paths that are already claimed by an in-flight download. Without
+    /// this, two downloads with the same title could pick the same file.
+    reserved: Mutex<HashSet<PathBuf>>,
+    /// Ids removed while their process was still shutting down. The finishing
+    /// task checks this so a removed item is never persisted again.
+    removed: Mutex<HashSet<String>>,
+    /// Serializes scheduler passes so two concurrent `add` calls cannot both
+    /// start downloads and exceed the concurrency limit.
+    scheduler: tokio::sync::Mutex<()>,
 }
 
 impl DownloadManager {
@@ -53,6 +64,9 @@ impl DownloadManager {
             cancel: Mutex::new(HashMap::new()),
             paused: Mutex::new(HashSet::new()),
             running: Mutex::new(0),
+            reserved: Mutex::new(HashSet::new()),
+            removed: Mutex::new(HashSet::new()),
+            scheduler: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -80,12 +94,34 @@ impl DownloadManager {
         items
     }
 
-    pub fn get(&self, id: &str) -> Option<DownloadItem> {
-        self.items.lock().get(id).map(|item| item.lock().clone())
-    }
-
     pub fn add(
         self: &Arc<Self>,
+        url: String,
+        format: FormatSelection,
+        meta: ItemMeta,
+    ) -> Result<DownloadItem> {
+        let item = self.insert(url, format, meta)?;
+        self.spawn_schedule();
+        Ok(item)
+    }
+
+    /// Insert every playlist entry first, then schedule once. Scheduling after
+    /// the batch is important: the playlist total (used for zero padding and
+    /// track totals) must be known before the first item starts.
+    pub fn add_batch(
+        self: &Arc<Self>,
+        entries: Vec<(String, FormatSelection, ItemMeta)>,
+    ) -> Result<Vec<DownloadItem>> {
+        let mut items = Vec::with_capacity(entries.len());
+        for (url, format, meta) in entries {
+            items.push(self.insert(url, format, meta)?);
+        }
+        self.spawn_schedule();
+        Ok(items)
+    }
+
+    fn insert(
+        &self,
         url: String,
         format: FormatSelection,
         meta: ItemMeta,
@@ -119,7 +155,6 @@ impl DownloadManager {
             .lock()
             .insert(item.id.clone(), Arc::new(Mutex::new(item.clone())));
         self.emit_status(&item);
-        self.spawn_schedule();
         Ok(item)
     }
 
@@ -183,7 +218,11 @@ impl DownloadManager {
     }
 
     pub fn remove(&self, id: &str) -> Result<()> {
-        self.cancel(id);
+        self.paused.lock().remove(id);
+        self.removed.lock().insert(id.to_string());
+        if let Some(cancel) = self.cancel.lock().get(id).cloned() {
+            cancel.cancel();
+        }
         self.db.delete_download(id)?;
         self.items.lock().remove(id);
         Ok(())
@@ -197,6 +236,7 @@ impl DownloadManager {
     fn spawn_schedule(self: &Arc<Self>) {
         let manager = self.clone();
         tauri::async_runtime::spawn(async move {
+            let _guard = manager.scheduler.lock().await;
             manager.schedule().await;
         });
     }
@@ -210,11 +250,19 @@ impl DownloadManager {
                     break;
                 }
 
+                let in_flight: HashSet<String> =
+                    self.cancel.lock().keys().cloned().collect();
                 let mut best: Option<Arc<Mutex<DownloadItem>>> = None;
                 let mut best_created = String::new();
                 for item in items.values() {
                     let guard = item.lock();
                     if guard.status != DownloadStatus::Queued {
+                        continue;
+                    }
+                    // A paused/removed item whose process is still shutting
+                    // down must not be started a second time. Its completion
+                    // callback removes the token and reschedules.
+                    if in_flight.contains(&guard.id) {
                         continue;
                     }
                     let created = guard.created_at.clone();
@@ -245,6 +293,7 @@ impl DownloadManager {
             self.spawn_download(next, cancel);
         }
     }
+
     fn spawn_download(
         self: &Arc<Self>,
         item: Arc<Mutex<DownloadItem>>,
@@ -255,9 +304,20 @@ impl DownloadManager {
             let result = manager.run_download(&item, cancel.clone()).await;
             let finished_id = item.lock().id.clone();
             manager.cancel.lock().remove(&finished_id);
-            let mut running = manager.running.lock();
-            *running = running.saturating_sub(1);
-            drop(running);
+            {
+                let mut running = manager.running.lock();
+                *running = running.saturating_sub(1);
+            }
+
+            // The user removed this item while it was running: do not write it
+            // back to the database when the process finishes.
+            if !manager.items.lock().contains_key(&finished_id)
+                || manager.removed.lock().contains(&finished_id)
+            {
+                manager.removed.lock().remove(&finished_id);
+                manager.spawn_schedule();
+                return;
+            }
 
             let mut guard = item.lock();
             match result {
@@ -312,7 +372,8 @@ impl DownloadManager {
                 }
                 _ => manager.emit_status(&snapshot),
             }
-            manager.spawn_schedule();        });
+            manager.spawn_schedule();
+        });
     }
 
     async fn run_download(
@@ -346,25 +407,29 @@ impl DownloadManager {
         );
 
         let pattern = if playlist_index.is_some() {
-            let total = self.playlist_total(playlist_id.as_deref());
+            let max_index = self.playlist_max_index(playlist_id.as_deref());
             vars.insert(
                 "index".to_string(),
                 playlist_index
-                    .map(|index| format_index(index, total))
+                    .map(|index| format_index(index, max_index))
                     .unwrap_or_default(),
             );
             vars.insert(
                 "playlist".to_string(),
-                playlist_title.unwrap_or_default(),
+                playlist_title.clone().unwrap_or_default(),
             );
-            settings.playlist_filename_pattern.clone()
+            if settings.playlist_index_prefix {
+                settings.playlist_filename_pattern.clone()
+            } else {
+                strip_index_token(&settings.playlist_filename_pattern)
+            }
         } else {
             settings.filename_pattern.clone()
         };
 
         let output_base = build_output_path(Path::new(&settings.download_dir), &pattern, &vars);
         let ext = predicted_ext(&format);
-        let output = unique_path(&with_extension(&output_base, &ext));
+        let output = self.reserve_path(&with_extension(&output_base, &ext));
         if let Some(parent) = output.parent() {
             tokio::fs::create_dir_all(parent).await.ok();
         }
@@ -392,8 +457,7 @@ impl DownloadManager {
                     }
                     DownloadEvent::Log { line, .. } => {
                         let mut guard = item_events.lock();
-                        guard.raw_log.push_str(line);
-                        guard.raw_log.push('\n');
+                        append_log(&mut guard.raw_log, line);
                     }
                     _ => {}
                 }
@@ -402,16 +466,56 @@ impl DownloadManager {
         });
 
         let track = playlist_index.map(|index| (index, self.playlist_total(playlist_id.as_deref())));
+        let limit_rate = settings.bandwidth_limit.clone();
         let result = self
             .ytdlp
-            .run(&id, &url, &format, &output, track, &tx, cancel)
+            .run(
+                &id,
+                &url,
+                &format,
+                &output,
+                track,
+                limit_rate.as_deref(),
+                &tx,
+                cancel,
+            )
             .await;
 
         drop(tx);
         let _ = forward.await;
-        self.persist(&item.lock());
+        self.release_path(&output);
 
         result.map(|path| path.to_string_lossy().to_string())
+    }
+
+    fn reserve_path(&self, base: &Path) -> PathBuf {
+        let mut reserved = self.reserved.lock();
+        let mut candidate = unique_path(base);
+        let stem = base
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let ext = base
+            .extension()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let parent = base.parent().unwrap_or_else(|| Path::new(""));
+        let mut counter = 1;
+        while reserved.contains(&candidate) {
+            let name = if ext.is_empty() {
+                format!("{} ({})", stem, counter)
+            } else {
+                format!("{} ({}).{}", stem, counter, ext)
+            };
+            candidate = parent.join(name);
+            counter += 1;
+        }
+        reserved.insert(candidate.clone());
+        candidate
+    }
+
+    fn release_path(&self, path: &Path) {
+        self.reserved.lock().remove(path);
     }
 
     /// Rewrite the playlist .m3u8 after a playlist item finishes, keeping order.
@@ -424,7 +528,7 @@ impl DownloadManager {
             return;
         };
 
-        let mut files: Vec<(i64, std::path::PathBuf)> = self
+        let mut files: Vec<(i64, PathBuf)> = self
             .items
             .lock()
             .values()
@@ -435,7 +539,7 @@ impl DownloadManager {
                 {
                     return None;
                 }
-                let path = guard.output_path.as_ref().map(std::path::PathBuf::from)?;
+                let path = guard.output_path.as_ref().map(PathBuf::from)?;
                 Some((guard.playlist_index.unwrap_or(i64::MAX), path))
             })
             .collect();
@@ -444,11 +548,15 @@ impl DownloadManager {
         let Some(first) = files.first().map(|(_, path)| path.clone()) else {
             return;
         };
-        let Some(dir) = first.parent().map(std::path::Path::to_path_buf) else {
+        let Some(dir) = first.parent().map(Path::to_path_buf) else {
             return;
         };
-        let paths: Vec<std::path::PathBuf> = files.into_iter().map(|(_, path)| path).collect();
-        let _ = crate::engine::organizer::write_m3u8(&dir, &paths);
+        let paths: Vec<PathBuf> = files.into_iter().map(|(_, path)| path).collect();
+        let name = item
+            .playlist_title
+            .clone()
+            .unwrap_or_else(|| "playlist".to_string());
+        let _ = crate::engine::organizer::write_m3u8(&dir, &paths, &name);
     }
 
     fn playlist_total(&self, playlist_id: Option<&str>) -> i64 {
@@ -459,9 +567,28 @@ impl DownloadManager {
             .lock()
             .values()
             .filter(|item| item.lock().playlist_id.as_deref() == Some(id))
-            .count() as i64
+            .count()
+            .max(1) as i64
     }
 
+    fn playlist_max_index(&self, playlist_id: Option<&str>) -> i64 {
+        let Some(id) = playlist_id else {
+            return 1;
+        };
+        self.items
+            .lock()
+            .values()
+            .filter_map(|item| {
+                let guard = item.lock();
+                if guard.playlist_id.as_deref() == Some(id) {
+                    guard.playlist_index
+                } else {
+                    None
+                }
+            })
+            .max()
+            .unwrap_or(1)
+    }
 
     fn persist(&self, item: &DownloadItem) {
         self.db.upsert_download(item).ok();
@@ -482,6 +609,25 @@ impl DownloadManager {
     }
 }
 
+/// Keep the raw log bounded so a long download cannot grow memory or the
+/// database without limit. The newest lines are the ones that matter.
+fn append_log(log: &mut String, line: &str) {
+    const MAX: usize = 200_000;
+    log.push_str(line);
+    log.push('\n');
+    if log.len() <= MAX {
+        return;
+    }
+    let mut start = log.len() - MAX;
+    while start < log.len() && !log.is_char_boundary(start) {
+        start += 1;
+    }
+    if let Some(offset) = log[start..].find('\n') {
+        start += offset + 1;
+    }
+    log.drain(..start);
+}
+
 fn predicted_ext(format: &FormatSelection) -> String {
     match format.kind {
         MediaKind::Audio => format
@@ -493,4 +639,14 @@ fn predicted_ext(format: &FormatSelection) -> String {
             .clone()
             .unwrap_or_else(|| "mp4".to_string()),
     }
+}
+
+/// Remove the `{index}` token and the separator that follows it so a playlist
+/// can be saved without numeric prefixes.
+fn strip_index_token(pattern: &str) -> String {
+    pattern
+        .replace("{index} - ", "")
+        .replace("{index}-", "")
+        .replace("{index} ", "")
+        .replace("{index}", "")
 }

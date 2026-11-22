@@ -133,28 +133,6 @@ impl Database {
         Ok(rows.filter_map(|row| row.ok()).collect())
     }
 
-    pub fn get_download(&self, id: &str) -> Result<Option<DownloadItem>> {
-        let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {} FROM downloads WHERE id = ?1",
-            COLUMNS
-        ))?;
-        let mut rows = stmt.query_map(params![id], row_to_item)?;
-        Ok(rows.next().transpose()?)
-    }
-
-    pub fn search_downloads(&self, query: &str) -> Result<Vec<DownloadItem>> {
-        let conn = self.conn.lock().unwrap();
-        let pattern = format!("%{}%", query);
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {} FROM downloads WHERE title LIKE ?1 OR uploader LIKE ?1
-             ORDER BY datetime(created_at) DESC",
-            COLUMNS
-        ))?;
-        let rows = stmt.query_map(params![pattern], row_to_item)?;
-        Ok(rows.filter_map(|row| row.ok()).collect())
-    }
-
     pub fn delete_download(&self, id: &str) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute("DELETE FROM downloads WHERE id = ?1", params![id])?;

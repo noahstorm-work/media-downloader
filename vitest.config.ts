@@ -13,6 +13,8 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    // Playwright specs live in tests/e2e and are not Vitest unit tests.
+    exclude: ["node_modules/**", "dist/**", "tests/**"],
     css: false,
     coverage: {
       provider: "v8",

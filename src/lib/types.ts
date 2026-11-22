@@ -175,7 +175,6 @@ export interface AppSettings {
   filenamePattern: string;
   playlistFilenamePattern: string;
   playlistIndexPrefix: boolean;
-  playlistPrefixTemplate: string;
   concurrency: number;
   bandwidthLimit?: string;
   proxy?: string;
@@ -188,8 +187,9 @@ export interface AppSettings {
 export interface EngineStatus {
   ytDlp?: string;
   ffmpeg?: string;
-  deno?: string;
+  jsRuntime?: string;
+  jsRuntimeName?: string;
   ytDlpVersion?: string;
   ffmpegVersion?: string;
-  denoVersion?: string;
+  jsRuntimeVersion?: string;
 }

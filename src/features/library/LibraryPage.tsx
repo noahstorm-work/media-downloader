@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ExternalLink, FolderOpen, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,7 @@ import { formatBytes, formatDuration } from "@/lib/format";
 import { useDownloadStore } from "@/stores/downloadStore";
 
 export function LibraryPage() {
+  const { t } = useTranslation();
   const items = useDownloadStore((state) => state.items);
   const [query, setQuery] = useState("");
 
@@ -23,9 +25,9 @@ export function LibraryPage() {
     <div className="mx-auto max-w-6xl space-y-6 p-8">
       <header className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Library</h1>
+          <h1 className="text-2xl font-semibold">{t("library.title")}</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            {completed.length} downloaded files
+            {t("library.files", { count: completed.length })}
           </p>
         </div>
         <div className="relative w-72">
@@ -33,7 +35,8 @@ export function LibraryPage() {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search title or channel"
+            placeholder={t("library.searchPlaceholder")}
+            aria-label={t("library.searchPlaceholder")}
             className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border pr-3 pl-9 text-sm shadow-sm outline-none focus-visible:ring-1"
           />
         </div>
@@ -41,9 +44,7 @@ export function LibraryPage() {
 
       {filtered.length === 0 && (
         <p className="border-border text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-          {completed.length === 0
-            ? "Nothing downloaded yet."
-            : "No results match your search."}
+          {completed.length === 0 ? t("library.empty") : t("library.noResults")}
         </p>
       )}
 
@@ -61,7 +62,9 @@ export function LibraryPage() {
               />
             ) : (
               <div className="bg-muted text-muted-foreground flex aspect-video w-full items-center justify-center text-xs">
-                {item.format.kind === "audio" ? "Audio" : "Video"}
+                {item.format.kind === "audio"
+                  ? t("common.audio")
+                  : t("common.video")}
               </div>
             )}
             <div className="space-y-2 p-3">
@@ -69,8 +72,8 @@ export function LibraryPage() {
                 {item.title ?? item.url}
               </h3>
               <p className="text-muted-foreground text-xs">
-                {item.uploader ?? "Unknown"} · {formatDuration(item.duration)} ·{" "}
-                {formatBytes(item.totalSize)}
+                {item.uploader ?? t("common.unknown")} ·{" "}
+                {formatDuration(item.duration)} · {formatBytes(item.totalSize)}
               </p>
               <div className="flex gap-1 pt-1">
                 {item.outputPath && (
@@ -80,14 +83,14 @@ export function LibraryPage() {
                       size="sm"
                       onClick={() => void openPath(item.outputPath!)}
                     >
-                      <ExternalLink /> Open
+                      <ExternalLink /> {t("common.open")}
                     </Button>
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => void revealItemInDir(item.outputPath!)}
                     >
-                      <FolderOpen /> Folder
+                      <FolderOpen /> {t("common.folder")}
                     </Button>
                   </>
                 )}

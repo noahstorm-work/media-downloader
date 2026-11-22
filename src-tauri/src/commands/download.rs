@@ -63,24 +63,25 @@ pub fn queue_playlist(
     manager: State<'_, Arc<DownloadManager>>,
     request: QueuePlaylistRequest,
 ) -> Result<Vec<DownloadItem>, String> {
-    let mut items = Vec::with_capacity(request.items.len());
-    for entry in request.items {
-        let meta = ItemMeta {
-            title: entry.title,
-            thumbnail: entry.thumbnail,
-            uploader: entry.uploader,
-            duration: entry.duration,
-            playlist_id: Some(request.playlist_id.clone()),
-            playlist_title: request.playlist_title.clone(),
-            playlist_index: Some(entry.index),
-        };
-        items.push(
-            manager
-                .add(entry.url, request.format.clone(), meta)
-                .map_err(|err| err.to_string())?,
-        );
-    }
-    Ok(items)
+    let entries = request
+        .items
+        .into_iter()
+        .map(|entry| {
+            let meta = ItemMeta {
+                title: entry.title,
+                thumbnail: entry.thumbnail,
+                uploader: entry.uploader,
+                duration: entry.duration,
+                playlist_id: Some(request.playlist_id.clone()),
+                playlist_title: request.playlist_title.clone(),
+                playlist_index: Some(entry.index),
+            };
+            (entry.url, request.format.clone(), meta)
+        })
+        .collect();
+    manager
+        .add_batch(entries)
+        .map_err(|err| err.to_string())
 }
 
 #[tauri::command]

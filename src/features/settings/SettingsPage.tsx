@@ -1,40 +1,35 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { Save } from "lucide-react";
+import { FolderOpen, RefreshCw, Save } from "lucide-react";
+import { openPath } from "@tauri-apps/plugin-opener";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/tauri";
-import {
-  DEFAULT_FORMAT,
-  type AppSettings,
-  type EngineStatus,
-} from "@/lib/types";
+import i18n from "@/lib/i18n";
+import { useTheme } from "@/hooks/useTheme";
+import { useSettingsStore } from "@/stores/settingsStore";
+import type { Theme } from "@/stores/themeStore";
+import type { EngineStatus } from "@/lib/types";
 
-const FALLBACK: AppSettings = {
-  downloadDir: "",
-  filenamePattern: "{uploader}/{title}",
-  playlistFilenamePattern: "{uploader}/{playlist}/{index} - {title}",
-  playlistIndexPrefix: true,
-  playlistPrefixTemplate: "{index} - {title}",
-  concurrency: 3,
-  bandwidthLimit: "",
-  proxy: "",
-  defaultFormat: DEFAULT_FORMAT,
-  createM3u8: true,
-  theme: "system",
-  language: "en",
-};
+const LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "system", label: "System" },
+];
 
 function Field({
   label,
+  hint,
   children,
 }: {
   label: string;
+  hint?: string;
   children: React.ReactNode;
 }) {
   return (
     <label className="flex flex-col gap-1 text-sm font-medium">
       <span className="text-muted-foreground">{label}</span>
       {children}
+      {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
     </label>
   );
 }
@@ -43,57 +38,104 @@ const inputClass =
   "h-9 rounded-md border border-input bg-background px-3 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 export function SettingsPage() {
-  const [settings, setSettings] = useState<AppSettings>(FALLBACK);
+  const { t } = useTranslation();
+  const settings = useSettingsStore((state) => state.settings);
+  const loaded = useSettingsStore((state) => state.loaded);
+  const load = useSettingsStore((state) => state.load);
+  const update = useSettingsStore((state) => state.update);
+  const save = useSettingsStore((state) => state.save);
   const [engine, setEngine] = useState<EngineStatus | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const { theme, setTheme } = useTheme();
+
+  const loadEngine = async () => {
+    setRefreshing(true);
+    try {
+      setEngine(await api.engineStatus());
+    } catch {
+      toast.error(t("settings.toasts.engineFailed"));
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
-    void api
-      .getSettings()
-      .then(setSettings)
-      .catch(() => toast.error("Could not load settings."));
+    void load();
     void api
       .engineStatus()
       .then(setEngine)
-      .catch(() => toast.error("Could not read engine status."));
+      .catch(() => toast.error(t("settings.toasts.engineFailed")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const update = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) =>
-    setSettings((current) => ({ ...current, [key]: value }));
+  // The store keeps the values shared with the rest of the app; wait until the
+  // saved preferences have arrived before rendering the form.
+  if (!loaded) {
+    return (
+      <div className="mx-auto max-w-3xl p-8">
+        <p className="text-muted-foreground text-sm">Loading...</p>
+      </div>
+    );
+  }
 
-  const save = async () => {
-    setSaving(true);
-    try {
-      await api.saveSettings(settings);
-      toast.success("Settings saved.");
-    } catch (error) {
-      toast.error("Could not save settings.", { description: String(error) });
-    } finally {
-      setSaving(false);
+  const openFolder = async () => {
+    if (!settings.downloadDir) {
+      toast.error(t("settings.toasts.chooseFolder"));
+      return;
     }
+    try {
+      await openPath(settings.downloadDir);
+    } catch (error) {
+      toast.error(t("settings.toasts.folderFailed"), {
+        description: String(error),
+      });
+    }
+  };
+
+  const changeTheme = (next: Theme) => {
+    setTheme(next);
+    update("theme", next);
+  };
+
+  const changeLanguage = (code: string) => {
+    update("language", code);
+    const resolved = code === "system" ? undefined : code;
+    void i18n.changeLanguage(resolved);
   };
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-8">
       <header>
-        <h1 className="text-2xl font-semibold">Settings</h1>
+        <h1 className="text-2xl font-semibold">{t("settings.title")}</h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          Download location, file naming and engine preferences.
+          {t("settings.subtitle")}
         </p>
       </header>
 
       <section className="border-border bg-card space-y-4 rounded-lg border p-5">
-        <h2 className="text-sm font-semibold">Downloads</h2>
-        <Field label="Download folder">
-          <input
-            value={settings.downloadDir}
-            onChange={(event) => update("downloadDir", event.target.value)}
-            placeholder="C:\\Users\\...\\Downloads"
-            className={inputClass}
-          />
+        <h2 className="text-sm font-semibold">{t("settings.downloads")}</h2>
+        <Field label={t("settings.downloadFolder")}>
+          <div className="flex gap-2">
+            <input
+              value={settings.downloadDir}
+              onChange={(event) => update("downloadDir", event.target.value)}
+              placeholder="C:\\Users\\...\\Downloads"
+              className={`${inputClass} flex-1`}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void openFolder()}
+            >
+              <FolderOpen /> {t("common.open")}
+            </Button>
+          </div>
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Single video pattern">
+          <Field
+            label={t("settings.singlePattern")}
+            hint={t("settings.singlePatternHint")}
+          >
             <input
               value={settings.filenamePattern}
               onChange={(event) =>
@@ -102,7 +144,10 @@ export function SettingsPage() {
               className={inputClass}
             />
           </Field>
-          <Field label="Playlist pattern">
+          <Field
+            label={t("settings.playlistPattern")}
+            hint={t("settings.playlistPatternHint")}
+          >
             <input
               value={settings.playlistFilenamePattern}
               onChange={(event) =>
@@ -112,11 +157,8 @@ export function SettingsPage() {
             />
           </Field>
         </div>
-        <p className="text-muted-foreground text-xs">
-          Tokens: {"{title}"}, {"{uploader}"}, {"{playlist}"}, {"{index}"}
-        </p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Concurrent downloads">
+          <Field label={t("settings.concurrency")}>
             <input
               type="number"
               min={1}
@@ -128,15 +170,30 @@ export function SettingsPage() {
               className={inputClass}
             />
           </Field>
-          <Field label="Proxy (optional)">
+          <Field
+            label={t("settings.bandwidth")}
+            hint={t("settings.bandwidthHint")}
+          >
             <input
-              value={settings.proxy ?? ""}
-              onChange={(event) => update("proxy", event.target.value)}
-              placeholder="socks5://127.0.0.1:1080"
+              value={settings.bandwidthLimit ?? ""}
+              onChange={(event) => update("bandwidthLimit", event.target.value)}
+              placeholder="4M"
               className={inputClass}
             />
           </Field>
         </div>
+        <Field label={t("settings.proxy")} hint={t("settings.proxyHint")}>
+          <input
+            value={settings.proxy ?? ""}
+            onChange={(event) => update("proxy", event.target.value)}
+            placeholder="socks5://127.0.0.1:1080"
+            className={inputClass}
+          />
+        </Field>
+      </section>
+
+      <section className="border-border bg-card space-y-4 rounded-lg border p-5">
+        <h2 className="text-sm font-semibold">{t("settings.playlists")}</h2>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -146,39 +203,96 @@ export function SettingsPage() {
             }
             className="size-4"
           />
-          Prefix playlist files with their order (01, 02, ...)
+          {t("settings.indexPrefix")}
         </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={settings.createM3u8}
+            onChange={(event) => update("createM3u8", event.target.checked)}
+            className="size-4"
+          />
+          {t("settings.m3u8")}
+        </label>
+        <p className="text-muted-foreground text-xs">
+          {t("settings.m3u8Hint")}
+        </p>
       </section>
 
       <section className="border-border bg-card space-y-4 rounded-lg border p-5">
-        <h2 className="text-sm font-semibold">Engine</h2>
+        <h2 className="text-sm font-semibold">{t("settings.appearance")}</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label={t("settings.theme")}>
+            <select
+              value={theme}
+              onChange={(event) => changeTheme(event.target.value as Theme)}
+              className={inputClass}
+            >
+              <option value="system">{t("settings.themeSystem")}</option>
+              <option value="light">{t("settings.themeLight")}</option>
+              <option value="dark">{t("settings.themeDark")}</option>
+            </select>
+          </Field>
+          <Field label={t("settings.language")}>
+            <select
+              value={settings.language}
+              onChange={(event) => changeLanguage(event.target.value)}
+              className={inputClass}
+            >
+              {LANGUAGES.map((language) => (
+                <option key={language.code} value={language.code}>
+                  {language.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </section>
+
+      <section className="border-border bg-card space-y-4 rounded-lg border p-5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold">{t("settings.engine")}</h2>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void loadEngine()}
+            disabled={refreshing}
+          >
+            <RefreshCw className={refreshing ? "animate-spin" : undefined} />
+            {t("common.refresh")}
+          </Button>
+        </div>
         <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
           <EngineRow
             label="yt-dlp"
             path={engine?.ytDlp}
             version={engine?.ytDlpVersion}
+            fallback={t("settings.found")}
           />
           <EngineRow
             label="ffmpeg"
             path={engine?.ffmpeg}
             version={engine?.ffmpegVersion}
+            fallback={t("settings.found")}
           />
           <EngineRow
-            label="Deno"
-            path={engine?.deno}
-            version={engine?.denoVersion}
+            label={`${t("settings.jsRuntime")}${
+              engine?.jsRuntimeName ? ` (${engine.jsRuntimeName})` : ""
+            }`}
+            path={engine?.jsRuntime}
+            version={engine?.jsRuntimeVersion}
+            fallback={t("settings.found")}
           />
         </dl>
         <p className="text-muted-foreground text-xs">
-          The engine binaries are located automatically. If yt-dlp is missing,
-          the app will look on your PATH or you can place it in the app's bin
-          folder.
+          {t("settings.engineHint")}
         </p>
       </section>
 
       <div className="flex justify-end">
-        <Button onClick={() => void save()} disabled={saving}>
-          <Save /> {saving ? "Saving..." : "Save settings"}
+        <Button onClick={() => void save()}>
+          <Save /> {t("settings.save")}
         </Button>
       </div>
     </div>
@@ -189,17 +303,20 @@ function EngineRow({
   label,
   path,
   version,
+  fallback,
 }: {
   label: string;
   path?: string;
   version?: string;
+  fallback: string;
 }) {
+  const { t } = useTranslation();
   const found = Boolean(path);
   return (
     <div className="border-border rounded-md border p-3">
       <dt className="text-muted-foreground text-xs">{label}</dt>
       <dd className="mt-1 text-sm font-medium">
-        {found ? (version ?? "Found") : "Not found"}
+        {found ? (version ?? fallback) : t("settings.notFound")}
       </dd>
       <dd className="text-muted-foreground truncate text-xs">{path ?? "-"}</dd>
     </div>

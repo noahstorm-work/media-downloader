@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Download,
   Library,
@@ -9,27 +10,19 @@ import {
   Settings,
   Sun,
 } from "lucide-react";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { cn } from "@/lib/utils";
 import { useDownloadStore } from "@/stores/downloadStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { useTheme } from "@/hooks/useTheme";
 import type { Theme } from "@/stores/themeStore";
 
-const navItems = [
-  { to: "/", label: "Home", icon: Download },
-  { to: "/queue", label: "Queue", icon: ListVideo },
-  { to: "/library", label: "Library", icon: Library },
-  { to: "/settings", label: "Settings", icon: Settings },
-];
-
 const THEME_ORDER: Theme[] = ["system", "light", "dark"];
 const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
-const THEME_LABEL = {
-  system: "System theme",
-  light: "Light theme",
-  dark: "Dark theme",
-} as const;
 
 export function AppShell() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
   const startListener = useDownloadStore((state) => state.startListener);
   const items = useDownloadStore((state) => state.items);
   const { theme, setTheme } = useTheme();
@@ -47,6 +40,30 @@ export function AppShell() {
     };
   }, [startListener]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const routes: Record<string, string> = {
+        "1": "/",
+        "2": "/queue",
+        "3": "/library",
+        "4": "/settings",
+      };
+      const target = routes[event.key];
+      if (target) {
+        event.preventDefault();
+        navigate(target);
+        return;
+      }
+      if (event.key.toLowerCase() === "l") {
+        event.preventDefault();
+        document.getElementById("url-input")?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navigate]);
+
   const activeCount = items.filter(
     (item) =>
       item.status === "queued" ||
@@ -54,26 +71,40 @@ export function AppShell() {
       item.status === "paused",
   ).length;
 
+  const navItems = [
+    { to: "/", label: t("nav.home"), icon: Download },
+    { to: "/queue", label: t("nav.queue"), icon: ListVideo },
+    { to: "/library", label: t("nav.library"), icon: Library },
+    { to: "/settings", label: t("nav.settings"), icon: Settings },
+  ];
+
   const ThemeIcon = THEME_ICON[theme];
   const cycleTheme = () => {
     const next =
       THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
     setTheme(next);
+    useSettingsStore.getState().update("theme", next);
+    void useSettingsStore.getState().save();
   };
+
+  const themeLabel = t(
+    `settings.${theme === "system" ? "themeSystem" : theme === "light" ? "themeLight" : "themeDark"}`,
+  );
 
   return (
     <div className="bg-background text-foreground flex h-screen overflow-hidden">
       <aside className="border-border bg-sidebar flex w-56 shrink-0 flex-col border-r">
         <div className="flex items-center gap-2 px-4 py-4 text-lg font-semibold">
           <Download className="size-5" />
-          Media Downloader
+          {t("app.name")}
         </div>
         <nav className="flex flex-1 flex-col gap-1 px-2">
-          {navItems.map(({ to, label, icon: Icon }) => (
+          {navItems.map(({ to, label, icon: Icon }, index) => (
             <NavLink
               key={to}
               to={to}
               end={to === "/"}
+              title={`${label} (${t("common.ctrl")}+${index + 1})`}
               className={({ isActive }) =>
                 cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
@@ -98,8 +129,8 @@ export function AppShell() {
           <button
             type="button"
             onClick={cycleTheme}
-            title={THEME_LABEL[theme]}
-            aria-label={THEME_LABEL[theme]}
+            title={themeLabel}
+            aria-label={themeLabel}
             className="text-muted-foreground hover:bg-accent hover:text-accent-foreground rounded-md p-1.5 transition-colors"
           >
             <ThemeIcon className="size-4" />
@@ -107,7 +138,9 @@ export function AppShell() {
         </div>
       </aside>
       <main className="flex-1 overflow-y-auto">
-        <Outlet />
+        <ErrorBoundary>
+          <Outlet />
+        </ErrorBoundary>
       </main>
     </div>
   );

@@ -55,9 +55,11 @@ pub fn with_extension(path: &Path, ext: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// Zero-pad a playlist index based on the total item count (1 -> "1", 10 -> "01").
-pub fn format_index(index: i64, total: i64) -> String {
-    let width = total.max(1).to_string().len();
+/// Zero-pad a playlist index based on the largest index in the playlist
+/// (1 -> "1", 10 -> "01"). Using the largest index keeps subsets aligned:
+/// selecting items 5 and 100 still sorts correctly as "005" and "100".
+pub fn format_index(index: i64, max_index: i64) -> String {
+    let width = max_index.max(1).to_string().len();
     format!("{:0width$}", index.max(0), width = width)
 }
 
@@ -90,8 +92,15 @@ pub fn unique_path(path: &Path) -> PathBuf {
 }
 
 /// Write an M3U8 playlist pointing at the downloaded files, in order.
-pub fn write_m3u8(dir: &Path, files: &[PathBuf]) -> std::io::Result<PathBuf> {
-    let m3u = dir.join("playlist.m3u8");
+/// The playlist is named after the playlist so two playlists in the same
+/// folder do not overwrite each other.
+pub fn write_m3u8(dir: &Path, files: &[PathBuf], name: &str) -> std::io::Result<PathBuf> {
+    let stem = sanitize_component(if name.trim().is_empty() {
+        "playlist"
+    } else {
+        name.trim()
+    });
+    let m3u = dir.join(format!("{}.m3u8", stem));
     let mut content = String::from("#EXTM3U\n");
     for file in files {
         if let Some(name) = file.file_name() {
@@ -121,6 +130,7 @@ mod tests {
     fn zero_pads_index() {
         assert_eq!(format_index(3, 120), "003");
         assert_eq!(format_index(3, 5), "3");
+        assert_eq!(format_index(5, 100), "005");
     }
 
     #[test]

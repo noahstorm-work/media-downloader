@@ -1,4 +1,9 @@
 import { create } from "zustand";
+import {
+  isPermissionGranted,
+  requestPermission,
+  sendNotification,
+} from "@tauri-apps/plugin-notification";
 import { api, onDownloadEvent } from "@/lib/tauri";
 import type {
   DownloadEvent,
@@ -26,6 +31,12 @@ function applyEvent(
   event: DownloadEvent,
 ): DownloadItem[] {
   switch (event.type) {
+    case "started":
+      return items.map((item) =>
+        item.id === event.data.id
+          ? { ...item, totalSize: event.data.totalSize ?? item.totalSize }
+          : item,
+      );
     case "progress": {
       const data = event.data;
       return items.map((item) =>
@@ -70,11 +81,14 @@ function applyEvent(
           : item,
       );
     case "log":
-      return items.map((item) =>
-        item.id === event.data.id
-          ? { ...item, rawLog: `${item.rawLog}${event.data.line}\n` }
-          : item,
-      );
+      return items.map((item) => {
+        if (item.id !== event.data.id) return item;
+        const rawLog = `${item.rawLog}${event.data.line}\n`;
+        return {
+          ...item,
+          rawLog: rawLog.length > 200_000 ? rawLog.slice(-200_000) : rawLog,
+        };
+      });
     default:
       return items;
   }
@@ -124,8 +138,35 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
   startListener: async () => {
     const unlisten = await onDownloadEvent((event) => {
       set((state) => ({ items: applyEvent(state.items, event) }));
+      if (event.type === "completed" || event.type === "failed") {
+        const item = get().items.find((entry) => entry.id === event.data.id);
+        void notifyDownload(event.type, item?.title);
+      }
     });
     await get().load();
     return unlisten;
   },
 }));
+
+async function notifyDownload(
+  kind: "completed" | "failed",
+  title?: string,
+): Promise<void> {
+  try {
+    let granted = await isPermissionGranted();
+    if (!granted) {
+      granted = (await requestPermission()) === "granted";
+    }
+    if (!granted) return;
+    sendNotification({
+      title: kind === "completed" ? "Download complete" : "Download failed",
+      body:
+        title ??
+        (kind === "completed"
+          ? "Your file is ready."
+          : "Open the Queue for details."),
+    });
+  } catch {
+    // Notifications are best-effort; never let them break the queue.
+  }
+}

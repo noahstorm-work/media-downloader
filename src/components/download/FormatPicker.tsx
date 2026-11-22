@@ -1,4 +1,5 @@
 import type { ChangeEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { MediaKind, type FormatSelection, type MediaInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +68,7 @@ function Toggle({
 }
 
 export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
+  const { t } = useTranslation();
   const set = <K extends keyof FormatSelection>(
     key: K,
     next: FormatSelection[K],
@@ -105,7 +107,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {kind === "video" ? "Video" : "Audio only"}
+            {kind === "video" ? t("format.video") : t("format.audioOnly")}
           </button>
         ))}
       </div>
@@ -114,13 +116,13 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
         {value.kind === "video" ? (
           <>
             <Select
-              label="Quality"
+              label={t("format.quality")}
               value={value.quality}
               options={qualityOptions}
               onChange={(quality) => set("quality", quality)}
             />
             <Select
-              label="Container"
+              label={t("format.container")}
               value={value.container ?? "mp4"}
               options={VIDEO_CONTAINERS}
               onChange={(container) => set("container", container)}
@@ -129,13 +131,13 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
         ) : (
           <>
             <Select
-              label="Format"
+              label={t("format.format")}
               value={value.audioFormat ?? "mp3"}
               options={AUDIO_FORMATS}
               onChange={(audioFormat) => set("audioFormat", audioFormat)}
             />
             <Select
-              label="Quality"
+              label={t("format.quality")}
               value={value.audioQuality ?? "best"}
               options={
                 audioQualityOptions.length
@@ -150,16 +152,16 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
 
       <details className="group">
         <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-sm font-medium transition-colors">
-          Advanced options
+          {t("format.advanced")}
         </summary>
         <div className="mt-3 flex flex-col gap-3">
           <Toggle
-            label="Embed metadata & chapters"
+            label={t("format.embedMetadata")}
             checked={value.embedMetadata}
             onChange={(embedMetadata) => set("embedMetadata", embedMetadata)}
           />
           <Toggle
-            label="Download subtitles"
+            label={t("format.subtitles")}
             checked={value.writeSubtitles}
             onChange={(writeSubtitles) => set("writeSubtitles", writeSubtitles)}
           />
@@ -175,23 +177,23 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                     .filter(Boolean),
                 )
               }
-              placeholder="Subtitle languages, e.g. en,es"
+              placeholder={t("format.subtitlePlaceholder")}
               className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1"
             />
           )}
           <Toggle
-            label="Download thumbnail"
+            label={t("format.thumbnail")}
             checked={value.writeThumbnail}
             onChange={(writeThumbnail) => set("writeThumbnail", writeThumbnail)}
           />
           <Toggle
-            label="Remove sponsored segments"
+            label={t("format.sponsorblock")}
             checked={value.sponsorblock}
             onChange={(sponsorblock) => set("sponsorblock", sponsorblock)}
           />
           <div className="grid grid-cols-2 gap-3">
             <label className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
-              Clip start (optional)
+              {t("format.clipStart")}
               <input
                 value={value.clipStart ?? ""}
                 onChange={(event) =>
@@ -202,7 +204,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
               />
             </label>
             <label className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
-              Clip end (optional)
+              {t("format.clipEnd")}
               <input
                 value={value.clipEnd ?? ""}
                 onChange={(event) =>
@@ -214,11 +216,11 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
             </label>
           </div>
           <label className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
-            Custom yt-dlp format string (overrides the above)
+            {t("format.customFormat")}
             <input
               value={value.customFormat ?? ""}
               onChange={(event) => set("customFormat", event.target.value)}
-              placeholder="bv*[height<=1080]+ba/b"
+              placeholder={t("format.customPlaceholder")}
               className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1"
             />
           </label>

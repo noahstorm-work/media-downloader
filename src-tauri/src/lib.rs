@@ -1,7 +1,9 @@
 mod commands;
 mod db;
-mod engine;
-mod models;
+
+// Public so integration tests can drive the engine directly.
+pub mod engine;
+pub mod models;
 
 use std::sync::Arc;
 
@@ -10,7 +12,7 @@ use tauri::Manager;
 
 use crate::db::Database;
 use crate::engine::manager::DownloadManager;
-use crate::engine::sidecar::find_binary;
+use crate::engine::sidecar::{find_binary, find_js_runtime};
 use crate::engine::ytdlp::YtDlp;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -33,12 +35,7 @@ pub fn run() {
 
             let yt_dlp = find_binary(app.handle(), "yt-dlp");
             let ffmpeg = find_binary(app.handle(), "ffmpeg");
-            // Prefer Deno for yt-dlp's signature solving, but fall back to Node.
-            let js_runtime = find_binary(app.handle(), "deno")
-                .map(|path| ("deno".to_string(), path))
-                .or_else(|| {
-                    find_binary(app.handle(), "node").map(|path| ("node".to_string(), path))
-                });
+            let js_runtime = find_js_runtime(app.handle());
             let proxy = settings.read().proxy.clone();
             let ytdlp = Arc::new(YtDlp::new(
                 yt_dlp.unwrap_or_else(|| "yt-dlp".into()),

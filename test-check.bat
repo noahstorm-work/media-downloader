@@ -1,0 +1,5 @@
+@echo off
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+set "PATH=C:\Users\X550C\.cargo\bin;%PATH%"
+cd /d "C:\Users\X550C\Desktop\My Documents\Media Downloader"
+cargo test --manifest-path src-tauri\Cargo.toml

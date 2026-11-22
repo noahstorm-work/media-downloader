@@ -1,0 +1,21 @@
+export {};
+
+declare global {
+  interface Window {
+    __downloads: Array<{
+      id: string;
+      url: string;
+      title?: string;
+      status: string;
+      outputPath?: string;
+    }>;
+    __emit: (payload: unknown) => void;
+    __TAURI_INTERNALS__: {
+      invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+      transformCallback: (callback: (event: unknown) => void) => number;
+      unregisterCallback: (id: number) => void;
+      unregisterListener: (id: number) => void;
+      convertFileSrc: (path: string) => string;
+    };
+  }
+}

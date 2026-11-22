@@ -182,7 +182,12 @@ pub struct DownloadItem {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase", tag = "type", content = "data")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type",
+    content = "data"
+)]
 pub enum DownloadEvent {
     Started {
         id: String,
@@ -222,7 +227,6 @@ pub struct AppSettings {
     pub filename_pattern: String,
     pub playlist_filename_pattern: String,
     pub playlist_index_prefix: bool,
-    pub playlist_prefix_template: String,
     pub concurrency: i64,
     pub bandwidth_limit: Option<String>,
     pub proxy: Option<String>,
@@ -241,7 +245,6 @@ impl Default for AppSettings {
             filename_pattern: "{uploader}/{title}".to_string(),
             playlist_filename_pattern: "{uploader}/{playlist}/{index} - {title}".to_string(),
             playlist_index_prefix: true,
-            playlist_prefix_template: "{index} - {title}".to_string(),
             concurrency: 3,
             bandwidth_limit: None,
             proxy: None,
@@ -250,5 +253,22 @@ impl Default for AppSettings {
             theme: "system".to_string(),
             language: "en".to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod event_tests {
+    use super::*;
+
+    #[test]
+    fn download_event_uses_camel_case_fields() {
+        let event = DownloadEvent::Completed {
+            id: "a".into(),
+            output_path: "b".into(),
+        };
+        let json = serde_json::to_string(&event).unwrap();
+        assert!(json.contains("\"type\":\"completed\""));
+        assert!(json.contains("\"outputPath\""));
+        assert!(!json.contains("output_path"));
     }
 }
