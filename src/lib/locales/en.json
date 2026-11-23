@@ -1,5 +1,7 @@
 {
-  "app": { "name": "Media Downloader" },
+  "app": {
+    "name": "Media Downloader"
+  },
   "nav": {
     "home": "Home",
     "queue": "Queue",
@@ -14,7 +16,8 @@
     "folder": "Folder",
     "remove": "Remove",
     "refresh": "Refresh",
-    "ctrl": "Ctrl"
+    "ctrl": "Ctrl",
+    "loading": "Loading..."
   },
   "status": {
     "queued": "Queued",
@@ -135,6 +138,59 @@
       "engineFailed": "Could not read engine status.",
       "folderFailed": "Could not open the folder.",
       "chooseFolder": "Choose a download folder first."
+    },
+    "languageSystem": "System"
+  },
+  "doctor": {
+    "forbidden": {
+      "title": "YouTube refused the request (403)",
+      "message": "YouTube blocked this download. This usually means the format needs a newer yt-dlp, a different player client, or sign-in cookies."
+    },
+    "auth": {
+      "title": "Sign-in required",
+      "message": "YouTube thinks this is automated traffic. Import cookies from your browser or sign in to continue."
+    },
+    "po_token": {
+      "title": "Proof-of-origin token required",
+      "message": "YouTube now requires a proof-of-origin token for this video. Import cookies or update the engine."
+    },
+    "js_runtime": {
+      "title": "JavaScript runtime missing",
+      "message": "yt-dlp needs Deno (or Node.js) to solve YouTube's signature challenge."
+    },
+    "format": {
+      "title": "That format is not available",
+      "message": "The selected quality is not offered for this video. Try a lower quality or the automatic best option."
+    },
+    "private": {
+      "title": "This video is private",
+      "message": "The uploader restricted this video. Import cookies if it is yours."
+    },
+    "unavailable": {
+      "title": "Video unavailable",
+      "message": "The video was removed, is region-locked, or is members-only."
+    },
+    "actions": {
+      "importCookies": "Import cookies",
+      "switchPlayerClient": "Switch player client",
+      "updateEngine": "Update engine",
+      "retry": "Retry",
+      "openSettings": "Open settings"
+    },
+    "hints": {
+      "importCookies": "Export cookies.txt from your browser and point Settings at it (arriving in the next update).",
+      "switchPlayerClient": "Try the web_safari player client. If it still fails, update the engine.",
+      "updateEngine": "Download the latest yt-dlp release from the project page."
     }
+  },
+  "notifications": {
+    "completeTitle": "Download complete",
+    "failedTitle": "Download failed",
+    "completeBody": "Your file is ready.",
+    "failedBody": "Open the Queue for details."
+  },
+  "error": {
+    "title": "Something went wrong",
+    "retry": "Try again"
   }
 }

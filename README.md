@@ -73,7 +73,9 @@ pnpm tauri build
 | `cmd /c smoke-check.bat` | Real download smoke tests (needs network)          |
 
 The smoke tests under `src-tauri/tests/` are ignored by default so CI stays offline.
-They exercise the real yt-dlp pipeline against a short Creative Commons clip.
+They exercise the real yt-dlp pipeline against a short Creative Commons clip, including
+playlist ordering: zero-padded file names, the `track` tag read back with `ffprobe`, and
+the generated M3U8 order.
 
 ## Project structure
 

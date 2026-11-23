@@ -55,11 +55,13 @@ pub fn with_extension(path: &Path, ext: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// Zero-pad a playlist index based on the largest index in the playlist
-/// (1 -> "1", 10 -> "01"). Using the largest index keeps subsets aligned:
-/// selecting items 5 and 100 still sorts correctly as "005" and "100".
+/// Zero-pad a playlist index based on the largest index in the playlist.
+///
+/// At least two digits are used so short playlists still read as "01", "02";
+/// longer ones grow to fit (100 -> "001", "100"). Using the largest index keeps
+/// subsets aligned: selecting items 5 and 100 sorts as "005" and "100".
 pub fn format_index(index: i64, max_index: i64) -> String {
-    let width = max_index.max(1).to_string().len();
+    let width = max_index.max(1).to_string().len().max(2);
     format!("{:0width$}", index.max(0), width = width)
 }
 
@@ -128,8 +130,9 @@ mod tests {
 
     #[test]
     fn zero_pads_index() {
+        assert_eq!(format_index(1, 2), "01");
         assert_eq!(format_index(3, 120), "003");
-        assert_eq!(format_index(3, 5), "3");
+        assert_eq!(format_index(3, 5), "03");
         assert_eq!(format_index(5, 100), "005");
     }
 

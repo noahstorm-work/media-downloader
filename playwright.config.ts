@@ -6,6 +6,10 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: "html",
+  // The first page load transforms the whole app in the Vite dev server, which
+  // can take a while on a cold cache; keep individual tests generous.
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
   use: {
     baseURL: "http://localhost:1420",
     trace: "on-first-retry",
@@ -16,7 +20,7 @@ export default defineConfig({
     command: "pnpm dev",
     url: "http://localhost:1420",
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 180_000,
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

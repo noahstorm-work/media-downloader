@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import i18n from "@/lib/i18n";
 
 interface Props {
   children: ReactNode;
@@ -30,13 +31,13 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       <div className="flex h-screen items-center justify-center p-8">
         <div className="border-border bg-card max-w-md space-y-3 rounded-lg border p-6 text-center">
-          <h1 className="text-lg font-semibold">Something went wrong</h1>
+          <h1 className="text-lg font-semibold">{i18n.t("error.title")}</h1>
           <p className="text-muted-foreground text-sm">{error.message}</p>
           <Button
             variant="outline"
             onClick={() => this.setState({ error: null })}
           >
-            Try again
+            {i18n.t("error.retry")}
           </Button>
         </div>
       </div>

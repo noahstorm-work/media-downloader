@@ -131,6 +131,9 @@ export async function installTauriMock(page: Page): Promise<void> {
           }
           return id;
         }
+        if (cmd === "plugin:event|unlisten") {
+          return null;
+        }
         const key = cmd.replace(/^plugin:[a-z-]+\|/, "");
         const handler = responses[key];
         if (!handler) {
@@ -147,10 +150,15 @@ export async function installTauriMock(page: Page): Promise<void> {
       unregisterCallback: (id: number) => {
         callbacks.delete(id);
       },
-      unregisterListener: (id: number) => {
+      convertFileSrc: (path: string) => path,
+    };
+
+    // @tauri-apps/api/event registers and removes handlers through this
+    // separate global, not through __TAURI_INTERNALS__.
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      unregisterListener: (_event: string, id: number) => {
         callbacks.delete(id);
       },
-      convertFileSrc: (path: string) => path,
     };
   }, MOCK_VIDEO);
 }

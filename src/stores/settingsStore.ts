@@ -57,11 +57,17 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     const next = get().settings;
     try {
       await api.saveSettings(next);
-      await i18n.changeLanguage(next.language);
-      toast.success("Settings saved.");
+      // "system" means "let the language detector decide", which i18next
+      // expresses as an undefined language.
+      await i18n.changeLanguage(
+        next.language === "system" ? undefined : next.language,
+      );
+      toast.success(i18n.t("settings.toasts.saved"));
       return true;
     } catch (error) {
-      toast.error("Could not save settings.", { description: String(error) });
+      toast.error(i18n.t("settings.toasts.saveFailed"), {
+        description: String(error),
+      });
       return false;
     }
   },

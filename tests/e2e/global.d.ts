@@ -14,8 +14,10 @@ declare global {
       invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
       transformCallback: (callback: (event: unknown) => void) => number;
       unregisterCallback: (id: number) => void;
-      unregisterListener: (id: number) => void;
       convertFileSrc: (path: string) => string;
+    };
+    __TAURI_EVENT_PLUGIN_INTERNALS__: {
+      unregisterListener: (event: string, id: number) => void;
     };
   }
 }

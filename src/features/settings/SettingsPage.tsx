@@ -13,7 +13,7 @@ import type { EngineStatus } from "@/lib/types";
 
 const LANGUAGES = [
   { code: "en", label: "English" },
-  { code: "system", label: "System" },
+  { code: "system", label: "settings.languageSystem" },
 ];
 
 function Field({
@@ -73,7 +73,7 @@ export function SettingsPage() {
   if (!loaded) {
     return (
       <div className="mx-auto max-w-3xl p-8">
-        <p className="text-muted-foreground text-sm">Loading...</p>
+        <p className="text-muted-foreground text-sm">{t("common.loading")}</p>
       </div>
     );
   }
@@ -241,7 +241,9 @@ export function SettingsPage() {
             >
               {LANGUAGES.map((language) => (
                 <option key={language.code} value={language.code}>
-                  {language.label}
+                  {language.code === "system"
+                    ? t(language.label)
+                    : language.label}
                 </option>
               ))}
             </select>

@@ -9,6 +9,12 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use std::collections::HashMap;
+use std::path::Path;
+
+use media_downloader_lib::engine::organizer::{
+    build_output_path, format_index, with_extension, write_m3u8,
+};
 use media_downloader_lib::engine::sidecar::bin_dir;
 use media_downloader_lib::engine::ytdlp::YtDlp;
 use media_downloader_lib::models::{DownloadEvent, FormatSelection, MediaKind};
@@ -122,4 +128,101 @@ async fn fetch_metadata_sees_a_single_video_without_expanding_playlists() {
         }
         other => panic!("expected a single video, got {other:?}"),
     }
+}
+
+/// Exercises the playlist path end to end: zero-padded file names, the
+/// `track` metadata tag (read back with ffprobe) and the M3U8 ordering.
+///
+/// A stable single clip is queued twice with playlist indexes 1 and 2, which
+/// reproduces exactly what the manager does for a real playlist while keeping
+/// the test independent of YouTube playlist churn.
+#[tokio::test]
+#[ignore = "requires network access and local engine binaries"]
+async fn preserves_playlist_order_in_names_tags_and_m3u8() {
+    let Some((yt_dlp, ffmpeg, node)) = engines() else {
+        eprintln!("skipping: yt-dlp/ffmpeg/node not found");
+        return;
+    };
+
+    let dir = std::env::temp_dir().join(format!("md-playlist-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let mut format = FormatSelection::default();
+    format.kind = MediaKind::Audio;
+    format.audio_format = Some("mp3".into());
+    format.embed_metadata = true;
+
+    let ytdlp = YtDlp::new(yt_dlp, Some(ffmpeg.clone()), Some(("node".into(), node)), None);
+    let mut files = Vec::new();
+
+    for index in 1..=2i64 {
+        let mut vars = HashMap::new();
+        vars.insert("title".to_string(), "Playlist Smoke".to_string());
+        vars.insert("uploader".to_string(), "Uploader".to_string());
+        vars.insert("playlist".to_string(), "Smoke Playlist".to_string());
+        vars.insert("index".to_string(), format_index(index, 2));
+
+        let base = build_output_path(&dir, "{index} - {title}", &vars);
+        let output = with_extension(&base, "mp3");
+
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let path = ytdlp
+            .run(
+                "playlist",
+                SAMPLE_URL,
+                &format,
+                &output,
+                Some((index, 2)),
+                None,
+                &tx,
+                CancellationToken::new(),
+            )
+            .await
+            .expect("playlist item download should succeed");
+        files.push(path);
+    }
+
+    // 1. Zero-padded, ordered file names.
+    assert_eq!(
+        files[0].file_name().unwrap().to_string_lossy(),
+        "01 - Playlist Smoke.mp3"
+    );
+    assert_eq!(
+        files[1].file_name().unwrap().to_string_lossy(),
+        "02 - Playlist Smoke.mp3"
+    );
+
+    // 2. Track metadata written by --parse-metadata and readable by players.
+    let ffprobe = bin_dir().unwrap().join("ffprobe.exe");
+    for (file, expected) in files.iter().zip(["1/2", "2/2"]) {
+        let out = std::process::Command::new(&ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "format_tags=track",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+            ])
+            .arg(file)
+            .output()
+            .expect("ffprobe should run");
+        let tag = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        assert_eq!(tag, expected, "track tag for {}", file.display());
+    }
+
+    // 3. M3U8 lists the files in playlist order.
+    let m3u = write_m3u8(&dir, &files, "Smoke Playlist").expect("m3u8 written");
+    let content = std::fs::read_to_string(&m3u).unwrap();
+    let listed: Vec<&str> = content
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .collect();
+    assert_eq!(
+        listed,
+        vec!["01 - Playlist Smoke.mp3", "02 - Playlist Smoke.mp3"]
+    );
+
+    std::fs::remove_dir_all(Path::new(&dir)).ok();
+    println!("playlist smoke passed: {}", dir.display());
 }

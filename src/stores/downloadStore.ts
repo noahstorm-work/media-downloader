@@ -4,6 +4,7 @@ import {
   requestPermission,
   sendNotification,
 } from "@tauri-apps/plugin-notification";
+import i18n from "@/lib/i18n";
 import { api, onDownloadEvent } from "@/lib/tauri";
 import type {
   DownloadEvent,
@@ -159,12 +160,18 @@ async function notifyDownload(
     }
     if (!granted) return;
     sendNotification({
-      title: kind === "completed" ? "Download complete" : "Download failed",
+      title: i18n.t(
+        kind === "completed"
+          ? "notifications.completeTitle"
+          : "notifications.failedTitle",
+      ),
       body:
         title ??
-        (kind === "completed"
-          ? "Your file is ready."
-          : "Open the Queue for details."),
+        i18n.t(
+          kind === "completed"
+            ? "notifications.completeBody"
+            : "notifications.failedBody",
+        ),
     });
   } catch {
     // Notifications are best-effort; never let them break the queue.
