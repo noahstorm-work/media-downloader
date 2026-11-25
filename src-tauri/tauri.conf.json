@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.media-downloader.app",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "pnpm fetch-deno && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm fetch-deno && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -28,6 +28,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "externalBin": ["binaries/deno"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

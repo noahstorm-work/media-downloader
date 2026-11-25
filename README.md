@@ -27,7 +27,7 @@ powered by **yt-dlp**.
 | Shell    | Tauri v2 (Rust)                                     |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui |
 | State    | Zustand, TanStack Query                             |
-| Engine   | yt-dlp + ffmpeg + Deno or Node.js (JS runtime)      |
+| Engine   | yt-dlp + ffmpeg + bundled Deno (JS runtime)         |
 | Storage  | SQLite (rusqlite)                                   |
 
 ## Prerequisites
@@ -39,8 +39,11 @@ powered by **yt-dlp**.
 - On macOS: Xcode Command Line Tools
 - Engine binaries: drop `yt-dlp`, `ffmpeg` and `ffprobe` into
   `%APPDATA%\media-downloader\bin` (Windows) or `~/.local/share/media-downloader/bin`
-  (Linux/macOS). They are also picked up from your `PATH`. A JS runtime (Deno preferred,
-  Node.js works) is required for YouTube's signature challenge.
+  (Linux/macOS). They are also picked up from your `PATH`.
+- Deno is bundled: `pnpm fetch-deno` downloads the pinned release into
+  `src-tauri/binaries/` (gitignored) and Tauri ships it as a sidecar, so users do not
+  need Node.js or Deno installed. `tauri dev` and `tauri build` run it automatically;
+  a system Deno or Node.js is only a fallback.
 
 ## Getting started
 
@@ -63,6 +66,7 @@ pnpm tauri build
 | `pnpm build`             | Type-check and build the frontend                  |
 | `pnpm tauri dev`         | Run the app in development                         |
 | `pnpm tauri build`       | Build production installers                        |
+| `pnpm fetch-deno`        | Download the Deno sidecar for this platform        |
 | `pnpm lint`              | ESLint                                             |
 | `pnpm format`            | Prettier                                           |
 | `pnpm typecheck`         | TypeScript type-check                              |

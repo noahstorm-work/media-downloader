@@ -13,6 +13,8 @@ dist
 *.db-wal
 *.db-shm
 bin/
+# Downloaded by scripts/fetch-deno.mjs and bundled as an external binary.
+src-tauri/binaries/
 dist-ssr
 *.local
 

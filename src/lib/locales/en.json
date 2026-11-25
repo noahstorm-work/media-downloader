@@ -128,7 +128,7 @@
     "notFound": "Not found",
     "found": "Found",
     "jsRuntime": "JS runtime",
-    "engineHint": "Binaries are located automatically in the app's bin folder or on your PATH. yt-dlp needs Deno or Node.js to solve YouTube's signature challenge.",
+    "engineHint": "yt-dlp and ffmpeg are found automatically in the app's bin folder or on your PATH. The Deno runtime that solves YouTube's signature challenge ships with the app.",
     "save": "Save settings",
     "saving": "Saving...",
     "toasts": {

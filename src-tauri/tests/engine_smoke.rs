@@ -21,6 +21,31 @@ use media_downloader_lib::models::{DownloadEvent, FormatSelection, MediaKind};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+/// Locate a JavaScript runtime for yt-dlp. Prefer the bundled Deno sidecar
+/// that tauri-build copies next to the test binary, then fall back to `node`
+/// on PATH. yt-dlp needs one of them to solve YouTube's signature challenge.
+fn find_js_runtime() -> Option<(String, PathBuf)> {
+    // tauri-build copies the sidecar next to the main executable. Depending on
+    // how cargo places the test harness that is one or more directories above
+    // this process, so walk up a few levels.
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent().map(Path::to_path_buf);
+        for _ in 0..6 {
+            let Some(current) = dir else { break };
+            let deno = if cfg!(windows) {
+                current.join("deno.exe")
+            } else {
+                current.join("deno")
+            };
+            if deno.is_file() {
+                return Some(("deno".to_string(), deno));
+            }
+            dir = current.parent().map(Path::to_path_buf);
+        }
+    }
+    find_node().map(|path| ("node".to_string(), path))
+}
+
 /// Find `node` on PATH. yt-dlp uses it to solve YouTube's signature
 /// challenge; without it most video downloads fail.
 fn find_node() -> Option<PathBuf> {
@@ -39,7 +64,7 @@ fn find_node() -> Option<PathBuf> {
     None
 }
 
-fn engines() -> Option<(PathBuf, PathBuf, PathBuf)> {
+fn engines() -> Option<(PathBuf, PathBuf, String, PathBuf)> {
     let bin = bin_dir()?;
     let exe = |name: &str| {
         let mut path = bin.join(name);
@@ -48,9 +73,14 @@ fn engines() -> Option<(PathBuf, PathBuf, PathBuf)> {
     };
     let yt_dlp = exe("yt-dlp");
     let ffmpeg = exe("ffmpeg");
-    let node = find_node()?;
+    let (js_name, js_path) = find_js_runtime()?;
     if yt_dlp.is_file() && ffmpeg.is_file() {
-        Some((yt_dlp, ffmpeg, node))
+        println!(
+            "using js runtime {} at {}",
+            js_name,
+            js_path.display()
+        );
+        Some((yt_dlp, ffmpeg, js_name, js_path))
     } else {
         None
     }
@@ -63,8 +93,8 @@ const SAMPLE_URL: &str = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
 #[tokio::test]
 #[ignore = "requires network access and local engine binaries"]
 async fn downloads_audio_with_progress_events() {
-    let Some((yt_dlp, ffmpeg, node)) = engines() else {
-        eprintln!("skipping: yt-dlp/ffmpeg not found in {}", bin_dir().unwrap().display());
+    let Some((yt_dlp, ffmpeg, js_name, js_path)) = engines() else {
+        eprintln!("skipping: yt-dlp/ffmpeg/js runtime not found");
         return;
     };
 
@@ -78,7 +108,7 @@ async fn downloads_audio_with_progress_events() {
     format.embed_metadata = true;
 
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let ytdlp = YtDlp::new(yt_dlp, Some(ffmpeg), Some(("node".into(), node)), None);
+    let ytdlp = YtDlp::new(yt_dlp, Some(ffmpeg), Some((js_name, js_path)), None);
     let result = ytdlp
         .run(
             "smoke",
@@ -112,11 +142,11 @@ async fn downloads_audio_with_progress_events() {
 #[tokio::test]
 #[ignore = "requires network access and local engine binaries"]
 async fn fetch_metadata_sees_a_single_video_without_expanding_playlists() {
-    let Some((yt_dlp, _, node)) = engines() else {
+    let Some((yt_dlp, _, js_name, js_path)) = engines() else {
         eprintln!("skipping: yt-dlp not found");
         return;
     };
-    let ytdlp = YtDlp::new(yt_dlp, None, Some(("node".into(), node)), None);
+    let ytdlp = YtDlp::new(yt_dlp, None, Some((js_name, js_path)), None);
     let result = tokio::time::timeout(Duration::from_secs(60), ytdlp.fetch_metadata(SAMPLE_URL))
         .await
         .expect("metadata lookup timed out")
@@ -139,8 +169,8 @@ async fn fetch_metadata_sees_a_single_video_without_expanding_playlists() {
 #[tokio::test]
 #[ignore = "requires network access and local engine binaries"]
 async fn preserves_playlist_order_in_names_tags_and_m3u8() {
-    let Some((yt_dlp, ffmpeg, node)) = engines() else {
-        eprintln!("skipping: yt-dlp/ffmpeg/node not found");
+    let Some((yt_dlp, ffmpeg, js_name, js_path)) = engines() else {
+        eprintln!("skipping: yt-dlp/ffmpeg/js runtime not found");
         return;
     };
 
@@ -152,7 +182,12 @@ async fn preserves_playlist_order_in_names_tags_and_m3u8() {
     format.audio_format = Some("mp3".into());
     format.embed_metadata = true;
 
-    let ytdlp = YtDlp::new(yt_dlp, Some(ffmpeg.clone()), Some(("node".into(), node)), None);
+    let ytdlp = YtDlp::new(
+        yt_dlp,
+        Some(ffmpeg.clone()),
+        Some((js_name, js_path)),
+        None,
+    );
     let mut files = Vec::new();
 
     for index in 1..=2i64 {

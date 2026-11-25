@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
@@ -16,6 +16,16 @@ pub fn resource_bin_dir(app: &AppHandle) -> Option<PathBuf> {
         .filter(|d| d.exists())
 }
 
+/// Directory of the running executable.
+///
+/// Tauri copies `externalBin` sidecars here (stripping the target-triple
+/// suffix) in both `tauri dev` and bundled builds.
+pub fn exe_dir() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+}
+
 /// Resolve an external binary by name, preferring bundled copies over PATH.
 pub fn find_binary(app: &AppHandle, name: &str) -> Option<PathBuf> {
     let exe = format!("{}{}", name, std::env::consts::EXE_SUFFIX);
@@ -23,6 +33,7 @@ pub fn find_binary(app: &AppHandle, name: &str) -> Option<PathBuf> {
     let bundled = [
         bin_dir().map(|d| d.join(&exe)),
         resource_bin_dir(app).map(|d| d.join(&exe)),
+        exe_dir().map(|d| d.join(&exe)),
     ];
     for candidate in bundled.into_iter().flatten() {
         if candidate.is_file() {
@@ -43,6 +54,9 @@ pub fn find_binary(app: &AppHandle, name: &str) -> Option<PathBuf> {
 }
 
 /// Prefer Deno for yt-dlp's signature solving, but fall back to Node.js.
+///
+/// The app ships a Deno sidecar, so this normally resolves without the user
+/// installing anything.
 pub fn find_js_runtime(app: &AppHandle) -> Option<(String, PathBuf)> {
     find_binary(app, "deno")
         .map(|path| ("deno".to_string(), path))
