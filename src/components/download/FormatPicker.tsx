@@ -19,11 +19,13 @@ function Select({
   value,
   options,
   onChange,
+  formatOption,
 }: {
   label: string;
   value: string;
   options: string[];
   onChange: (value: string) => void;
+  formatOption?: (option: string) => string;
 }) {
   return (
     <label className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
@@ -35,7 +37,7 @@ function Select({
       >
         {options.map((option) => (
           <option key={option} value={option}>
-            {option}
+            {formatOption ? formatOption(option) : option}
           </option>
         ))}
       </select>
@@ -120,12 +122,22 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
               value={value.quality}
               options={qualityOptions}
               onChange={(quality) => set("quality", quality)}
+              formatOption={(quality) =>
+                quality === "best"
+                  ? t(
+                      value.container === "mp4"
+                        ? "format.bestCompatible"
+                        : "format.bestQuality",
+                    )
+                  : `${quality}p`
+              }
             />
             <Select
               label={t("format.container")}
               value={value.container ?? "mp4"}
               options={VIDEO_CONTAINERS}
               onChange={(container) => set("container", container)}
+              formatOption={(container) => container.toUpperCase()}
             />
           </>
         ) : (
@@ -135,6 +147,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
               value={value.audioFormat ?? "mp3"}
               options={AUDIO_FORMATS}
               onChange={(audioFormat) => set("audioFormat", audioFormat)}
+              formatOption={(audioFormat) => audioFormat.toUpperCase()}
             />
             <Select
               label={t("format.quality")}
@@ -145,10 +158,17 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                   : AUDIO_QUALITIES
               }
               onChange={(audioQuality) => set("audioQuality", audioQuality)}
+              formatOption={(quality) =>
+                quality === "best" ? t("format.bestQuality") : `${quality} kbps`
+              }
             />
           </>
         )}
       </div>
+
+      {value.kind === "video" && (
+        <p className="text-muted-foreground text-xs">{t("format.codecHint")}</p>
+      )}
 
       <details className="group">
         <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-sm font-medium transition-colors">

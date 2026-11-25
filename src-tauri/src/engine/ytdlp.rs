@@ -182,7 +182,7 @@ impl YtDlp {
             match format.kind {
                 MediaKind::Video => {
                     args.push("-f".into());
-                    args.push(video_selector(&format.quality));
+                    args.push(video_selector(&format.quality, format.container.as_deref()));
                     if let Some(container) = &format.container {
                         args.push("--merge-output-format".into());
                         args.push(container.clone());
@@ -361,10 +361,19 @@ fn supports_embedded_thumbnail(format: &FormatSelection) -> bool {
     }
 }
 
-fn video_selector(quality: &str) -> String {
-    match quality {
-        "best" => "bv*+ba/b".to_string(),
-        q => format!("bv*[height<={}]+ba/b[height<={}]", q, q),
+fn video_selector(quality: &str, container: Option<&str>) -> String {
+    // MP4 is the compatibility container: prefer H.264 video and AAC audio,
+    // which play on virtually every device. MKV/WebM keep whatever YouTube
+    // offers (AV1/VP9 + Opus), and the trailing /b fallbacks still download
+    // when a compatible stream does not exist.
+    let compatible = matches!(container, Some("mp4"));
+    match (quality, compatible) {
+        ("best", true) => "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/b".to_string(),
+        ("best", false) => "bv*+ba/b".to_string(),
+        (q, true) => format!(
+            "bv*[vcodec^=avc1][height<={q}]+ba[acodec^=mp4a]/bv*[height<={q}]+ba/b[height<={q}]"
+        ),
+        (q, false) => format!("bv*[height<={q}]+ba/b[height<={q}]"),
     }
 }
 
@@ -631,6 +640,34 @@ mod tests {
             .windows(2)
             .any(|w| w[0] == "--limit-rate" && w[1] == "4M"));
         assert!(args.contains(&"out.mp4".to_string()));
+    }
+
+    #[test]
+    fn mp4_prefers_compatible_codecs() {
+        let args = ytdlp().build_args(
+            "u",
+            &video_format(),
+            Path::new("out.mp4"),
+            None,
+            None,
+        );
+        let selector = args
+            .windows(2)
+            .find(|w| w[0] == "-f")
+            .map(|w| w[1].clone())
+            .expect("format selector");
+        assert!(selector.contains("vcodec^=avc1"), "{selector}");
+        assert!(selector.contains("acodec^=mp4a"), "{selector}");
+
+        let mut mkv = video_format();
+        mkv.container = Some("mkv".into());
+        let args = ytdlp().build_args("u", &mkv, Path::new("out.mkv"), None, None);
+        let selector = args
+            .windows(2)
+            .find(|w| w[0] == "-f")
+            .map(|w| w[1].clone())
+            .expect("format selector");
+        assert_eq!(selector, "bv*+ba/b");
     }
 
     #[test]
