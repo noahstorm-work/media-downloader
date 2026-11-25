@@ -58,7 +58,12 @@
     "toasts": {
       "queued": "Added to the queue.",
       "queuedCount": "Queued {{count}} videos."
-    }
+    },
+    "cancel": "Cancel",
+    "clear": "Clear",
+    "retry": "Try again",
+    "fetchErrorTitle": "Could not fetch this link",
+    "fetchingHint": "Fetching formats from YouTube..."
   },
   "format": {
     "video": "Video",
@@ -101,7 +106,15 @@
     "files_other": "{{count}} downloaded files",
     "searchPlaceholder": "Search title or channel",
     "empty": "Nothing downloaded yet.",
-    "noResults": "No results match your search."
+    "noResults": "No results match your search.",
+    "filterLabel": "Filter by type",
+    "filterAll": "All",
+    "filterVideo": "Video",
+    "filterAudio": "Audio",
+    "sort": "Sort",
+    "sortRecent": "Newest first",
+    "sortName": "Name (A-Z)",
+    "sortSize": "Largest first"
   },
   "settings": {
     "title": "Settings",
@@ -109,9 +122,9 @@
     "downloads": "Downloads",
     "downloadFolder": "Download folder",
     "singlePattern": "Single video pattern",
-    "singlePatternHint": "Tokens: {title}, {uploader}",
+    "singlePatternHint": "Tokens: {title}, {uploader}, {kind} (Video/Audio), {collection} (Single/Playlist)",
     "playlistPattern": "Playlist pattern",
-    "playlistPatternHint": "Tokens: {title}, {uploader}, {playlist}, {index}",
+    "playlistPatternHint": "Tokens: {title}, {uploader}, {playlist}, {index}, {kind}, {collection}",
     "concurrency": "Concurrent downloads",
     "bandwidth": "Bandwidth limit (optional)",
     "bandwidthHint": "Examples: 500K, 4M, 20M",
@@ -140,9 +153,16 @@
       "saveFailed": "Could not save settings.",
       "engineFailed": "Could not read engine status.",
       "folderFailed": "Could not open the folder.",
-      "chooseFolder": "Choose a download folder first."
+      "chooseFolder": "Choose a download folder first.",
+      "layoutReset": "File layout reset. Press Save to keep it."
     },
-    "languageSystem": "System"
+    "languageSystem": "System",
+    "preview": "Folder preview",
+    "previewSingle": "Single video",
+    "previewPlaylist": "Playlist",
+    "resetLayout": "Reset layout",
+    "browse": "Browse...",
+    "openFolder": "Open folder"
   },
   "doctor": {
     "forbidden": {
@@ -195,5 +215,9 @@
   "error": {
     "title": "Something went wrong",
     "retry": "Try again"
+  },
+  "files": {
+    "openFailed": "Could not open this location.",
+    "revealFailed": "Could not open the folder."
   }
 }

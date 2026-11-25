@@ -31,6 +31,68 @@ test("fetches metadata, queues a video and lands on the queue", async ({
   await expect(page.getByText(/1 active[\s\S]*0 finished/)).toBeVisible();
 });
 
+test("keeps the lookup and the link when switching tabs", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      return original(cmd, args);
+    };
+  });
+
+  const url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  await page.getByLabel("YouTube video or playlist URL").fill(url);
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await expect(
+    page.getByText("Fetching formats from YouTube..."),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Library" }).click();
+  await expect(page).toHaveURL(/\/library$/);
+  await page.waitForTimeout(800);
+  await page.getByRole("link", { name: "Home" }).click();
+
+  await expect(page.getByLabel("YouTube video or playlist URL")).toHaveValue(
+    url,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Sample Video Title" }),
+  ).toBeVisible();
+});
+
+test("cancels an in-flight lookup", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      return original(cmd, args);
+    };
+  });
+
+  await page
+    .getByLabel("YouTube video or playlist URL")
+    .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await expect(
+    page.getByText("Fetching formats from YouTube..."),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Paste a link to begin.")).toBeVisible();
+
+  // A late response from the cancelled lookup must not replace the empty state.
+  await page.waitForTimeout(1200);
+  await expect(
+    page.getByRole("heading", { name: "Sample Video Title" }),
+  ).toHaveCount(0);
+});
+
 test("switches to audio-only before queueing", async ({ page }) => {
   await page.goto("/");
   await page

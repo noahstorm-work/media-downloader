@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { FolderOpen, RefreshCw, Save } from "lucide-react";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { ExternalLink, FolderOpen, RefreshCw, Save } from "lucide-react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/tauri";
 import i18n from "@/lib/i18n";
 import { useTheme } from "@/hooks/useTheme";
+import { openFile } from "@/lib/files";
+import {
+  DEFAULT_FILENAME_PATTERN,
+  DEFAULT_PLAYLIST_FILENAME_PATTERN,
+  previewPath,
+} from "@/lib/paths";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { Theme } from "@/stores/themeStore";
 import type { EngineStatus } from "@/lib/types";
@@ -83,13 +89,28 @@ export function SettingsPage() {
       toast.error(t("settings.toasts.chooseFolder"));
       return;
     }
+    await openFile(settings.downloadDir);
+  };
+
+  const chooseFolder = async () => {
     try {
-      await openPath(settings.downloadDir);
+      const selected = await openDialog({
+        directory: true,
+        multiple: false,
+        defaultPath: settings.downloadDir || undefined,
+      });
+      if (typeof selected === "string") update("downloadDir", selected);
     } catch (error) {
       toast.error(t("settings.toasts.folderFailed"), {
         description: String(error),
       });
     }
+  };
+
+  const resetLayout = () => {
+    update("filenamePattern", DEFAULT_FILENAME_PATTERN);
+    update("playlistFilenamePattern", DEFAULT_PLAYLIST_FILENAME_PATTERN);
+    toast.success(t("settings.toasts.layoutReset"));
   };
 
   const changeTheme = (next: Theme) => {
@@ -125,9 +146,19 @@ export function SettingsPage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => void openFolder()}
+              onClick={() => void chooseFolder()}
             >
-              <FolderOpen /> {t("common.open")}
+              <FolderOpen /> {t("settings.browse")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => void openFolder()}
+              aria-label={t("settings.openFolder")}
+              title={t("settings.openFolder")}
+            >
+              <ExternalLink />
             </Button>
           </div>
         </Field>
@@ -156,6 +187,39 @@ export function SettingsPage() {
               className={inputClass}
             />
           </Field>
+        </div>
+        <div className="border-border bg-muted/40 space-y-2 rounded-md border p-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-muted-foreground font-medium">
+              {t("settings.preview")}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={resetLayout}
+            >
+              {t("settings.resetLayout")}
+            </Button>
+          </div>
+          <PreviewRow
+            label={t("settings.previewSingle")}
+            path={previewPath(
+              settings.downloadDir,
+              settings.filenamePattern,
+              false,
+              "mp4",
+            )}
+          />
+          <PreviewRow
+            label={t("settings.previewPlaylist")}
+            path={previewPath(
+              settings.downloadDir,
+              settings.playlistFilenamePattern,
+              true,
+              "mp4",
+            )}
+          />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={t("settings.concurrency")}>
@@ -297,6 +361,15 @@ export function SettingsPage() {
           <Save /> {t("settings.save")}
         </Button>
       </div>
+    </div>
+  );
+}
+
+function PreviewRow({ label, path }: { label: string; path: string }) {
+  return (
+    <div className="space-y-0.5">
+      <span className="text-muted-foreground">{label}</span>
+      <code className="block break-all">{path}</code>
     </div>
   );
 }

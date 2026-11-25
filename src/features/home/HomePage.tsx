@@ -1,20 +1,18 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ClipboardPaste, Download, Loader2 } from "lucide-react";
+import { ClipboardPaste, Download, Loader2, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormatPicker } from "@/components/download/FormatPicker";
-import { api } from "@/lib/tauri";
 import { formatDuration } from "@/lib/format";
-import {
-  DEFAULT_FORMAT,
-  type FormatSelection,
-  type MediaInfo,
-  type MetadataResult,
-  type PlaylistInfo,
+import type {
+  FormatSelection,
+  MediaInfo,
+  MetadataResult,
+  PlaylistInfo,
 } from "@/lib/types";
 import { useDownloadStore } from "@/stores/downloadStore";
+import { useMetadataStore } from "@/stores/metadataStore";
 
 function isVideo(result: MetadataResult): result is { video: MediaInfo } {
   return "video" in result;
@@ -23,11 +21,18 @@ function isVideo(result: MetadataResult): result is { video: MediaInfo } {
 export function HomePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [url, setUrl] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<MetadataResult | null>(null);
-  const [format, setFormat] = useState<FormatSelection>(DEFAULT_FORMAT);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const url = useMetadataStore((state) => state.url);
+  const loading = useMetadataStore((state) => state.loading);
+  const result = useMetadataStore((state) => state.result);
+  const error = useMetadataStore((state) => state.error);
+  const format = useMetadataStore((state) => state.format);
+  const selected = useMetadataStore((state) => state.selected);
+  const setUrl = useMetadataStore((state) => state.setUrl);
+  const setFormat = useMetadataStore((state) => state.setFormat);
+  const setSelected = useMetadataStore((state) => state.setSelected);
+  const fetchMetadata = useMetadataStore((state) => state.fetch);
+  const cancelFetch = useMetadataStore((state) => state.cancel);
+  const reset = useMetadataStore((state) => state.reset);
   const queue = useDownloadStore((state) => state.queue);
   const queuePlaylist = useDownloadStore((state) => state.queuePlaylist);
 
@@ -37,26 +42,6 @@ export function HomePage() {
       if (text) setUrl(text.trim());
     } catch {
       toast.error(t("home.errors.clipboard"));
-    }
-  };
-
-  const submit = async () => {
-    const trimmed = url.trim();
-    if (!trimmed) {
-      toast.error(t("home.errors.emptyUrl"));
-      return;
-    }
-    setLoading(true);
-    try {
-      const metadata = await api.fetchMetadata(trimmed);
-      setResult(metadata);
-      if ("playlist" in metadata) {
-        setSelected(new Set(metadata.playlist.items.map((item) => item.index)));
-      }
-    } catch (error) {
-      toast.error(t("home.errors.fetch"), { description: String(error) });
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -74,8 +59,7 @@ export function HomePage() {
       toast.success(t("home.toasts.queued"), {
         description: result.video.title,
       });
-      setResult(null);
-      setUrl("");
+      reset();
       navigate("/queue");
     } catch (error) {
       toast.error(t("home.errors.queue"), { description: String(error) });
@@ -107,8 +91,7 @@ export function HomePage() {
       toast.success(t("home.toasts.queuedCount", { count: items.length }), {
         description: playlist.title,
       });
-      setResult(null);
-      setUrl("");
+      reset();
       navigate("/queue");
     } catch (error) {
       toast.error(t("home.errors.queuePlaylist"), {
@@ -127,18 +110,25 @@ export function HomePage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-8">
-      <header>
-        <h1 className="text-2xl font-semibold">{t("home.title")}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          {t("home.subtitle")}
-        </p>
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">{t("home.title")}</h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            {t("home.subtitle")}
+          </p>
+        </div>
+        {result && (
+          <Button variant="ghost" size="sm" onClick={reset}>
+            <X /> {t("home.clear")}
+          </Button>
+        )}
       </header>
 
       <form
-        className="flex gap-2"
+        className="flex flex-wrap gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          void submit();
+          void fetchMetadata();
         }}
       >
         <input
@@ -149,7 +139,7 @@ export function HomePage() {
           spellCheck={false}
           autoFocus
           aria-label={t("home.urlLabel")}
-          className="border-input bg-background focus-visible:ring-ring h-10 flex-1 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1"
+          className="border-input bg-background focus-visible:ring-ring h-10 min-w-0 flex-1 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1"
         />
         <Button
           type="button"
@@ -159,13 +149,51 @@ export function HomePage() {
           <ClipboardPaste />
           {t("home.paste")}
         </Button>
+        {loading && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void cancelFetch()}
+          >
+            <X /> {t("home.cancel")}
+          </Button>
+        )}
         <Button type="submit" disabled={loading}>
           {loading ? <Loader2 className="animate-spin" /> : <Download />}
           {loading ? t("home.fetching") : t("home.fetch")}
         </Button>
       </form>
 
-      {!result && (
+      {loading && (
+        <div className="border-border text-muted-foreground flex items-center gap-3 rounded-lg border border-dashed p-6 text-sm">
+          <Loader2 className="size-4 animate-spin" />
+          {t("home.fetchingHint")}
+        </div>
+      )}
+
+      {error && !loading && (
+        <div
+          role="alert"
+          className="border-destructive/40 bg-destructive/5 rounded-lg border p-4"
+        >
+          <p className="text-destructive text-sm font-medium">
+            {t("home.fetchErrorTitle")}
+          </p>
+          <p className="text-muted-foreground mt-1 max-h-32 overflow-y-auto text-xs break-words whitespace-pre-wrap">
+            {error}
+          </p>
+          <Button
+            className="mt-3"
+            size="sm"
+            variant="outline"
+            onClick={() => void fetchMetadata()}
+          >
+            <RotateCcw /> {t("home.retry")}
+          </Button>
+        </div>
+      )}
+
+      {!result && !loading && !error && (
         <div className="border-border text-muted-foreground rounded-lg border border-dashed p-6 text-sm">
           <p className="text-foreground font-medium">{t("home.emptyTitle")}</p>
           <p className="mt-1">
@@ -271,9 +299,9 @@ function PlaylistView({
       <FormatPicker value={format} onChange={setFormat} />
 
       <div className="border-border max-h-96 overflow-y-auto rounded-lg border">
-        {playlist.items.map((item) => (
+        {playlist.items.map((item, position) => (
           <label
-            key={item.id}
+            key={`${item.id}-${item.index}-${position}`}
             className="border-border hover:bg-accent/40 flex cursor-pointer items-center gap-3 border-b px-4 py-3 last:border-b-0"
           >
             <input

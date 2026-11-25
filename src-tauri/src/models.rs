@@ -236,14 +236,40 @@ pub struct AppSettings {
     pub language: String,
 }
 
+/// Every download lives under one app-owned folder, split by media kind and
+/// then by single video or playlist. The {kind} and {collection} tokens are
+/// injected by the download manager when the pattern is rendered.
+pub const DEFAULT_FILENAME_PATTERN: &str =
+    "Media Downloader/{kind}/{collection}/{uploader}/{title}";
+pub const DEFAULT_PLAYLIST_FILENAME_PATTERN: &str =
+    "Media Downloader/{kind}/{collection}/{playlist}/{index} - {title}";
+/// Patterns written by earlier versions. They are upgraded only when a user
+/// still has the untouched default, so custom layouts are never rewritten.
+const LEGACY_FILENAME_PATTERN: &str = "{uploader}/{title}";
+const LEGACY_PLAYLIST_FILENAME_PATTERN: &str = "{uploader}/{playlist}/{index} - {title}";
+
+impl AppSettings {
+    /// Upgrade the built-in folder layout from an earlier version. Custom
+    /// patterns are left exactly as the user typed them.
+    pub fn migrated(mut self) -> Self {
+        if self.filename_pattern == LEGACY_FILENAME_PATTERN {
+            self.filename_pattern = DEFAULT_FILENAME_PATTERN.to_string();
+        }
+        if self.playlist_filename_pattern == LEGACY_PLAYLIST_FILENAME_PATTERN {
+            self.playlist_filename_pattern = DEFAULT_PLAYLIST_FILENAME_PATTERN.to_string();
+        }
+        self
+    }
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             download_dir: dirs::download_dir()
                 .map(|p| p.to_string_lossy().to_string())
                 .unwrap_or_else(|| ".".to_string()),
-            filename_pattern: "{uploader}/{title}".to_string(),
-            playlist_filename_pattern: "{uploader}/{playlist}/{index} - {title}".to_string(),
+            filename_pattern: DEFAULT_FILENAME_PATTERN.to_string(),
+            playlist_filename_pattern: DEFAULT_PLAYLIST_FILENAME_PATTERN.to_string(),
             playlist_index_prefix: true,
             concurrency: 3,
             bandwidth_limit: None,
@@ -259,6 +285,36 @@ impl Default for AppSettings {
 #[cfg(test)]
 mod event_tests {
     use super::*;
+
+    #[test]
+    fn default_patterns_sort_by_kind_and_collection() {
+        let settings = AppSettings::default();
+        assert!(settings.filename_pattern.contains("{kind}"));
+        assert!(settings.filename_pattern.contains("{collection}"));
+        assert!(settings.playlist_filename_pattern.contains("{kind}"));
+        assert!(settings.playlist_filename_pattern.contains("{collection}"));
+        assert!(settings
+            .filename_pattern
+            .starts_with("Media Downloader/"));
+    }
+
+    #[test]
+    fn migrates_only_untouched_default_patterns() {
+        let mut old = AppSettings::default();
+        old.filename_pattern = LEGACY_FILENAME_PATTERN.to_string();
+        old.playlist_filename_pattern = LEGACY_PLAYLIST_FILENAME_PATTERN.to_string();
+        let migrated = old.migrated();
+        assert_eq!(migrated.filename_pattern, DEFAULT_FILENAME_PATTERN);
+        assert_eq!(
+            migrated.playlist_filename_pattern,
+            DEFAULT_PLAYLIST_FILENAME_PATTERN
+        );
+
+        let mut custom = AppSettings::default();
+        custom.filename_pattern = "{uploader}/Custom/{title}".to_string();
+        let migrated = custom.migrated();
+        assert_eq!(migrated.filename_pattern, "{uploader}/Custom/{title}");
+    }
 
     #[test]
     fn download_event_uses_camel_case_fields() {

@@ -167,7 +167,9 @@ impl Database {
             )
             .ok();
         match value {
-            Some(json) => Ok(serde_json::from_str(&json).unwrap_or_default()),
+            Some(json) => Ok(serde_json::from_str::<AppSettings>(&json)
+                .unwrap_or_default()
+                .migrated()),
             None => Ok(AppSettings::default()),
         }
     }

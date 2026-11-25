@@ -126,6 +126,18 @@ impl YtDlp {
     }
 
     pub async fn fetch_metadata(&self, url: &str) -> Result<MetadataResult> {
+        self.fetch_metadata_cancellable(url, CancellationToken::new())
+            .await
+    }
+
+    /// Like fetch_metadata, but the lookup can be aborted from the UI.
+    /// Dropping the waiting future also drops the child process, because
+    /// base_command sets kill_on_drop.
+    pub async fn fetch_metadata_cancellable(
+        &self,
+        url: &str,
+        cancel: CancellationToken,
+    ) -> Result<MetadataResult> {
         let playlist_url = looks_like_playlist(url);
         let mut cmd = self.base_command();
         if playlist_url {
@@ -133,13 +145,16 @@ impl YtDlp {
         } else {
             cmd.arg("--no-playlist");
         }
-        let out = cmd
-            .arg("--dump-single-json")
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.arg("--dump-single-json")
             .arg("--no-warnings")
-            .arg(url)
-            .output()
-            .await
-            .context("failed to run yt-dlp")?;
+            .arg(url);
+        let child = cmd.spawn().context("failed to run yt-dlp")?;
+        let mut waiting = Box::pin(child.wait_with_output());
+        let out = tokio::select! {
+            result = &mut waiting => result.context("failed to run yt-dlp")?,
+            _ = cancel.cancelled() => bail!("cancelled"),
+        };
 
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);

@@ -2,12 +2,16 @@ import { create } from "zustand";
 import { toast } from "sonner";
 import { api } from "@/lib/tauri";
 import i18n from "@/lib/i18n";
+import {
+  DEFAULT_FILENAME_PATTERN,
+  DEFAULT_PLAYLIST_FILENAME_PATTERN,
+} from "@/lib/paths";
 import { DEFAULT_FORMAT, type AppSettings } from "@/lib/types";
 
 export const FALLBACK_SETTINGS: AppSettings = {
   downloadDir: "",
-  filenamePattern: "{uploader}/{title}",
-  playlistFilenamePattern: "{uploader}/{playlist}/{index} - {title}",
+  filenamePattern: DEFAULT_FILENAME_PATTERN,
+  playlistFilenamePattern: DEFAULT_PLAYLIST_FILENAME_PATTERN,
   playlistIndexPrefix: true,
   concurrency: 3,
   bandwidthLimit: "",

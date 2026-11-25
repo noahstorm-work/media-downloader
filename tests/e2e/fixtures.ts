@@ -82,6 +82,9 @@ export async function installTauriMock(page: Page): Promise<void> {
         jsRuntimeVersion: "v24.0.0",
       }),
       fetch_metadata: () => ({ video }),
+      cancel_fetch_metadata: () => null,
+      open_path: () => null,
+      reveal_path: () => null,
       queue_download: () => {
         const item: MockDownload = {
           id: `item-${nextId}`,

@@ -7,6 +7,8 @@ powered by **yt-dlp**.
 ## Features
 
 - Download a single video or an entire playlist from a URL, choosing which entries to keep.
+- A tidy library by default: everything lands under `Media Downloader/Video|Audio/Single|Playlist/...`,
+  so single videos, playlists, video and audio never mix. Every token in the pattern is editable in Settings.
 - Video formats: **MP4 / MKV / WebM** (360p up to 4K/8K, or best). MP4 prefers
   H.264/AAC so the file plays everywhere, while MKV/WebM keep AV1/VP9 + Opus for the
   highest quality.

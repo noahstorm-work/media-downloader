@@ -405,6 +405,25 @@ impl DownloadManager {
             "uploader".to_string(),
             uploader.unwrap_or_else(|| "Unknown".to_string()),
         );
+        // Keep the library self-organising: one app folder, then Video/Audio,
+        // then Single/Playlist. Users can still edit the patterns in Settings.
+        vars.insert(
+            "kind".to_string(),
+            match format.kind {
+                MediaKind::Audio => "Audio",
+                MediaKind::Video => "Video",
+            }
+            .to_string(),
+        );
+        vars.insert(
+            "collection".to_string(),
+            if playlist_index.is_some() {
+                "Playlist"
+            } else {
+                "Single"
+            }
+            .to_string(),
+        );
 
         let pattern = if playlist_index.is_some() {
             let max_index = self.playlist_max_index(playlist_id.as_deref());

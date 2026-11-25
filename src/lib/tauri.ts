@@ -14,6 +14,12 @@ export const api = {
   fetchMetadata: (url: string) =>
     invoke<MetadataResult>("fetch_metadata", { url }),
 
+  cancelFetchMetadata: () => invoke<void>("cancel_fetch_metadata"),
+
+  openPath: (path: string) => invoke<void>("open_path", { path }),
+
+  revealPath: (path: string) => invoke<void>("reveal_path", { path }),
+
   queueDownload: (request: QueueRequest) =>
     invoke<DownloadItem>("queue_download", { request }),
 

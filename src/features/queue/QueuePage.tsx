@@ -8,12 +8,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
+import { openFile, revealFile } from "@/lib/files";
 import { useDownloadStore } from "@/stores/downloadStore";
 import type { DownloadItem } from "@/lib/types";
 
@@ -240,7 +240,7 @@ function QueueRow({
                 variant="ghost"
                 size="icon"
                 aria-label={t("queue.openFile")}
-                onClick={() => void openPath(item.outputPath!)}
+                onClick={() => void openFile(item.outputPath!)}
               >
                 <FileVideo />
               </Button>
@@ -248,7 +248,7 @@ function QueueRow({
                 variant="ghost"
                 size="icon"
                 aria-label={t("queue.revealInFolder")}
-                onClick={() => void revealItemInDir(item.outputPath!)}
+                onClick={() => void revealFile(item.outputPath!)}
               >
                 <FolderOpen />
               </Button>

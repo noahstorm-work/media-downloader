@@ -56,11 +56,15 @@ pub fn run() {
             app.manage(settings.clone());
             app.manage(ytdlp.clone());
             app.manage(manager.clone());
+            app.manage(commands::FetchState::default());
 
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::fetch_metadata,
+            commands::cancel_fetch_metadata,
+            commands::open_path,
+            commands::reveal_path,
             commands::queue_download,
             commands::queue_playlist,
             commands::get_downloads,
