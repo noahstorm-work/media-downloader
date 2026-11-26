@@ -178,6 +178,7 @@ export interface AppSettings {
   concurrency: number;
   bandwidthLimit?: string;
   proxy?: string;
+  cookiesFile?: string;
   defaultFormat: FormatSelection;
   createM3u8: boolean;
   theme: string;

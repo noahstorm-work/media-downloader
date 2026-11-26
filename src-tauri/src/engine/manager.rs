@@ -178,8 +178,18 @@ impl DownloadManager {
         self.paused.lock().remove(id);
         if let Some(item) = self.items.lock().get(id).cloned() {
             let mut guard = item.lock();
+            // Retrying a failure starts fresh; resuming a pause keeps the
+            // partial progress and log so the user can see where it stopped.
+            let retrying = guard.status == DownloadStatus::Failed;
             guard.status = DownloadStatus::Queued;
             guard.error = None;
+            if retrying {
+                guard.progress = 0.0;
+                guard.speed = None;
+                guard.eta = None;
+                guard.downloaded_size = None;
+                guard.raw_log.clear();
+            }
             guard.updated_at = Utc::now().to_rfc3339();
             let snapshot = guard.clone();
             drop(guard);
@@ -382,7 +392,15 @@ impl DownloadManager {
         cancel: CancellationToken,
     ) -> Result<String> {
         let (id, url, format, playlist_index, playlist_id, playlist_title, title, uploader) = {
-            let guard = item.lock();
+            let mut guard = item.lock();
+            // Each attempt owns its progress/log so a retry never mixes the
+            // previous failure output into the new run.
+            guard.progress = 0.0;
+            guard.speed = None;
+            guard.eta = None;
+            guard.downloaded_size = None;
+            guard.error = None;
+            guard.raw_log.clear();
             (
                 guard.id.clone(),
                 guard.url.clone(),

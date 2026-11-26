@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
 import { ExternalLink, FolderOpen, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatBytes, formatDuration } from "@/lib/format";
@@ -24,24 +25,31 @@ const FILTER_LABELS: Record<KindFilter, string> = {
 
 export function LibraryPage() {
   const { t } = useTranslation();
-  const items = useDownloadStore((state) => state.items);
+  // Only completed items are needed here. useShallow keeps the array stable
+  // while other downloads report progress, so the grid does not re-render.
+  const completed = useDownloadStore(
+    useShallow((state) =>
+      state.items.filter((item) => item.status === "completed"),
+    ),
+  );
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
   const [sort, setSort] = useState<SortOrder>("recent");
 
-  const completed = items.filter((item) => item.status === "completed");
   const normalized = query.trim().toLowerCase();
-  const filtered = completed
-    .filter((item) => kind === "all" || item.format.kind === kind)
-    .filter((item) => {
-      if (!normalized) return true;
-      return (
-        (item.title ?? "").toLowerCase().includes(normalized) ||
-        (item.uploader ?? "").toLowerCase().includes(normalized) ||
-        (item.playlistTitle ?? "").toLowerCase().includes(normalized)
-      );
-    })
-    .sort((a, b) => compareItems(a, b, sort));
+  const filtered = useMemo(() => {
+    return completed
+      .filter((item) => kind === "all" || item.format.kind === kind)
+      .filter((item) => {
+        if (!normalized) return true;
+        return (
+          (item.title ?? "").toLowerCase().includes(normalized) ||
+          (item.uploader ?? "").toLowerCase().includes(normalized) ||
+          (item.playlistTitle ?? "").toLowerCase().includes(normalized)
+        );
+      })
+      .sort((a, b) => compareItems(a, b, sort));
+  }, [completed, kind, normalized, sort]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-8">
@@ -106,63 +114,71 @@ export function LibraryPage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((item) => (
-          <article
-            key={item.id}
-            className="border-border bg-card flex flex-col overflow-hidden rounded-lg border"
-          >
-            {item.thumbnail ? (
-              <img
-                src={item.thumbnail}
-                alt=""
-                className="aspect-video w-full object-cover"
-              />
-            ) : (
-              <div className="bg-muted text-muted-foreground flex aspect-video w-full items-center justify-center text-xs">
-                {item.format.kind === "audio"
-                  ? t("common.audio")
-                  : t("common.video")}
-              </div>
-            )}
-            <div className="flex flex-1 flex-col gap-2 p-3">
-              <h3 className="line-clamp-2 text-sm font-medium">
-                {item.title ?? item.url}
-              </h3>
-              <p className="text-muted-foreground text-xs">
-                {item.uploader ?? t("common.unknown")} ·{" "}
-                {formatDuration(item.duration)} · {formatBytes(item.totalSize)}
-              </p>
-              {item.playlistTitle && (
-                <p className="text-muted-foreground truncate text-xs">
-                  {item.playlistTitle}
-                </p>
-              )}
-              <div className="mt-auto flex gap-1 pt-1">
-                {item.outputPath && (
-                  <>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void openFile(item.outputPath!)}
-                    >
-                      <ExternalLink /> {t("common.open")}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void revealFile(item.outputPath!)}
-                    >
-                      <FolderOpen /> {t("common.folder")}
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
-          </article>
+          <LibraryCard key={item.id} item={item} />
         ))}
       </div>
     </div>
   );
 }
+
+const LibraryCard = memo(function LibraryCard({
+  item,
+}: {
+  item: DownloadItem;
+}) {
+  const { t } = useTranslation();
+  return (
+    <article className="border-border bg-card flex flex-col overflow-hidden rounded-lg border">
+      {item.thumbnail ? (
+        <img
+          src={item.thumbnail}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="aspect-video w-full object-cover"
+        />
+      ) : (
+        <div className="bg-muted text-muted-foreground flex aspect-video w-full items-center justify-center text-xs">
+          {item.format.kind === "audio" ? t("common.audio") : t("common.video")}
+        </div>
+      )}
+      <div className="flex flex-1 flex-col gap-2 p-3">
+        <h3 className="line-clamp-2 text-sm font-medium">
+          {item.title ?? item.url}
+        </h3>
+        <p className="text-muted-foreground text-xs">
+          {item.uploader ?? t("common.unknown")} ·{" "}
+          {formatDuration(item.duration)} · {formatBytes(item.totalSize)}
+        </p>
+        {item.playlistTitle && (
+          <p className="text-muted-foreground truncate text-xs">
+            {item.playlistTitle}
+          </p>
+        )}
+        <div className="mt-auto flex gap-1 pt-1">
+          {item.outputPath && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void openFile(item.outputPath!)}
+              >
+                <ExternalLink /> {t("common.open")}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void revealFile(item.outputPath!)}
+              >
+                <FolderOpen /> {t("common.folder")}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+});
 
 function compareItems(a: DownloadItem, b: DownloadItem, sort: SortOrder) {
   if (sort === "name") {

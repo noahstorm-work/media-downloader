@@ -25,6 +25,7 @@ pub fn save_settings(
         .save_settings(&value)
         .map_err(|err| err.to_string())?;
     ytdlp.set_proxy(value.proxy.clone());
+    ytdlp.set_cookies(value.cookies_file.clone());
     *settings.write() = value;
     manager.kick();
     Ok(())

@@ -230,6 +230,9 @@ pub struct AppSettings {
     pub concurrency: i64,
     pub bandwidth_limit: Option<String>,
     pub proxy: Option<String>,
+    /// Optional Netscape-format cookies.txt exported from a browser. This
+    /// unlocks private/members-only videos and reduces 403s.
+    pub cookies_file: Option<String>,
     pub default_format: FormatSelection,
     pub create_m3u8: bool,
     pub theme: String,
@@ -274,6 +277,7 @@ impl Default for AppSettings {
             concurrency: 3,
             bandwidth_limit: None,
             proxy: None,
+            cookies_file: None,
             default_format: FormatSelection::default(),
             create_m3u8: true,
             theme: "system".to_string(),

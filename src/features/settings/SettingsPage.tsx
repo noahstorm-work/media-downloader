@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ExternalLink, FolderOpen, RefreshCw, Save } from "lucide-react";
+import { ExternalLink, FolderOpen, RefreshCw, Save, X } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/tauri";
@@ -102,6 +102,21 @@ export function SettingsPage() {
       if (typeof selected === "string") update("downloadDir", selected);
     } catch (error) {
       toast.error(t("settings.toasts.folderFailed"), {
+        description: String(error),
+      });
+    }
+  };
+
+  const chooseCookies = async () => {
+    try {
+      const selected = await openDialog({
+        multiple: false,
+        filters: [{ name: "cookies.txt", extensions: ["txt"] }],
+        defaultPath: settings.cookiesFile || settings.downloadDir || undefined,
+      });
+      if (typeof selected === "string") update("cookiesFile", selected);
+    } catch (error) {
+      toast.error(t("settings.toasts.cookiesFailed"), {
         description: String(error),
       });
     }
@@ -254,6 +269,38 @@ export function SettingsPage() {
             className={inputClass}
           />
         </Field>
+        <Field label={t("settings.cookies")} hint={t("settings.cookiesHint")}>
+          <div className="flex gap-2">
+            <input
+              value={settings.cookiesFile ?? ""}
+              onChange={(event) => update("cookiesFile", event.target.value)}
+              placeholder="C:\\Users\\...\\cookies.txt"
+              className={`${inputClass} flex-1`}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void chooseCookies()}
+            >
+              <FolderOpen /> {t("settings.browse")}
+            </Button>
+            {settings.cookiesFile && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => update("cookiesFile", "")}
+                aria-label={t("settings.clearCookies")}
+                title={t("settings.clearCookies")}
+              >
+                <X />
+              </Button>
+            )}
+          </div>
+        </Field>
+        <p className="text-muted-foreground text-xs">
+          {t("settings.cookiesWarning")}
+        </p>
       </section>
 
       <section className="border-border bg-card space-y-4 rounded-lg border p-5">

@@ -1,10 +1,13 @@
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
 import {
   FileVideo,
   FolderOpen,
   Music,
   Pause,
   Play,
+  RotateCcw,
   Trash2,
   X,
 } from "lucide-react";
@@ -15,16 +18,35 @@ import { cn } from "@/lib/utils";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { openFile, revealFile } from "@/lib/files";
 import { useDownloadStore } from "@/stores/downloadStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import type { DownloadItem } from "@/lib/types";
+
+interface QueueState {
+  items: DownloadItem[];
+}
+
+const isActive = (item: DownloadItem) =>
+  item.status === "queued" ||
+  item.status === "downloading" ||
+  item.status === "paused";
+
+// The page only subscribes to ids, so progress events (which change an item
+// object) never re-render the whole list. Each row subscribes to its own item.
+const selectActiveIds = (state: QueueState) =>
+  state.items.filter(isActive).map((item) => item.id);
+const selectFinishedIds = (state: QueueState) =>
+  state.items.filter((item) => !isActive(item)).map((item) => item.id);
+const selectFailedIds = (state: QueueState) =>
+  state.items.filter((item) => item.status === "failed").map((item) => item.id);
 
 export function QueuePage() {
   const { t } = useTranslation();
-  const items = useDownloadStore((state) => state.items);
-  const pause = useDownloadStore((state) => state.pause);
-  const resume = useDownloadStore((state) => state.resume);
-  const cancel = useDownloadStore((state) => state.cancel);
-  const remove = useDownloadStore((state) => state.remove);
+  const activeIds = useDownloadStore(useShallow(selectActiveIds));
+  const finishedIds = useDownloadStore(useShallow(selectFinishedIds));
+  const failedIds = useDownloadStore(useShallow(selectFailedIds));
   const clearFinished = useDownloadStore((state) => state.clearFinished);
+  const resume = useDownloadStore((state) => state.resume);
+  const downloadDir = useSettingsStore((state) => state.settings.downloadDir);
 
   const clearHistory = async () => {
     const ok = await confirm(t("queue.clearConfirm"), {
@@ -34,75 +56,73 @@ export function QueuePage() {
     if (ok) await clearFinished();
   };
 
-  const active = items.filter(
-    (item) =>
-      item.status === "queued" ||
-      item.status === "downloading" ||
-      item.status === "paused",
-  );
-  const finished = items.filter(
-    (item) =>
-      item.status === "completed" ||
-      item.status === "failed" ||
-      item.status === "cancelled",
-  );
+  const retryFailed = async () => {
+    await Promise.all(failedIds.map((id) => resume(id)));
+  };
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-8">
-      <header className="flex items-end justify-between gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{t("queue.title")}</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {t("queue.summary", {
-              active: active.length,
-              finished: finished.length,
+              active: activeIds.length,
+              finished: finishedIds.length,
             })}
           </p>
         </div>
-        {finished.length > 0 && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void clearHistory()}
-          >
-            <Trash2 /> {t("queue.clearHistory")}
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {failedIds.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void retryFailed()}
+            >
+              <RotateCcw />{" "}
+              {t("queue.retryFailed", { count: failedIds.length })}
+            </Button>
+          )}
+          {downloadDir && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void openFile(downloadDir)}
+            >
+              <FolderOpen /> {t("queue.openFolder")}
+            </Button>
+          )}
+          {finishedIds.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void clearHistory()}
+            >
+              <Trash2 /> {t("queue.clearHistory")}
+            </Button>
+          )}
+        </div>
       </header>
 
-      {items.length === 0 && (
+      {activeIds.length === 0 && finishedIds.length === 0 && (
         <p className="border-border text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
           {t("queue.empty")}
         </p>
       )}
 
       <section className="space-y-3">
-        {active.map((item) => (
-          <QueueRow
-            key={item.id}
-            item={item}
-            onPause={() => void pause(item.id)}
-            onResume={() => void resume(item.id)}
-            onCancel={() => void cancel(item.id)}
-            onRemove={() => void remove(item.id)}
-          />
+        {activeIds.map((id) => (
+          <QueueRow key={id} id={id} />
         ))}
       </section>
 
-      {finished.length > 0 && (
+      {finishedIds.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-muted-foreground text-sm font-medium">
             {t("queue.history")}
           </h2>
-          {finished.map((item) => (
-            <QueueRow
-              key={item.id}
-              item={item}
-              onPause={() => void pause(item.id)}
-              onResume={() => void resume(item.id)}
-              onCancel={() => void cancel(item.id)}
-              onRemove={() => void remove(item.id)}
-            />
+          {finishedIds.map((id) => (
+            <QueueRow key={id} id={id} />
           ))}
         </section>
       )}
@@ -110,20 +130,18 @@ export function QueuePage() {
   );
 }
 
-function QueueRow({
-  item,
-  onPause,
-  onResume,
-  onCancel,
-  onRemove,
-}: {
-  item: DownloadItem;
-  onPause: () => void;
-  onResume: () => void;
-  onCancel: () => void;
-  onRemove: () => void;
-}) {
+const QueueRow = memo(function QueueRow({ id }: { id: string }) {
   const { t } = useTranslation();
+  const item = useDownloadStore((state) =>
+    state.items.find((entry) => entry.id === id),
+  );
+  const pause = useDownloadStore((state) => state.pause);
+  const resume = useDownloadStore((state) => state.resume);
+  const cancel = useDownloadStore((state) => state.cancel);
+  const remove = useDownloadStore((state) => state.remove);
+
+  if (!item) return null;
+
   const isAudio = item.format.kind === "audio";
   const Icon = isAudio ? Music : FileVideo;
   const progress = Math.max(0, Math.min(100, item.progress));
@@ -135,6 +153,8 @@ function QueueRow({
           <img
             src={item.thumbnail}
             alt=""
+            loading="lazy"
+            decoding="async"
             className="h-14 w-24 rounded object-cover"
           />
         ) : (
@@ -168,7 +188,14 @@ function QueueRow({
             {item.totalSize ? ` · ${formatBytes(item.totalSize)}` : ""}
           </p>
 
-          <div className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full">
+          <div
+            className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress)}
+            aria-label={item.title ?? item.url}
+          >
             <div
               className={cn(
                 "h-full rounded-full transition-all",
@@ -208,7 +235,7 @@ function QueueRow({
             <Button
               variant="ghost"
               size="icon"
-              onClick={onPause}
+              onClick={() => void pause(item.id)}
               aria-label={t("queue.pause")}
             >
               <Pause />
@@ -218,7 +245,7 @@ function QueueRow({
             <Button
               variant="ghost"
               size="icon"
-              onClick={onResume}
+              onClick={() => void resume(item.id)}
               aria-label={t("queue.resume")}
             >
               <Play />
@@ -228,7 +255,7 @@ function QueueRow({
             <Button
               variant="ghost"
               size="icon"
-              onClick={onCancel}
+              onClick={() => void cancel(item.id)}
               aria-label={t("queue.cancel")}
             >
               <X />
@@ -257,7 +284,7 @@ function QueueRow({
           <Button
             variant="ghost"
             size="icon"
-            onClick={onRemove}
+            onClick={() => void remove(item.id)}
             aria-label={t("common.remove")}
           >
             <Trash2 />
@@ -266,4 +293,4 @@ function QueueRow({
       </div>
     </div>
   );
-}
+});

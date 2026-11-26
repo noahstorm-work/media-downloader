@@ -20,6 +20,12 @@ pub struct YtDlp {
     pub ffmpeg: Option<PathBuf>,
     pub js_runtime: Option<(String, PathBuf)>,
     pub proxy: parking_lot::RwLock<Option<String>>,
+    cookies: parking_lot::RwLock<Option<String>>,
+}
+
+/// Empty settings values mean "not configured", never a path.
+fn normalize_path(value: Option<String>) -> Option<String> {
+    value.filter(|path| !path.trim().is_empty())
 }
 
 struct Progress {
@@ -94,17 +100,23 @@ impl YtDlp {
         ffmpeg: Option<PathBuf>,
         js_runtime: Option<(String, PathBuf)>,
         proxy: Option<String>,
+        cookies_file: Option<String>,
     ) -> Self {
         Self {
             binary,
             ffmpeg,
             js_runtime,
             proxy: parking_lot::RwLock::new(proxy),
+            cookies: parking_lot::RwLock::new(normalize_path(cookies_file)),
         }
     }
 
     pub fn set_proxy(&self, proxy: Option<String>) {
         *self.proxy.write() = proxy;
+    }
+
+    pub fn set_cookies(&self, cookies_file: Option<String>) {
+        *self.cookies.write() = normalize_path(cookies_file);
     }
 
     fn base_command(&self) -> Command {
@@ -114,6 +126,10 @@ impl YtDlp {
         cmd.env("NO_COLOR", "1");
         if let Some(ffmpeg) = &self.ffmpeg {
             cmd.arg("--ffmpeg-location").arg(ffmpeg);
+        }
+        let cookies = self.cookies.read().clone();
+        if let Some(cookies_file) = cookies {
+            cmd.arg("--cookies").arg(cookies_file);
         }
         if let Some(proxy) = self.proxy.read().as_ref() {
             cmd.arg("--proxy").arg(proxy);
@@ -631,11 +647,34 @@ mod tests {
     use crate::models::{FormatSelection, MediaKind};
 
     fn ytdlp() -> YtDlp {
-        YtDlp::new(PathBuf::from("yt-dlp"), None, None, None)
+        YtDlp::new(PathBuf::from("yt-dlp"), None, None, None, None)
     }
 
     fn video_format() -> FormatSelection {
         FormatSelection::default()
+    }
+
+    #[test]
+    fn cookies_file_is_passed_to_every_command() {
+        let ytdlp = ytdlp();
+        ytdlp.set_cookies(Some("C:\\Users\\me\\cookies.txt".into()));
+        let command = ytdlp.base_command();
+        let args: Vec<String> = command
+            .as_std()
+            .get_args()
+            .map(|arg| arg.to_string_lossy().to_string())
+            .collect();
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--cookies" && w[1].ends_with("cookies.txt")));
+
+        // An empty value means "not configured" and must not reach yt-dlp.
+        ytdlp.set_cookies(Some("  ".into()));
+        let command = ytdlp.base_command();
+        assert!(!command
+            .as_std()
+            .get_args()
+            .any(|arg| arg == "--cookies"));
     }
 
     #[test]

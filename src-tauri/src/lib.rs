@@ -36,12 +36,16 @@ pub fn run() {
             let yt_dlp = find_binary(app.handle(), "yt-dlp");
             let ffmpeg = find_binary(app.handle(), "ffmpeg");
             let js_runtime = find_js_runtime(app.handle());
-            let proxy = settings.read().proxy.clone();
+            let configured = settings.read();
+            let proxy = configured.proxy.clone();
+            let cookies_file = configured.cookies_file.clone();
+            drop(configured);
             let ytdlp = Arc::new(YtDlp::new(
                 yt_dlp.unwrap_or_else(|| "yt-dlp".into()),
                 ffmpeg,
                 js_runtime,
                 proxy,
+                cookies_file,
             ));
 
             let manager = DownloadManager::new(

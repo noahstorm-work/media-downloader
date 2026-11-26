@@ -16,6 +16,7 @@ export const FALLBACK_SETTINGS: AppSettings = {
   concurrency: 3,
   bandwidthLimit: "",
   proxy: "",
+  cookiesFile: "",
   defaultFormat: DEFAULT_FORMAT,
   createM3u8: true,
   theme: "system",

@@ -24,7 +24,19 @@ export function AppShell() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const startListener = useDownloadStore((state) => state.startListener);
-  const items = useDownloadStore((state) => state.items);
+  // Select a number, not the items array: ten progress events per second must
+  // not re-render the navigation shell.
+  const activeCount = useDownloadStore((state) =>
+    state.items.reduce(
+      (count, item) =>
+        item.status === "queued" ||
+        item.status === "downloading" ||
+        item.status === "paused"
+          ? count + 1
+          : count,
+      0,
+    ),
+  );
   const { theme, setTheme } = useTheme();
 
   useEffect(() => {
@@ -63,13 +75,6 @@ export function AppShell() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [navigate]);
-
-  const activeCount = items.filter(
-    (item) =>
-      item.status === "queued" ||
-      item.status === "downloading" ||
-      item.status === "paused",
-  ).length;
 
   const navItems = [
     { to: "/", label: t("nav.home"), icon: Download },

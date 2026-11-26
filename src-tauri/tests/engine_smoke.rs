@@ -108,7 +108,7 @@ async fn downloads_audio_with_progress_events() {
     format.embed_metadata = true;
 
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let ytdlp = YtDlp::new(yt_dlp, Some(ffmpeg), Some((js_name, js_path)), None);
+    let ytdlp = YtDlp::new(yt_dlp, Some(ffmpeg), Some((js_name, js_path)), None, None);
     let result = ytdlp
         .run(
             "smoke",
@@ -146,7 +146,7 @@ async fn fetch_metadata_sees_a_single_video_without_expanding_playlists() {
         eprintln!("skipping: yt-dlp not found");
         return;
     };
-    let ytdlp = YtDlp::new(yt_dlp, None, Some((js_name, js_path)), None);
+    let ytdlp = YtDlp::new(yt_dlp, None, Some((js_name, js_path)), None, None);
     let result = tokio::time::timeout(Duration::from_secs(60), ytdlp.fetch_metadata(SAMPLE_URL))
         .await
         .expect("metadata lookup timed out")
@@ -186,6 +186,7 @@ async fn preserves_playlist_order_in_names_tags_and_m3u8() {
         yt_dlp,
         Some(ffmpeg.clone()),
         Some((js_name, js_path)),
+        None,
         None,
     );
     let mut files = Vec::new();

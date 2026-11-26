@@ -6,6 +6,7 @@ import {
 } from "@tauri-apps/plugin-notification";
 import i18n from "@/lib/i18n";
 import { api, onDownloadEvent } from "@/lib/tauri";
+import { syncTaskbarProgress } from "@/lib/taskbar";
 import type {
   DownloadEvent,
   DownloadItem,
@@ -102,6 +103,7 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
   load: async () => {
     const items = await api.getDownloads();
     set({ items, loaded: true });
+    syncTaskbarProgress(items);
   },
 
   queue: async (request) => {
@@ -137,15 +139,49 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
   },
 
   startListener: async () => {
-    const unlisten = await onDownloadEvent((event) => {
-      set((state) => ({ items: applyEvent(state.items, event) }));
-      if (event.type === "completed" || event.type === "failed") {
-        const item = get().items.find((entry) => entry.id === event.data.id);
-        void notifyDownload(event.type, item?.title);
+    // yt-dlp emits several lines per second per download. Applying every
+    // event directly re-renders the whole app dozens of times per second, so
+    // progress/log events are coalesced into one store update at ~10 Hz.
+    // State changes (status/completed/failed) flush immediately.
+    let buffer: DownloadEvent[] = [];
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const flush = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
       }
-    });
+      if (buffer.length === 0) return;
+      const events = buffer;
+      buffer = [];
+      set((state) => ({ items: events.reduce(applyEvent, state.items) }));
+      const items = get().items;
+      syncTaskbarProgress(items);
+      for (const event of events) {
+        if (event.type === "completed" || event.type === "failed") {
+          const item = items.find((entry) => entry.id === event.data.id);
+          void notifyDownload(event.type, item?.title);
+        }
+      }
+    };
+
+    const receive = (event: DownloadEvent) => {
+      buffer.push(event);
+      if (event.type === "progress" || event.type === "log") {
+        if (!timer) timer = setTimeout(flush, 100);
+      } else {
+        flush();
+      }
+    };
+
+    const unlisten = await onDownloadEvent(receive);
     await get().load();
-    return unlisten;
+    return () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      buffer = [];
+      unlisten();
+    };
   },
 }));
 

@@ -98,7 +98,9 @@
     "openFile": "Open file",
     "revealInFolder": "Reveal in folder",
     "rawLog": "Raw log",
-    "noOutput": "No output recorded."
+    "noOutput": "No output recorded.",
+    "retryFailed": "Retry failed ({{count}})",
+    "openFolder": "Open downloads folder"
   },
   "library": {
     "title": "Library",
@@ -154,7 +156,8 @@
       "engineFailed": "Could not read engine status.",
       "folderFailed": "Could not open the folder.",
       "chooseFolder": "Choose a download folder first.",
-      "layoutReset": "File layout reset. Press Save to keep it."
+      "layoutReset": "File layout reset. Press Save to keep it.",
+      "cookiesFailed": "Could not open that file."
     },
     "languageSystem": "System",
     "preview": "Folder preview",
@@ -162,7 +165,11 @@
     "previewPlaylist": "Playlist",
     "resetLayout": "Reset layout",
     "browse": "Browse...",
-    "openFolder": "Open folder"
+    "openFolder": "Open folder",
+    "cookies": "Cookie file (optional)",
+    "cookiesHint": "A cookies.txt file exported from your browser. Unlocks private, members-only and age-restricted videos.",
+    "cookiesWarning": "Cookies give this app the same access as your signed-in browser session. Only use a file you exported yourself, and keep it private.",
+    "clearCookies": "Clear cookie file"
   },
   "doctor": {
     "forbidden": {

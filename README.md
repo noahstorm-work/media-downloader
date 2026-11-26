@@ -15,7 +15,9 @@ powered by **yt-dlp**.
 - Audio-only extraction: **MP3 / M4A / AAC / OPUS / FLAC / WAV** with bitrate control.
 - Playlist order is preserved three ways: zero-padded filenames (`01 - Title.mp4`), a
   `track` tag in the media metadata, and an optional `<playlist>.m3u8` written next to the files.
-- Queue with pause / resume / cancel, concurrency limits, bandwidth caps and resume of partial files.
+- Queue with pause / resume / cancel, one-click retry of every failure, concurrency limits,
+  bandwidth caps, resume of partial files, and progress on the taskbar/dock icon.
+- Optional `cookies.txt` support for private, members-only and age-restricted videos.
 - Library with search, tags and storage info; history survives restarts via SQLite.
 - Download Doctor: plain-language explanations and one-click fixes for common yt-dlp errors,
   plus a collapsible raw log.
