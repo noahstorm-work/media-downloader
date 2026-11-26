@@ -123,3 +123,51 @@ test("switches to audio-only before queueing", async ({ page }) => {
   await page.getByRole("button", { name: "Add to queue" }).click();
   await expect(page).toHaveURL(/\/queue$/);
 });
+
+test("fills the URL from a dropped link", async ({ page }) => {
+  await page.goto("/");
+
+  const dataTransfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.setData(
+      "text/uri-list",
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    );
+    return data;
+  });
+  await page
+    .getByLabel("YouTube video or playlist URL")
+    .dispatchEvent("drop", { dataTransfer });
+
+  await expect(page.getByLabel("YouTube video or playlist URL")).toHaveValue(
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  );
+});
+
+test("remembers the last audio format and bitrate", async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByLabel("YouTube video or playlist URL")
+    .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await page.getByRole("button", { name: "Audio only" }).click();
+  await page
+    .getByRole("combobox", { name: "Format", exact: true })
+    .selectOption("opus");
+  await page
+    .getByRole("combobox", { name: "Bitrate", exact: true })
+    .selectOption("320");
+
+  await page.reload();
+  await page
+    .getByLabel("YouTube video or playlist URL")
+    .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Fetch" }).click();
+
+  await expect(
+    page.getByRole("combobox", { name: "Format", exact: true }),
+  ).toHaveValue("opus");
+  await expect(
+    page.getByRole("combobox", { name: "Bitrate", exact: true }),
+  ).toHaveValue("320");
+});

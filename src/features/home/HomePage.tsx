@@ -1,3 +1,4 @@
+import { useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -5,6 +6,7 @@ import { ClipboardPaste, Download, Loader2, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormatPicker } from "@/components/download/FormatPicker";
 import { formatDuration } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type {
   FormatSelection,
   MediaInfo,
@@ -35,6 +37,30 @@ export function HomePage() {
   const reset = useMetadataStore((state) => state.reset);
   const queue = useDownloadStore((state) => state.queue);
   const queuePlaylist = useDownloadStore((state) => state.queuePlaylist);
+  const [dragging, setDragging] = useState(false);
+  const urlInputRef = useRef<HTMLInputElement>(null);
+
+  const isUrlDrag = (event: DragEvent<HTMLElement>) => {
+    const types = Array.from(event.dataTransfer.types);
+    return types.includes("text/uri-list") || types.includes("text/plain");
+  };
+
+  const dropLink = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    // Browsers send "text/uri-list" for dragged links and "text/plain" for
+    // dragged text; take the first real line and ignore uri-list comments.
+    const raw =
+      event.dataTransfer.getData("text/uri-list") ||
+      event.dataTransfer.getData("text/plain");
+    const link = raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line && !line.startsWith("#"));
+    if (!link) return;
+    setUrl(link);
+    urlInputRef.current?.focus();
+  };
 
   const pasteFromClipboard = async () => {
     try {
@@ -109,7 +135,24 @@ export function HomePage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-8">
+    <div
+      className={cn(
+        "mx-auto max-w-4xl space-y-6 p-8 transition-colors",
+        dragging && "bg-primary/5",
+      )}
+      onDragOver={(event) => {
+        if (!isUrlDrag(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setDragging(false);
+        }
+      }}
+      onDrop={dropLink}
+    >
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">{t("home.title")}</h1>
@@ -133,13 +176,17 @@ export function HomePage() {
       >
         <input
           id="url-input"
+          ref={urlInputRef}
           value={url}
           onChange={(event) => setUrl(event.target.value)}
           placeholder={t("home.placeholder")}
           spellCheck={false}
           autoFocus
           aria-label={t("home.urlLabel")}
-          className="border-input bg-background focus-visible:ring-ring h-10 min-w-0 flex-1 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1"
+          className={cn(
+            "border-input bg-background focus-visible:ring-ring h-10 min-w-0 flex-1 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1",
+            dragging && "border-primary",
+          )}
         />
         <Button
           type="button"
@@ -163,6 +210,12 @@ export function HomePage() {
           {loading ? t("home.fetching") : t("home.fetch")}
         </Button>
       </form>
+
+      {dragging && (
+        <div className="border-primary/60 bg-primary/5 text-primary rounded-lg border-2 border-dashed p-4 text-sm font-medium">
+          {t("home.dropHint")}
+        </div>
+      )}
 
       {loading && (
         <div className="border-border text-muted-foreground flex items-center gap-3 rounded-lg border border-dashed p-6 text-sm">

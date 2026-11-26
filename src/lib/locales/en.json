@@ -36,7 +36,7 @@
     "fetch": "Fetch",
     "fetching": "Fetching...",
     "emptyTitle": "Paste a link to begin.",
-    "emptyBody": "Single videos and playlists both work. Press {{ctrl}}+V to paste, or {{ctrl}}+L to focus this field from anywhere.",
+    "emptyBody": "Single videos and playlists both work. Drop a link here, or press {{ctrl}}+V to paste; {{ctrl}}+L focuses this field from anywhere.",
     "formatsAvailable_one": "{{count}} format available",
     "formatsAvailable_other": "{{count}} formats available",
     "addToQueue": "Add to queue",
@@ -63,7 +63,8 @@
     "clear": "Clear",
     "retry": "Try again",
     "fetchErrorTitle": "Could not fetch this link",
-    "fetchingHint": "Fetching formats from YouTube..."
+    "fetchingHint": "Fetching formats from YouTube...",
+    "dropHint": "Drop the link to fill it in."
   },
   "format": {
     "video": "Video",
