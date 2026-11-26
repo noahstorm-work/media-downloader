@@ -228,12 +228,17 @@ impl YtDlp {
                         .unwrap_or_else(|| "mp3".to_string());
                     args.push(audio_format.clone());
 
-                    if let Some(quality) = &format.audio_quality {
-                        let lossless = matches!(audio_format.as_str(), "flac" | "wav");
-                        if quality != "best" && !quality.is_empty() && !lossless {
-                            args.push("--postprocessor-args".into());
-                            args.push(format!("ExtractAudio:-b:a {}k", quality));
-                        }
+                    // Only accept a plain kbps number from the UI. Anything else
+                    // ("best", empty, junk) means "let yt-dlp/ffmpeg decide".
+                    let kbps = format
+                        .audio_quality
+                        .as_deref()
+                        .and_then(|quality| quality.trim().parse::<u32>().ok())
+                        .filter(|kbps| (32..=512).contains(kbps));
+                    let lossless = matches!(audio_format.as_str(), "flac" | "wav");
+                    if let Some(kbps) = kbps.filter(|_| !lossless) {
+                        args.push("--postprocessor-args".into());
+                        args.push(format!("ExtractAudio:-b:a {kbps}k"));
                     }
                 }
             }
@@ -747,6 +752,19 @@ mod tests {
         assert!(args
             .windows(2)
             .any(|w| w[0] == "--parse-metadata" && w[1] == "2/5:track_number"));
+    }
+
+    #[test]
+    fn lossless_audio_ignores_bitrate() {
+        let mut format = video_format();
+        format.kind = MediaKind::Audio;
+        format.audio_format = Some("flac".into());
+        format.audio_quality = Some("320".into());
+        let args = ytdlp().build_args("u", &format, Path::new("out.flac"), None, None);
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--audio-format" && w[1] == "flac"));
+        assert!(!args.iter().any(|a| a == "--postprocessor-args"));
     }
 
     #[test]

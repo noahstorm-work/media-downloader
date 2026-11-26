@@ -83,7 +83,11 @@
     "clipStart": "Clip start (optional)",
     "clipEnd": "Clip end (optional)",
     "customFormat": "Custom yt-dlp format string (overrides the above)",
-    "customPlaceholder": "bv*[height<=1080]+ba/b"
+    "customPlaceholder": "bv*[height<=1080]+ba/b",
+    "bitrate": "Bitrate",
+    "lossless": "Lossless (bitrate not used)",
+    "bestAudio": "Auto (recommended)",
+    "bitrateHint": "192 kbps is a good balance. 320 kbps makes the largest MP3/M4A files; the source is usually 128–160 kbps."
   },
   "queue": {
     "title": "Queue",

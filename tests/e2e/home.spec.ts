@@ -105,6 +105,21 @@ test("switches to audio-only before queueing", async ({ page }) => {
     page.getByRole("combobox", { name: "Format", exact: true }),
   ).toHaveValue("mp3");
 
+  // Common bitrates are always offered, independent of the source codec.
+  const bitrate = page.getByRole("combobox", { name: "Bitrate", exact: true });
+  await expect(bitrate).toHaveValue("best");
+  await expect(bitrate.getByRole("option", { name: "320 kbps" })).toHaveCount(
+    1,
+  );
+  await bitrate.selectOption("192");
+  await expect(bitrate).toHaveValue("192");
+
+  // Lossless containers do not use a bitrate.
+  await page
+    .getByRole("combobox", { name: "Format", exact: true })
+    .selectOption("flac");
+  await expect(page.getByText("Lossless (bitrate not used)")).toBeVisible();
+
   await page.getByRole("button", { name: "Add to queue" }).click();
   await expect(page).toHaveURL(/\/queue$/);
 });

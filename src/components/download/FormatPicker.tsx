@@ -1,12 +1,15 @@
 import type { ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  AUDIO_BITRATES,
+  AUDIO_FORMATS,
+  VIDEO_CONTAINERS,
+} from "@/lib/formatPreference";
 import { MediaKind, type FormatSelection, type MediaInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const VIDEO_QUALITIES = ["best", "2160", "1440", "1080", "720", "480", "360"];
-const VIDEO_CONTAINERS = ["mp4", "mkv", "webm"];
-const AUDIO_FORMATS = ["mp3", "m4a", "aac", "opus", "flac", "wav"];
-const AUDIO_QUALITIES = ["best", "320", "256", "192", "128"];
+const LOSSLESS_AUDIO_FORMATS = new Set(["flac", "wav"]);
 
 interface FormatPickerProps {
   value: FormatSelection;
@@ -23,7 +26,7 @@ function Select({
 }: {
   label: string;
   value: string;
-  options: string[];
+  options: readonly string[];
   onChange: (value: string) => void;
   formatOption?: (option: string) => string;
 }) {
@@ -87,12 +90,8 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
     ? ["best", ...availableHeights.map((height) => String(height))]
     : VIDEO_QUALITIES;
 
-  const audioBitrates = (media?.formats ?? [])
-    .map((format) => format.abr)
-    .filter((abr): abr is number => Boolean(abr));
-  const audioQualityOptions = Array.from(
-    new Set(["best", ...audioBitrates.map((abr) => String(Math.round(abr)))]),
-  );
+  const audioFormat = value.audioFormat ?? "mp3";
+  const lossless = LOSSLESS_AUDIO_FORMATS.has(audioFormat);
 
   return (
     <div className="border-border bg-card flex flex-col gap-4 rounded-lg border p-4">
@@ -144,30 +143,40 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
           <>
             <Select
               label={t("format.format")}
-              value={value.audioFormat ?? "mp3"}
+              value={audioFormat}
               options={AUDIO_FORMATS}
               onChange={(audioFormat) => set("audioFormat", audioFormat)}
               formatOption={(audioFormat) => audioFormat.toUpperCase()}
             />
-            <Select
-              label={t("format.quality")}
-              value={value.audioQuality ?? "best"}
-              options={
-                audioQualityOptions.length
-                  ? audioQualityOptions
-                  : AUDIO_QUALITIES
-              }
-              onChange={(audioQuality) => set("audioQuality", audioQuality)}
-              formatOption={(quality) =>
-                quality === "best" ? t("format.bestQuality") : `${quality} kbps`
-              }
-            />
+            {lossless ? (
+              <div className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
+                {t("format.bitrate")}
+                <div className="border-input bg-muted text-muted-foreground flex h-9 items-center rounded-md border px-2 text-sm">
+                  {t("format.lossless")}
+                </div>
+              </div>
+            ) : (
+              <Select
+                label={t("format.bitrate")}
+                value={value.audioQuality ?? "best"}
+                options={AUDIO_BITRATES}
+                onChange={(audioQuality) => set("audioQuality", audioQuality)}
+                formatOption={(quality) =>
+                  quality === "best" ? t("format.bestAudio") : `${quality} kbps`
+                }
+              />
+            )}
           </>
         )}
       </div>
 
       {value.kind === "video" && (
         <p className="text-muted-foreground text-xs">{t("format.codecHint")}</p>
+      )}
+      {value.kind === "audio" && !lossless && (
+        <p className="text-muted-foreground text-xs">
+          {t("format.bitrateHint")}
+        </p>
       )}
 
       <details className="group">

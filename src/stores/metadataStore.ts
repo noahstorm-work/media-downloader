@@ -1,4 +1,8 @@
 import { create } from "zustand";
+import {
+  loadFormatPreference,
+  saveFormatPreference,
+} from "@/lib/formatPreference";
 import i18n from "@/lib/i18n";
 import { api } from "@/lib/tauri";
 import {
@@ -31,11 +35,15 @@ export const useMetadataStore = create<MetadataState>()((set, get) => ({
   loading: false,
   result: null,
   error: null,
-  format: DEFAULT_FORMAT,
+  // Start from the last video/audio choice so a favourite bitrate sticks.
+  format: { ...DEFAULT_FORMAT, ...loadFormatPreference() },
   selected: new Set<number>(),
 
   setUrl: (url) => set({ url, error: null }),
-  setFormat: (format) => set({ format }),
+  setFormat: (format) => {
+    saveFormatPreference(format);
+    set({ format });
+  },
   setSelected: (selected) => set({ selected }),
 
   fetch: async (input) => {

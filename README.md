@@ -12,7 +12,9 @@ powered by **yt-dlp**.
 - Video formats: **MP4 / MKV / WebM** (360p up to 4K/8K, or best). MP4 prefers
   H.264/AAC so the file plays everywhere, while MKV/WebM keep AV1/VP9 + Opus for the
   highest quality.
-- Audio-only extraction: **MP3 / M4A / AAC / OPUS / FLAC / WAV** with bitrate control.
+- Audio-only extraction: **MP3 / M4A / AAC / OPUS / FLAC / WAV** with the common
+  bitrates (320, 256, 192, 160, 128, 96, 64, 48 kbps) or best; FLAC/WAV stay lossless.
+  Your last format and bitrate are remembered for the next download.
 - Playlist order is preserved three ways: zero-padded filenames (`01 - Title.mp4`), a
   `track` tag in the media metadata, and an optional `<playlist>.m3u8` written next to the files.
 - Queue with pause / resume / cancel, one-click retry of every failure, concurrency limits,
