@@ -237,6 +237,10 @@ pub struct AppSettings {
     pub create_m3u8: bool,
     pub theme: String,
     pub language: String,
+    /// Hide the window instead of quitting when it is closed. The tray icon
+    /// stays available so the app can be reopened or quit from there.
+    #[serde(default)]
+    pub close_to_tray: bool,
 }
 
 /// Every download lives under one app-owned folder, split by media kind and
@@ -282,6 +286,7 @@ impl Default for AppSettings {
             create_m3u8: true,
             theme: "system".to_string(),
             language: "en".to_string(),
+            close_to_tray: false,
         }
     }
 }
@@ -297,9 +302,7 @@ mod event_tests {
         assert!(settings.filename_pattern.contains("{collection}"));
         assert!(settings.playlist_filename_pattern.contains("{kind}"));
         assert!(settings.playlist_filename_pattern.contains("{collection}"));
-        assert!(settings
-            .filename_pattern
-            .starts_with("Media Downloader/"));
+        assert!(settings.filename_pattern.starts_with("Media Downloader/"));
     }
 
     #[test]
@@ -318,6 +321,16 @@ mod event_tests {
         custom.filename_pattern = "{uploader}/Custom/{title}".to_string();
         let migrated = custom.migrated();
         assert_eq!(migrated.filename_pattern, "{uploader}/Custom/{title}");
+    }
+
+    #[test]
+    fn settings_saved_before_tray_support_still_load() {
+        // Older databases have no closeToTray key; they must keep working
+        // instead of falling back to a blank settings object.
+        let mut value = serde_json::to_value(AppSettings::default()).unwrap();
+        value.as_object_mut().unwrap().remove("closeToTray");
+        let settings: AppSettings = serde_json::from_value(value).unwrap();
+        assert!(!settings.close_to_tray);
     }
 
     #[test]

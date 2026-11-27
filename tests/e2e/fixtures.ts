@@ -66,6 +66,7 @@ export async function installTauriMock(page: Page): Promise<void> {
       createM3u8: true,
       theme: "system",
       language: "en",
+      closeToTray: false,
     };
 
     const responses: Record<string, () => unknown> = {
@@ -80,6 +81,10 @@ export async function installTauriMock(page: Page): Promise<void> {
         ytDlpVersion: "2026.10.26",
         ffmpegVersion: "9.1",
         jsRuntimeVersion: "v24.0.0",
+      }),
+      update_ytdlp: () => ({
+        version: "2026.11.27",
+        message: "yt-dlp is up to date (2026.11.27)",
       }),
       fetch_metadata: () => ({ video }),
       cancel_fetch_metadata: () => null,

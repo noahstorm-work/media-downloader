@@ -21,6 +21,7 @@ export const FALLBACK_SETTINGS: AppSettings = {
   createM3u8: true,
   theme: "system",
   language: "en",
+  closeToTray: false,
 };
 
 let inflight: Promise<AppSettings> | null = null;

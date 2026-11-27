@@ -5,6 +5,7 @@ import type {
   DownloadEvent,
   DownloadItem,
   EngineStatus,
+  EngineUpdate,
   MetadataResult,
   QueuePlaylistRequest,
   QueueRequest,
@@ -44,6 +45,8 @@ export const api = {
     invoke<void>("save_settings", { value }),
 
   engineStatus: () => invoke<EngineStatus>("engine_status"),
+
+  updateYtDlp: () => invoke<EngineUpdate>("update_ytdlp"),
 };
 
 export async function onDownloadEvent(

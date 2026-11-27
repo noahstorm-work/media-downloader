@@ -22,6 +22,52 @@ pub async fn engine_status(app: AppHandle) -> EngineStatus {
     }
 }
 
+/// Result of a yt-dlp self-update, shown in Settings.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineUpdate {
+    pub version: Option<String>,
+    pub message: String,
+}
+
+/// Ask the bundled yt-dlp executable to update itself.
+///
+/// YouTube changes frequently break older yt-dlp builds, so this is the one
+/// engine the user should be able to refresh without reinstalling the app.
+#[tauri::command]
+pub async fn update_ytdlp(app: AppHandle) -> Result<EngineUpdate, String> {
+    let path = find_binary(&app, "yt-dlp")
+        .ok_or_else(|| "yt-dlp was not found. Reinstall the app to restore it.".to_string())?;
+
+    let output = tokio::process::Command::new(&path)
+        .arg("-U")
+        .env("NO_COLOR", "1")
+        .output()
+        .await
+        .map_err(|err| format!("Could not run yt-dlp: {err}"))?;
+
+    let mut message = String::new();
+    for stream in [&output.stdout, &output.stderr] {
+        let text = String::from_utf8_lossy(stream);
+        let trimmed = text.trim();
+        if !trimmed.is_empty() {
+            if !message.is_empty() {
+                message.push('\n');
+            }
+            message.push_str(trimmed);
+        }
+    }
+
+    let version = version_of(Some(&path), "--version").await;
+    if output.status.success() {
+        Ok(EngineUpdate { version, message })
+    } else if message.is_empty() {
+        Err("yt-dlp could not update itself. If you installed it with a package manager, update it there.".to_string())
+    } else {
+        Err(message)
+    }
+}
+
 async fn version_of(path: Option<&PathBuf>, flag: &str) -> Option<String> {
     let path: &Path = path?;
     let output = tokio::process::Command::new(path)

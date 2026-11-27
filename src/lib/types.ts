@@ -183,6 +183,12 @@ export interface AppSettings {
   createM3u8: boolean;
   theme: string;
   language: string;
+  closeToTray: boolean;
+}
+
+export interface EngineUpdate {
+  version?: string;
+  message: string;
 }
 
 export interface EngineStatus {

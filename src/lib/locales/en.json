@@ -162,7 +162,9 @@
       "folderFailed": "Could not open the folder.",
       "chooseFolder": "Choose a download folder first.",
       "layoutReset": "File layout reset. Press Save to keep it.",
-      "cookiesFailed": "Could not open that file."
+      "cookiesFailed": "Could not open that file.",
+      "engineUpdated": "yt-dlp is ready.",
+      "engineUpdateFailed": "Could not update yt-dlp."
     },
     "languageSystem": "System",
     "preview": "Folder preview",
@@ -174,7 +176,12 @@
     "cookies": "Cookie file (optional)",
     "cookiesHint": "A cookies.txt file exported from your browser. Unlocks private, members-only and age-restricted videos.",
     "cookiesWarning": "Cookies give this app the same access as your signed-in browser session. Only use a file you exported yourself, and keep it private.",
-    "clearCookies": "Clear cookie file"
+    "clearCookies": "Clear cookie file",
+    "updateEngine": "Update yt-dlp",
+    "updatingEngine": "Updating...",
+    "engineUpdateHint": "YouTube changes often, so a fresh yt-dlp fixes most download failures. If you installed yt-dlp with a package manager, update it there instead.",
+    "closeToTray": "Keep running in the tray when the window is closed",
+    "closeToTrayHint": "The tray icon can reopen the window or quit the app. Takes effect after saving."
   },
   "doctor": {
     "forbidden": {

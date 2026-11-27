@@ -26,6 +26,8 @@ powered by **yt-dlp**.
   plus a collapsible raw log.
 - Desktop notifications on completion or failure, a native confirm dialog for destructive actions,
   light / dark / system theme and full i18n support (English today, more languages welcome).
+- One-click **yt-dlp update** in Settings, plus optional close-to-tray so downloads keep running
+  when the window is hidden.
 - Keyboard shortcuts: `Ctrl+1..4` switch tabs, `Ctrl+L` focuses the URL field.
 - Open source (MIT).
 

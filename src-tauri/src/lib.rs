@@ -8,12 +8,15 @@ pub mod models;
 use std::sync::Arc;
 
 use parking_lot::RwLock;
-use tauri::Manager;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Manager, WindowEvent};
 
 use crate::db::Database;
 use crate::engine::manager::DownloadManager;
 use crate::engine::sidecar::{find_binary, find_js_runtime};
 use crate::engine::ytdlp::YtDlp;
+use crate::models::AppSettings;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -29,9 +32,7 @@ pub fn run() {
                 .expect("could not resolve app data dir")
                 .join("media-downloader.db");
             let database = Arc::new(Database::open(&db_path).expect("failed to open database"));
-            let settings = Arc::new(RwLock::new(
-                database.get_settings().unwrap_or_default(),
-            ));
+            let settings = Arc::new(RwLock::new(database.get_settings().unwrap_or_default()));
 
             let yt_dlp = find_binary(app.handle(), "yt-dlp");
             let ffmpeg = find_binary(app.handle(), "ffmpeg");
@@ -62,6 +63,28 @@ pub fn run() {
             app.manage(manager.clone());
             app.manage(commands::FetchState::default());
 
+            // Closing the window can leave the app in the tray instead of
+            // quitting. The tray menu still offers a real quit.
+            if let Some(window) = app.get_webview_window("main") {
+                let handle = app.handle().clone();
+                window.on_window_event(move |event| {
+                    if let WindowEvent::CloseRequested { api, .. } = event {
+                        let close_to_tray = handle
+                            .state::<Arc<RwLock<AppSettings>>>()
+                            .read()
+                            .close_to_tray;
+                        if close_to_tray {
+                            api.prevent_close();
+                            if let Some(window) = handle.get_webview_window("main") {
+                                let _ = window.hide();
+                            }
+                        }
+                    }
+                });
+            }
+
+            setup_tray(app)?;
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -79,8 +102,60 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::engine_status,
+            commands::update_ytdlp,
             commands::clear_finished,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "show", "Show Media Downloader", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+
+    let mut builder = TrayIconBuilder::with_id("main")
+        .tooltip("Media Downloader")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show_main_window(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                toggle_main_window(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+
+    builder.build(app)?;
+    Ok(())
+}
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn toggle_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.hide();
+        } else {
+            show_main_window(app);
+        }
+    }
 }

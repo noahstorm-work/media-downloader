@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ExternalLink, FolderOpen, RefreshCw, Save, X } from "lucide-react";
+import {
+  ArrowUpCircle,
+  ExternalLink,
+  FolderOpen,
+  RefreshCw,
+  Save,
+  X,
+} from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/tauri";
@@ -52,6 +59,8 @@ export function SettingsPage() {
   const save = useSettingsStore((state) => state.save);
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [updateOutput, setUpdateOutput] = useState("");
   const { theme, setTheme } = useTheme();
 
   const loadEngine = async () => {
@@ -62,6 +71,30 @@ export function SettingsPage() {
       toast.error(t("settings.toasts.engineFailed"));
     } finally {
       setRefreshing(false);
+    }
+  };
+
+  const updateEngine = async () => {
+    setUpdating(true);
+    try {
+      const result = await api.updateYtDlp();
+      setUpdateOutput(result.message);
+      if (result.version) {
+        setEngine((current) =>
+          current ? { ...current, ytDlpVersion: result.version } : current,
+        );
+      }
+      toast.success(t("settings.toasts.engineUpdated"), {
+        description: result.version ? `yt-dlp ${result.version}` : undefined,
+      });
+    } catch (error) {
+      const message = String(error);
+      setUpdateOutput(message);
+      toast.error(t("settings.toasts.engineUpdateFailed"), {
+        description: message,
+      });
+    } finally {
+      setUpdating(false);
     }
   };
 
@@ -360,21 +393,49 @@ export function SettingsPage() {
             </select>
           </Field>
         </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={settings.closeToTray}
+            onChange={(event) => update("closeToTray", event.target.checked)}
+            className="size-4"
+          />
+          {t("settings.closeToTray")}
+        </label>
+        <p className="text-muted-foreground text-xs">
+          {t("settings.closeToTrayHint")}
+        </p>
       </section>
 
       <section className="border-border bg-card space-y-4 rounded-lg border p-5">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold">{t("settings.engine")}</h2>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void loadEngine()}
-            disabled={refreshing}
-          >
-            <RefreshCw className={refreshing ? "animate-spin" : undefined} />
-            {t("common.refresh")}
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void loadEngine()}
+              disabled={refreshing || updating}
+            >
+              <RefreshCw className={refreshing ? "animate-spin" : undefined} />
+              {t("common.refresh")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void updateEngine()}
+              disabled={updating || refreshing}
+            >
+              <ArrowUpCircle
+                className={updating ? "animate-pulse" : undefined}
+              />
+              {updating
+                ? t("settings.updatingEngine")
+                : t("settings.updateEngine")}
+            </Button>
+          </div>
         </div>
         <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
           <EngineRow
@@ -398,8 +459,16 @@ export function SettingsPage() {
             fallback={t("settings.found")}
           />
         </dl>
+        {updateOutput && (
+          <pre className="border-border bg-muted/40 text-muted-foreground max-h-40 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">
+            {updateOutput}
+          </pre>
+        )}
         <p className="text-muted-foreground text-xs">
           {t("settings.engineHint")}
+        </p>
+        <p className="text-muted-foreground text-xs">
+          {t("settings.engineUpdateHint")}
         </p>
       </section>
 
