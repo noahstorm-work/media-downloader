@@ -32,6 +32,30 @@ powered by **yt-dlp**.
 - Keyboard shortcuts: `Ctrl+1..4` switch tabs, `Ctrl+L` focuses the URL field.
 - Open source (MIT).
 
+## Install
+
+Grab the installer for your platform from the
+[latest release](https://github.com/noahstorm-work/media-downloader/releases/latest):
+
+| Platform | Files                                   |
+| -------- | --------------------------------------- |
+| Windows  | `.exe` (NSIS installer) or `.msi`       |
+| macOS    | `.dmg` (Apple Silicon and Intel builds) |
+| Linux    | `.AppImage` or `.deb`                   |
+
+The installers are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will
+ask you to confirm the first launch.
+
+The app bundles its own Deno JS runtime but does **not** ship yt-dlp or ffmpeg. Install them
+and put them on your `PATH`, or drop the executables into the app's `bin` folder (Settings
+shows the exact path for your platform):
+
+- `yt-dlp` — [releases](https://github.com/yt-dlp/yt-dlp/releases)
+- `ffmpeg` and `ffprobe` — [ffmpeg.org](https://ffmpeg.org/download.html)
+
+Once installed they show up in **Settings → Engine**, where you can also update yt-dlp in
+one click.
+
 ## Tech stack
 
 | Layer    | Choice                                              |
