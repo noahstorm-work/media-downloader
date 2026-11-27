@@ -37,136 +37,165 @@ export interface MockDownload {
  * Installing a fake bridge before any app script runs lets Playwright drive
  * the real UI in a plain browser: no Tauri window needed.
  */
-export async function installTauriMock(page: Page): Promise<void> {
-  await page.addInitScript((video) => {
-    const downloads: MockDownload[] = [];
-    const callbacks = new Map<number, (event: unknown) => void>();
-    let nextId = 1;
+export async function installTauriMock(
+  page: Page,
+  options: { completed?: number } = {},
+): Promise<void> {
+  await page.addInitScript(
+    ({ video, completed }) => {
+      const downloads: MockDownload[] = [];
+      const callbacks = new Map<number, (event: unknown) => void>();
+      let nextId = 1;
 
-    const settings = {
-      downloadDir: "C:\\Users\\test\\Downloads",
-      filenamePattern: "{uploader}/{title}",
-      playlistFilenamePattern: "{uploader}/{playlist}/{index} - {title}",
-      playlistIndexPrefix: true,
-      concurrency: 3,
-      bandwidthLimit: "",
-      proxy: "",
-      defaultFormat: {
-        kind: "video",
-        quality: "best",
-        container: "mp4",
-        audioFormat: "mp3",
-        audioQuality: "best",
-        writeSubtitles: false,
-        subtitleLangs: [],
-        writeThumbnail: false,
-        embedMetadata: true,
-        sponsorblock: false,
-      },
-      createM3u8: true,
-      theme: "system",
-      language: "en",
-      closeToTray: false,
-    };
+      const settings = {
+        downloadDir: "C:\\Users\\test\\Downloads",
+        filenamePattern: "{uploader}/{title}",
+        playlistFilenamePattern: "{uploader}/{playlist}/{index} - {title}",
+        playlistIndexPrefix: true,
+        concurrency: 3,
+        bandwidthLimit: "",
+        proxy: "",
+        defaultFormat: {
+          kind: "video",
+          quality: "best",
+          container: "mp4",
+          audioFormat: "mp3",
+          audioQuality: "best",
+          writeSubtitles: false,
+          subtitleLangs: [],
+          writeThumbnail: false,
+          embedMetadata: true,
+          sponsorblock: false,
+        },
+        createM3u8: true,
+        theme: "system",
+        language: "en",
+        closeToTray: false,
+      };
 
-    const responses: Record<string, () => unknown> = {
-      get_downloads: () => downloads,
-      get_settings: () => settings,
-      save_settings: () => null,
-      engine_status: () => ({
-        ytDlp: "C:\\bin\\yt-dlp.exe",
-        ffmpeg: "C:\\bin\\ffmpeg.exe",
-        jsRuntime: "C:\\Program Files\\nodejs\\node.exe",
-        jsRuntimeName: "node",
-        ytDlpVersion: "2026.10.26",
-        ffmpegVersion: "9.1",
-        jsRuntimeVersion: "v24.0.0",
-      }),
-      update_ytdlp: () => ({
-        version: "2026.11.27",
-        message: "yt-dlp is up to date (2026.11.27)",
-      }),
-      fetch_metadata: () => ({ video }),
-      cancel_fetch_metadata: () => null,
-      open_path: () => null,
-      reveal_path: () => null,
-      queue_download: () => {
-        const item: MockDownload = {
-          id: `item-${nextId}`,
-          url: video.webpageUrl,
-          title: video.title,
-          thumbnail: "",
-          uploader: video.uploader,
-          duration: video.duration,
-          status: "queued",
-          progress: 0,
+      for (let index = 0; index < completed; index += 1) {
+        downloads.push({
+          id: `seed-${index}`,
+          url: "https://www.youtube.com/watch?v=seed",
+          title: `Video ${index + 1}`,
+          uploader: "Seed Channel",
+          duration: 60,
+          status: "completed",
+          progress: 100,
           totalSize: 1_000_000,
-          downloadedSize: 0,
+          downloadedSize: 1_000_000,
           format: settings.defaultFormat,
-          playlistTitle: undefined,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          outputPath: `C:\\Downloads\\Video ${index + 1}.mp4`,
+          createdAt: new Date(
+            Date.UTC(2026, 0, 1, 0, 0, completed - index),
+          ).toISOString(),
+          updatedAt: new Date(
+            Date.UTC(2026, 0, 1, 0, 0, completed - index),
+          ).toISOString(),
           rawLog: "",
-        } as unknown as MockDownload;
-        nextId += 1;
-        downloads.push(item);
-        return item;
-      },
-      queue_playlist: () => [],
-      pause_download: () => null,
-      resume_download: () => null,
-      cancel_download: () => null,
-      remove_download: () => null,
-      clear_finished: () => null,
-    };
-
-    // Test-only handles; see tests/e2e/global.d.ts.
-    window.__downloads = downloads;
-    window.__emit = (payload: unknown) => {
-      for (const handler of callbacks.values()) {
-        handler({ payload });
+        } as unknown as MockDownload);
       }
-    };
 
-    window.__TAURI_INTERNALS__ = {
-      invoke: async (cmd: string, args?: Record<string, unknown>) => {
-        if (cmd === "plugin:event|listen") {
+      const responses: Record<string, () => unknown> = {
+        get_downloads: () => downloads,
+        get_settings: () => settings,
+        save_settings: () => null,
+        engine_status: () => ({
+          ytDlp: "C:\\bin\\yt-dlp.exe",
+          ffmpeg: "C:\\bin\\ffmpeg.exe",
+          jsRuntime: "C:\\Program Files\\nodejs\\node.exe",
+          jsRuntimeName: "node",
+          ytDlpVersion: "2026.10.26",
+          ffmpegVersion: "9.1",
+          jsRuntimeVersion: "v24.0.0",
+        }),
+        update_ytdlp: () => ({
+          version: "2026.11.27",
+          message: "yt-dlp is up to date (2026.11.27)",
+        }),
+        fetch_metadata: () => ({ video }),
+        cancel_fetch_metadata: () => null,
+        open_path: () => null,
+        reveal_path: () => null,
+        queue_download: () => {
+          const item: MockDownload = {
+            id: `item-${nextId}`,
+            url: video.webpageUrl,
+            title: video.title,
+            thumbnail: "",
+            uploader: video.uploader,
+            duration: video.duration,
+            status: "queued",
+            progress: 0,
+            totalSize: 1_000_000,
+            downloadedSize: 0,
+            format: settings.defaultFormat,
+            playlistTitle: undefined,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            rawLog: "",
+          } as unknown as MockDownload;
+          nextId += 1;
+          downloads.push(item);
+          return item;
+        },
+        queue_playlist: () => [],
+        pause_download: () => null,
+        resume_download: () => null,
+        cancel_download: () => null,
+        remove_download: () => null,
+        clear_finished: () => null,
+      };
+
+      // Test-only handles; see tests/e2e/global.d.ts.
+      window.__downloads = downloads;
+      window.__emit = (payload: unknown) => {
+        for (const handler of callbacks.values()) {
+          handler({ payload });
+        }
+      };
+
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (cmd: string, args?: Record<string, unknown>) => {
+          if (cmd === "plugin:event|listen") {
+            const id = nextId;
+            nextId += 1;
+            const handler = callbacks.get((args?.handler as number) ?? -1);
+            if (handler) {
+              callbacks.set(id, handler);
+            }
+            return id;
+          }
+          if (cmd === "plugin:event|unlisten") {
+            return null;
+          }
+          const key = cmd.replace(/^plugin:[a-z-]+\|/, "");
+          const handler = responses[key];
+          if (!handler) {
+            throw new Error(`unmocked command: ${key}`);
+          }
+          return handler();
+        },
+        transformCallback: (callback: (event: unknown) => void) => {
           const id = nextId;
           nextId += 1;
-          const handler = callbacks.get((args?.handler as number) ?? -1);
-          if (handler) {
-            callbacks.set(id, handler);
-          }
+          callbacks.set(id, callback);
           return id;
-        }
-        if (cmd === "plugin:event|unlisten") {
-          return null;
-        }
-        const key = cmd.replace(/^plugin:[a-z-]+\|/, "");
-        const handler = responses[key];
-        if (!handler) {
-          throw new Error(`unmocked command: ${key}`);
-        }
-        return handler();
-      },
-      transformCallback: (callback: (event: unknown) => void) => {
-        const id = nextId;
-        nextId += 1;
-        callbacks.set(id, callback);
-        return id;
-      },
-      unregisterCallback: (id: number) => {
-        callbacks.delete(id);
-      },
-      convertFileSrc: (path: string) => path,
-    };
+        },
+        unregisterCallback: (id: number) => {
+          callbacks.delete(id);
+        },
+        convertFileSrc: (path: string) => path,
+      };
 
-    // @tauri-apps/api/event registers and removes handlers through this
-    // separate global, not through __TAURI_INTERNALS__.
-    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
-      unregisterListener: (_event: string, id: number) => {
-        callbacks.delete(id);
-      },
-    };
-  }, MOCK_VIDEO);
+      // @tauri-apps/api/event registers and removes handlers through this
+      // separate global, not through __TAURI_INTERNALS__.
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+        unregisterListener: (_event: string, id: number) => {
+          callbacks.delete(id);
+        },
+      };
+    },
+    { video: MOCK_VIDEO, completed: options.completed ?? 0 },
+  );
 }

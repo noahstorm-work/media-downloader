@@ -1,5 +1,6 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { useShallow } from "zustand/react/shallow";
 import { ExternalLink, FolderOpen, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,29 @@ const FILTER_LABELS: Record<KindFilter, string> = {
   audio: "library.filterAudio",
 };
 
+/** The element that actually scrolls the page (see AppShell). */
+function getScrollElement() {
+  return document.getElementById("main-scroll");
+}
+
+/** Match the grid breakpoints used before the list was virtualized. */
+function columnCount() {
+  if (window.matchMedia("(min-width: 1024px)").matches) return 3;
+  if (window.matchMedia("(min-width: 640px)").matches) return 2;
+  return 1;
+}
+
+function useColumnCount() {
+  const [columns, setColumns] = useState(columnCount);
+  useLayoutEffect(() => {
+    const update = () => setColumns(columnCount());
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return columns;
+}
+
 export function LibraryPage() {
   const { t } = useTranslation();
   // Only completed items are needed here. useShallow keeps the array stable
@@ -35,6 +59,9 @@ export function LibraryPage() {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
   const [sort, setSort] = useState<SortOrder>("recent");
+  const columns = useColumnCount();
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
 
   const normalized = query.trim().toLowerCase();
   const filtered = useMemo(() => {
@@ -50,6 +77,33 @@ export function LibraryPage() {
       })
       .sort((a, b) => compareItems(a, b, sort));
   }, [completed, kind, normalized, sort]);
+
+  // The window scrolls <main>, not the library page itself, so tell the
+  // virtualizer where the grid starts inside that scroll container.
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual is safe here.
+  const virtualizer = useVirtualizer({
+    count: Math.ceil(filtered.length / columns),
+    getScrollElement,
+    estimateSize: () => 320,
+    overscan: 4,
+    scrollMargin,
+  });
+
+  useLayoutEffect(() => {
+    const scroller = getScrollElement();
+    const list = listRef.current;
+    if (!scroller || !list) return;
+    const measure = () => {
+      setScrollMargin(
+        list.getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top +
+          scroller.scrollTop,
+      );
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [filtered.length, columns]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-8">
@@ -112,11 +166,41 @@ export function LibraryPage() {
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((item) => (
-          <LibraryCard key={item.id} item={item} />
-        ))}
-      </div>
+      {filtered.length > 0 && (
+        <div
+          ref={listRef}
+          className="relative"
+          style={{
+            height: Math.max(virtualizer.getTotalSize() - scrollMargin, 0),
+          }}
+        >
+          {virtualizer.getVirtualItems().map((row) => {
+            const start = row.index * columns;
+            return (
+              <div
+                key={row.key}
+                data-index={row.index}
+                ref={virtualizer.measureElement}
+                className="absolute top-0 left-0 w-full pb-4"
+                style={{
+                  transform: `translateY(${row.start - scrollMargin}px)`,
+                }}
+              >
+                <div
+                  className="grid gap-4"
+                  style={{
+                    gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {filtered.slice(start, start + columns).map((item) => (
+                    <LibraryCard key={item.id} item={item} />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

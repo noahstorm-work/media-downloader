@@ -142,7 +142,7 @@ export function AppShell() {
           </button>
         </div>
       </aside>
-      <main className="flex-1 overflow-y-auto">
+      <main id="main-scroll" className="flex-1 overflow-y-auto">
         <ErrorBoundary>
           <Outlet />
         </ErrorBoundary>
