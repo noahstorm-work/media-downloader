@@ -79,9 +79,7 @@ pub fn queue_playlist(
             (entry.url, request.format.clone(), meta)
         })
         .collect();
-    manager
-        .add_batch(entries)
-        .map_err(|err| err.to_string())
+    manager.add_batch(entries).map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -104,11 +102,37 @@ pub fn cancel_download(manager: State<'_, Arc<DownloadManager>>, id: String) {
     manager.cancel(&id);
 }
 
+// The bulk variants are async so a thousand-item queue action runs on the
+// async runtime instead of blocking the UI thread with database writes.
 #[tauri::command]
-pub fn remove_download(
+pub async fn pause_downloads(
     manager: State<'_, Arc<DownloadManager>>,
-    id: String,
+    ids: Vec<String>,
 ) -> Result<(), String> {
+    manager.pause_many(&ids);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn resume_downloads(
+    manager: State<'_, Arc<DownloadManager>>,
+    ids: Vec<String>,
+) -> Result<(), String> {
+    manager.resume_many(&ids);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cancel_downloads(
+    manager: State<'_, Arc<DownloadManager>>,
+    ids: Vec<String>,
+) -> Result<(), String> {
+    manager.cancel_many(&ids);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn remove_download(manager: State<'_, Arc<DownloadManager>>, id: String) -> Result<(), String> {
     manager.remove(&id).map_err(|err| err.to_string())
 }
 

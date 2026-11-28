@@ -39,10 +39,10 @@ export interface MockDownload {
  */
 export async function installTauriMock(
   page: Page,
-  options: { completed?: number } = {},
+  options: { completed?: number; queued?: number } = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ video, completed }) => {
+    ({ video, completed, queued }) => {
       const downloads: MockDownload[] = [];
       const callbacks = new Map<number, (event: unknown) => void>();
       let nextId = 1;
@@ -96,7 +96,47 @@ export async function installTauriMock(
         } as unknown as MockDownload);
       }
 
-      const responses: Record<string, () => unknown> = {
+      for (let index = 0; index < queued; index += 1) {
+        downloads.push({
+          id: `queued-${index}`,
+          url: "https://www.youtube.com/watch?v=queued",
+          title: `Queued ${index + 1}`,
+          uploader: "Seed Channel",
+          duration: 60,
+          status: "queued",
+          progress: 0,
+          totalSize: 1_000_000,
+          downloadedSize: 0,
+          format: settings.defaultFormat,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          rawLog: "",
+        } as unknown as MockDownload);
+      }
+
+      const setStatus = (id: string, status: string) => {
+        const item = downloads.find((entry) => entry.id === id);
+        if (!item) return;
+        item.status = status;
+        window.__emit({ type: "status", data: { id, status } });
+      };
+
+      const bulkStatus = (
+        args: Record<string, unknown> | undefined,
+        from: string[],
+        to: string,
+      ) => {
+        for (const id of (args?.ids as string[] | undefined) ?? []) {
+          const item = downloads.find((entry) => entry.id === id);
+          if (item && from.includes(item.status)) setStatus(id, to);
+        }
+        return null;
+      };
+
+      const responses: Record<
+        string,
+        (args?: Record<string, unknown>) => unknown
+      > = {
         get_downloads: () => downloads,
         get_settings: () => settings,
         save_settings: () => null,
@@ -143,6 +183,15 @@ export async function installTauriMock(
         pause_download: () => null,
         resume_download: () => null,
         cancel_download: () => null,
+        pause_downloads: (args) =>
+          bulkStatus(args, ["queued", "downloading"], "paused"),
+        resume_downloads: (args) =>
+          bulkStatus(args, ["paused", "failed", "cancelled"], "queued"),
+        cancel_downloads: (args) =>
+          bulkStatus(args, ["queued", "downloading", "paused"], "cancelled"),
+        // plugin-dialog's confirm() sends a "message" command and compares
+        // the clicked label with the Ok label.
+        message: () => "Ok",
         remove_download: () => null,
         clear_finished: () => null,
       };
@@ -174,7 +223,7 @@ export async function installTauriMock(
           if (!handler) {
             throw new Error(`unmocked command: ${key}`);
           }
-          return handler();
+          return handler(args);
         },
         transformCallback: (callback: (event: unknown) => void) => {
           const id = nextId;
@@ -196,6 +245,10 @@ export async function installTauriMock(
         },
       };
     },
-    { video: MOCK_VIDEO, completed: options.completed ?? 0 },
+    {
+      video: MOCK_VIDEO,
+      completed: options.completed ?? 0,
+      queued: options.queued ?? 0,
+    },
   );
 }

@@ -23,6 +23,9 @@ interface DownloadState {
   pause: (id: string) => Promise<void>;
   resume: (id: string) => Promise<void>;
   cancel: (id: string) => Promise<void>;
+  pauseMany: (ids: string[]) => Promise<void>;
+  resumeMany: (ids: string[]) => Promise<void>;
+  cancelMany: (ids: string[]) => Promise<void>;
   remove: (id: string) => Promise<void>;
   clearFinished: () => Promise<void>;
   startListener: () => Promise<() => void>;
@@ -128,6 +131,18 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
     await api.cancelDownload(id);
   },
 
+  pauseMany: async (ids) => {
+    if (ids.length > 0) await api.pauseDownloads(ids);
+  },
+
+  resumeMany: async (ids) => {
+    if (ids.length > 0) await api.resumeDownloads(ids);
+  },
+
+  cancelMany: async (ids) => {
+    if (ids.length > 0) await api.cancelDownloads(ids);
+  },
+
   remove: async (id) => {
     await api.removeDownload(id);
     await get().load();
@@ -144,13 +159,22 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
     // progress/log events are coalesced into one store update at ~10 Hz.
     // State changes (status/completed/failed) flush immediately.
     let buffer: DownloadEvent[] = [];
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let progressTimer: ReturnType<typeof setTimeout> | null = null;
+    let urgentTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearTimers = () => {
+      if (progressTimer) {
+        clearTimeout(progressTimer);
+        progressTimer = null;
+      }
+      if (urgentTimer) {
+        clearTimeout(urgentTimer);
+        urgentTimer = null;
+      }
+    };
 
     const flush = () => {
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
+      clearTimers();
       if (buffer.length === 0) return;
       const events = buffer;
       buffer = [];
@@ -168,17 +192,18 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
     const receive = (event: DownloadEvent) => {
       buffer.push(event);
       if (event.type === "progress" || event.type === "log") {
-        if (!timer) timer = setTimeout(flush, 100);
-      } else {
-        flush();
+        if (!progressTimer) progressTimer = setTimeout(flush, 100);
+      } else if (!urgentTimer) {
+        // Status changes still land immediately, but waiting one tick lets a
+        // bulk action ("pause all" on 1000 rows) arrive as a single update.
+        urgentTimer = setTimeout(flush, 0);
       }
     };
 
     const unlisten = await onDownloadEvent(receive);
     await get().load();
     return () => {
-      if (timer) clearTimeout(timer);
-      timer = null;
+      clearTimers();
       buffer = [];
       unlisten();
     };

@@ -105,7 +105,16 @@
     "rawLog": "Raw log",
     "noOutput": "No output recorded.",
     "retryFailed": "Retry failed ({{count}})",
-    "openFolder": "Open downloads folder"
+    "openFolder": "Open downloads folder",
+    "selectAll": "Select all",
+    "selected": "{{count}} selected",
+    "selectRow": "Select {{title}}",
+    "pauseAll": "Pause all",
+    "resumeAll": "Resume all",
+    "stopAll": "Stop all",
+    "stop": "Stop",
+    "stopConfirm": "Stop {{count}} downloads? Finished files are kept and partial downloads can be resumed later.",
+    "bulkFailed": "Could not update the selected downloads."
   },
   "library": {
     "title": "Library",

@@ -130,7 +130,9 @@ export function AppShell() {
           ))}
         </nav>
         <div className="border-border flex items-center justify-between border-t px-3 py-3">
-          <span className="text-muted-foreground text-xs">v0.1.0</span>
+          <span className="text-muted-foreground text-xs">
+            v{__APP_VERSION__}
+          </span>
           <button
             type="button"
             onClick={cycleTheme}

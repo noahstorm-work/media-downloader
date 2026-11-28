@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::AppHandle;
 
+use crate::engine::process::hide_console;
 use crate::engine::sidecar::{find_binary, find_js_runtime, EngineStatus};
 
 #[tauri::command]
@@ -39,9 +40,10 @@ pub async fn update_ytdlp(app: AppHandle) -> Result<EngineUpdate, String> {
     let path = find_binary(&app, "yt-dlp")
         .ok_or_else(|| "yt-dlp was not found. Reinstall the app to restore it.".to_string())?;
 
-    let output = tokio::process::Command::new(&path)
-        .arg("-U")
-        .env("NO_COLOR", "1")
+    let mut cmd = tokio::process::Command::new(&path);
+    cmd.arg("-U").env("NO_COLOR", "1");
+    hide_console(&mut cmd);
+    let output = cmd
         .output()
         .await
         .map_err(|err| format!("Could not run yt-dlp: {err}"))?;
@@ -70,11 +72,10 @@ pub async fn update_ytdlp(app: AppHandle) -> Result<EngineUpdate, String> {
 
 async fn version_of(path: Option<&PathBuf>, flag: &str) -> Option<String> {
     let path: &Path = path?;
-    let output = tokio::process::Command::new(path)
-        .arg(flag)
-        .output()
-        .await
-        .ok()?;
+    let mut cmd = tokio::process::Command::new(path);
+    cmd.arg(flag);
+    hide_console(&mut cmd);
+    let output = cmd.output().await.ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
     text.lines().next().map(|line| line.trim().to_string())
 }

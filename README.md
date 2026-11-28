@@ -18,8 +18,10 @@ powered by **yt-dlp**.
   Your last format and bitrate are remembered for the next download.
 - Playlist order is preserved three ways: zero-padded filenames (`01 - Title.mp4`), a
   `track` tag in the media metadata, and an optional `<playlist>.m3u8` written next to the files.
-- Queue with pause / resume / cancel, one-click retry of every failure, concurrency limits,
-  bandwidth caps, resume of partial files, and progress on the taskbar/dock icon.
+- Queue with pause / resume / cancel, plus **bulk actions**: select any rows (or select all)
+  and pause, resume or stop hundreds of downloads in one click, with one-click retry of every
+  failure, concurrency limits, bandwidth caps, resume of partial files, and progress on the
+  taskbar/dock icon.
 - Optional `cookies.txt` support for private, members-only and age-restricted videos.
 - Library with search, tags and storage info; history survives restarts via SQLite.
   The grid is virtualized, so even thousands of downloads scroll smoothly.

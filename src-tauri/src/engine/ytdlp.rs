@@ -10,6 +10,7 @@ use tokio::process::Command;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
+use crate::engine::process::hide_console;
 use crate::models::{
     DownloadEvent, FormatInfo, FormatKind, FormatSelection, MediaInfo, MediaKind, MetadataResult,
     PlaylistInfo, PlaylistItem, SubtitleTrack,
@@ -123,6 +124,7 @@ impl YtDlp {
         let mut cmd = Command::new(&self.binary);
         cmd.kill_on_drop(true);
         cmd.stdin(Stdio::null());
+        hide_console(&mut cmd);
         cmd.env("NO_COLOR", "1");
         if let Some(ffmpeg) = &self.ffmpeg {
             cmd.arg("--ffmpeg-location").arg(ffmpeg);
@@ -162,9 +164,7 @@ impl YtDlp {
             cmd.arg("--no-playlist");
         }
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-        cmd.arg("--dump-single-json")
-            .arg("--no-warnings")
-            .arg(url);
+        cmd.arg("--dump-single-json").arg("--no-warnings").arg(url);
         let child = cmd.spawn().context("failed to run yt-dlp")?;
         let mut waiting = Box::pin(child.wait_with_output());
         let out = tokio::select! {
@@ -178,8 +178,8 @@ impl YtDlp {
         }
 
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let value: Value = serde_json::from_str(stdout.trim())
-            .context("could not parse yt-dlp metadata")?;
+        let value: Value =
+            serde_json::from_str(stdout.trim()).context("could not parse yt-dlp metadata")?;
 
         let is_playlist = value
             .get("_type")
@@ -417,19 +417,30 @@ fn find_output(base: &Path) -> Result<PathBuf> {
     if base.exists() {
         return Ok(base.to_path_buf());
     }
-    let parent = base.parent().ok_or_else(|| anyhow!("output path has no parent"))?;
+    let parent = base
+        .parent()
+        .ok_or_else(|| anyhow!("output path has no parent"))?;
     let stem = base
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
-    let expected_ext = base
-        .extension()
-        .map(|s| s.to_string_lossy().to_lowercase());
+    let expected_ext = base.extension().map(|s| s.to_string_lossy().to_lowercase());
     // yt-dlp writes thumbnails, subtitles and info files next to the media.
     // Never mistake one of those for the downloaded track.
     let sidecars = [
-        "vtt", "srt", "ass", "lrc", "webp", "jpg", "jpeg", "png", "json", "description",
-        "part", "ytdl", "temp",
+        "vtt",
+        "srt",
+        "ass",
+        "lrc",
+        "webp",
+        "jpg",
+        "jpeg",
+        "png",
+        "json",
+        "description",
+        "part",
+        "ytdl",
+        "temp",
     ];
 
     let mut candidates: Vec<PathBuf> = std::fs::read_dir(parent)?
@@ -518,10 +529,7 @@ fn parse_video(value: &Value) -> MediaInfo {
                 for item in arr {
                     subtitles.push(SubtitleTrack {
                         lang: lang.clone(),
-                        name: item
-                            .get("name")
-                            .and_then(|n| n.as_str())
-                            .map(String::from),
+                        name: item.get("name").and_then(|n| n.as_str()).map(String::from),
                         ext: item
                             .get("ext")
                             .and_then(|e| e.as_str())
@@ -676,10 +684,7 @@ mod tests {
         // An empty value means "not configured" and must not reach yt-dlp.
         ytdlp.set_cookies(Some("  ".into()));
         let command = ytdlp.base_command();
-        assert!(!command
-            .as_std()
-            .get_args()
-            .any(|arg| arg == "--cookies"));
+        assert!(!command.as_std().get_args().any(|arg| arg == "--cookies"));
     }
 
     #[test]
@@ -703,13 +708,7 @@ mod tests {
 
     #[test]
     fn mp4_prefers_compatible_codecs() {
-        let args = ytdlp().build_args(
-            "u",
-            &video_format(),
-            Path::new("out.mp4"),
-            None,
-            None,
-        );
+        let args = ytdlp().build_args("u", &video_format(), Path::new("out.mp4"), None, None);
         let selector = args
             .windows(2)
             .find(|w| w[0] == "-f")
@@ -735,20 +734,14 @@ mod tests {
         format.kind = MediaKind::Audio;
         format.audio_format = Some("mp3".into());
         format.audio_quality = Some("192".into());
-        let args = ytdlp().build_args(
-            "u",
-            &format,
-            Path::new("out.mp3"),
-            Some((2, 5)),
-            None,
-        );
+        let args = ytdlp().build_args("u", &format, Path::new("out.mp3"), Some((2, 5)), None);
         assert!(args.contains(&"-x".to_string()));
         assert!(args
             .windows(2)
             .any(|w| w[0] == "--audio-format" && w[1] == "mp3"));
-        assert!(args.windows(2).any(|w| {
-            w[0] == "--postprocessor-args" && w[1] == "ExtractAudio:-b:a 192k"
-        }));
+        assert!(args
+            .windows(2)
+            .any(|w| { w[0] == "--postprocessor-args" && w[1] == "ExtractAudio:-b:a 192k" }));
         assert!(args
             .windows(2)
             .any(|w| w[0] == "--parse-metadata" && w[1] == "2/5:track_number"));
@@ -769,13 +762,7 @@ mod tests {
 
     #[test]
     fn no_track_metadata_for_single_videos() {
-        let args = ytdlp().build_args(
-            "u",
-            &video_format(),
-            Path::new("out.mp4"),
-            None,
-            None,
-        );
+        let args = ytdlp().build_args("u", &video_format(), Path::new("out.mp4"), None, None);
         assert!(!args.iter().any(|a| a == "--parse-metadata"));
     }
 

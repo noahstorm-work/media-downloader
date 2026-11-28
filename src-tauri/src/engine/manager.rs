@@ -10,9 +10,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::db::Database;
-use crate::engine::organizer::{
-    build_output_path, format_index, unique_path, with_extension,
-};
+use crate::engine::organizer::{build_output_path, format_index, unique_path, with_extension};
 use crate::engine::ytdlp::YtDlp;
 use crate::models::{
     AppSettings, DownloadEvent, DownloadItem, DownloadStatus, FormatSelection, MediaKind,
@@ -120,12 +118,7 @@ impl DownloadManager {
         Ok(items)
     }
 
-    fn insert(
-        &self,
-        url: String,
-        format: FormatSelection,
-        meta: ItemMeta,
-    ) -> Result<DownloadItem> {
+    fn insert(&self, url: String, format: FormatSelection, meta: ItemMeta) -> Result<DownloadItem> {
         let now = Utc::now().to_rfc3339();
         let item = DownloadItem {
             id: uuid::Uuid::new_v4().to_string(),
@@ -158,7 +151,19 @@ impl DownloadManager {
         Ok(item)
     }
 
+    fn status_of(&self, id: &str) -> Option<DownloadStatus> {
+        self.items.lock().get(id).map(|item| item.lock().status)
+    }
+
+    /// Pause a download. Items that are not waiting or running are left alone,
+    /// so bulk actions cannot "pause" something that already finished.
     pub fn pause(&self, id: &str) {
+        if !matches!(
+            self.status_of(id),
+            Some(DownloadStatus::Queued | DownloadStatus::Downloading)
+        ) {
+            return;
+        }
         self.paused.lock().insert(id.to_string());
         if let Some(cancel) = self.cancel.lock().get(id).cloned() {
             cancel.cancel();
@@ -174,7 +179,14 @@ impl DownloadManager {
         }
     }
 
+    /// Resume a paused or cancelled download, or retry a failed one.
     pub fn resume(self: &Arc<Self>, id: &str) {
+        if !matches!(
+            self.status_of(id),
+            Some(DownloadStatus::Paused | DownloadStatus::Failed | DownloadStatus::Cancelled)
+        ) {
+            return;
+        }
         self.paused.lock().remove(id);
         if let Some(item) = self.items.lock().get(id).cloned() {
             let mut guard = item.lock();
@@ -200,6 +212,12 @@ impl DownloadManager {
     }
 
     pub fn cancel(&self, id: &str) {
+        if !matches!(
+            self.status_of(id),
+            Some(DownloadStatus::Queued | DownloadStatus::Downloading | DownloadStatus::Paused)
+        ) {
+            return;
+        }
         self.paused.lock().remove(id);
         if let Some(cancel) = self.cancel.lock().get(id).cloned() {
             cancel.cancel();
@@ -212,6 +230,27 @@ impl DownloadManager {
             drop(guard);
             self.persist(&snapshot);
             self.emit_status(&snapshot);
+        }
+    }
+
+    /// Bulk variants used by the queue's "pause all" / "stop all" actions.
+    /// Each item still persists and emits its own status event, so the UI can
+    /// show exactly which downloads changed.
+    pub fn pause_many(&self, ids: &[String]) {
+        for id in ids {
+            self.pause(id);
+        }
+    }
+
+    pub fn resume_many(self: &Arc<Self>, ids: &[String]) {
+        for id in ids {
+            self.resume(id);
+        }
+    }
+
+    pub fn cancel_many(&self, ids: &[String]) {
+        for id in ids {
+            self.cancel(id);
         }
     }
 
@@ -260,8 +299,7 @@ impl DownloadManager {
                     break;
                 }
 
-                let in_flight: HashSet<String> =
-                    self.cancel.lock().keys().cloned().collect();
+                let in_flight: HashSet<String> = self.cancel.lock().keys().cloned().collect();
                 let mut best: Option<Arc<Mutex<DownloadItem>>> = None;
                 let mut best_created = String::new();
                 for item in items.values() {
@@ -304,11 +342,7 @@ impl DownloadManager {
         }
     }
 
-    fn spawn_download(
-        self: &Arc<Self>,
-        item: Arc<Mutex<DownloadItem>>,
-        cancel: CancellationToken,
-    ) {
+    fn spawn_download(self: &Arc<Self>, item: Arc<Mutex<DownloadItem>>, cancel: CancellationToken) {
         let manager = self.clone();
         tauri::async_runtime::spawn(async move {
             let result = manager.run_download(&item, cancel.clone()).await;
@@ -502,7 +536,8 @@ impl DownloadManager {
             }
         });
 
-        let track = playlist_index.map(|index| (index, self.playlist_total(playlist_id.as_deref())));
+        let track =
+            playlist_index.map(|index| (index, self.playlist_total(playlist_id.as_deref())));
         let limit_rate = settings.bandwidth_limit.clone();
         let result = self
             .ytdlp

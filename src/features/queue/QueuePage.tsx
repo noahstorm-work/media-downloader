@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -8,10 +8,12 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Square,
   Trash2,
   X,
 } from "lucide-react";
 import { confirm } from "@tauri-apps/plugin-dialog";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { cn } from "@/lib/utils";
@@ -38,15 +40,120 @@ const selectFinishedIds = (state: QueueState) =>
   state.items.filter((item) => !isActive(item)).map((item) => item.id);
 const selectFailedIds = (state: QueueState) =>
   state.items.filter((item) => item.status === "failed").map((item) => item.id);
+const selectPausedIds = (state: QueueState) =>
+  state.items.filter((item) => item.status === "paused").map((item) => item.id);
+const selectStoppedIds = (state: QueueState) =>
+  state.items
+    .filter((item) => item.status === "cancelled")
+    .map((item) => item.id);
+// Rows the bulk actions can do something with: everything but completed.
+const selectActionableIds = (state: QueueState) =>
+  state.items
+    .filter((item) => item.status !== "completed")
+    .map((item) => item.id);
 
 export function QueuePage() {
   const { t } = useTranslation();
   const activeIds = useDownloadStore(useShallow(selectActiveIds));
   const finishedIds = useDownloadStore(useShallow(selectFinishedIds));
   const failedIds = useDownloadStore(useShallow(selectFailedIds));
+  const pausedIds = useDownloadStore(useShallow(selectPausedIds));
+  const stoppedIds = useDownloadStore(useShallow(selectStoppedIds));
+  const actionableIds = useDownloadStore(useShallow(selectActionableIds));
   const clearFinished = useDownloadStore((state) => state.clearFinished);
-  const resume = useDownloadStore((state) => state.resume);
+  const pauseMany = useDownloadStore((state) => state.pauseMany);
+  const resumeMany = useDownloadStore((state) => state.resumeMany);
+  const cancelMany = useDownloadStore((state) => state.cancelMany);
   const downloadDir = useSettingsStore((state) => state.settings.downloadDir);
+
+  const [selected, setSelected] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const selectAllRef = useRef<HTMLInputElement>(null);
+
+  // Rows can vanish (cleared, removed) while selected, so ignore stale ids.
+  const selectedIds = useMemo(
+    () => actionableIds.filter((id) => selected.has(id)),
+    [actionableIds, selected],
+  );
+
+  const pausedSet = useMemo(() => new Set(pausedIds), [pausedIds]);
+  const pausableAll = useMemo(
+    () => activeIds.filter((id) => !pausedSet.has(id)),
+    [activeIds, pausedSet],
+  );
+  const resumableAll = useMemo(
+    () => [...pausedIds, ...stoppedIds],
+    [pausedIds, stoppedIds],
+  );
+
+  const pausableSet = useMemo(() => new Set(pausableAll), [pausableAll]);
+  const resumableSet = useMemo(() => new Set(resumableAll), [resumableAll]);
+  const stoppableSet = useMemo(() => new Set(activeIds), [activeIds]);
+
+  // With a selection the buttons act on it; otherwise they act on everything.
+  const usingSelection = selectedIds.length > 0;
+  const pausable = usingSelection
+    ? selectedIds.filter((id) => pausableSet.has(id))
+    : pausableAll;
+  const resumable = usingSelection
+    ? selectedIds.filter((id) => resumableSet.has(id))
+    : resumableAll;
+  const stoppable = usingSelection
+    ? selectedIds.filter((id) => stoppableSet.has(id))
+    : activeIds;
+
+  const allSelected =
+    actionableIds.length > 0 && selectedIds.length === actionableIds.length;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate =
+        selectedIds.length > 0 && !allSelected;
+    }
+  }, [selectedIds.length, allSelected]);
+
+  const toggle = useCallback((id: string) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleAll = useCallback(() => {
+    setSelected((current) =>
+      actionableIds.every((id) => current.has(id))
+        ? new Set()
+        : new Set(actionableIds),
+    );
+  }, [actionableIds]);
+
+  const runBulk = async (
+    action: "pause" | "resume" | "stop",
+    ids: string[],
+  ) => {
+    if (ids.length === 0) return;
+    try {
+      if (action === "pause") await pauseMany(ids);
+      else if (action === "resume") await resumeMany(ids);
+      else await cancelMany(ids);
+    } catch (error) {
+      toast.error(t("queue.bulkFailed"), { description: String(error) });
+    }
+  };
+
+  const stopMany = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    const ok = await confirm(t("queue.stopConfirm", { count: ids.length }), {
+      title: t("queue.stop"),
+      kind: "warning",
+    });
+    if (!ok) return;
+    await runBulk("stop", ids);
+    setSelected(new Set());
+  };
 
   const clearHistory = async () => {
     const ok = await confirm(t("queue.clearConfirm"), {
@@ -54,10 +161,6 @@ export function QueuePage() {
       kind: "warning",
     });
     if (ok) await clearFinished();
-  };
-
-  const retryFailed = async () => {
-    await Promise.all(failedIds.map((id) => resume(id)));
   };
 
   return (
@@ -77,7 +180,7 @@ export function QueuePage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void retryFailed()}
+              onClick={() => void resumeMany(failedIds)}
             >
               <RotateCcw />{" "}
               {t("queue.retryFailed", { count: failedIds.length })}
@@ -104,6 +207,56 @@ export function QueuePage() {
         </div>
       </header>
 
+      {actionableIds.length > 0 && (
+        <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-lg border px-4 py-2.5">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              ref={selectAllRef}
+              type="checkbox"
+              checked={allSelected}
+              onChange={toggleAll}
+              aria-label={t("queue.selectAll")}
+              className="size-4"
+            />
+            {t("queue.selectAll")}
+          </label>
+          {usingSelection && (
+            <span className="text-muted-foreground text-xs">
+              {t("queue.selected", { count: selectedIds.length })}
+            </span>
+          )}
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pausable.length === 0}
+              onClick={() => void runBulk("pause", pausable)}
+            >
+              <Pause />
+              {usingSelection ? t("queue.pause") : t("queue.pauseAll")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={resumable.length === 0}
+              onClick={() => void runBulk("resume", resumable)}
+            >
+              <Play />
+              {usingSelection ? t("queue.resume") : t("queue.resumeAll")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={stoppable.length === 0}
+              onClick={() => void stopMany(stoppable)}
+            >
+              <Square />
+              {usingSelection ? t("queue.stop") : t("queue.stopAll")}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {activeIds.length === 0 && finishedIds.length === 0 && (
         <p className="border-border text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
           {t("queue.empty")}
@@ -112,7 +265,12 @@ export function QueuePage() {
 
       <section className="space-y-3">
         {activeIds.map((id) => (
-          <QueueRow key={id} id={id} />
+          <QueueRow
+            key={id}
+            id={id}
+            checked={selected.has(id)}
+            onToggle={toggle}
+          />
         ))}
       </section>
 
@@ -121,16 +279,33 @@ export function QueuePage() {
           <h2 className="text-muted-foreground text-sm font-medium">
             {t("queue.history")}
           </h2>
-          {finishedIds.map((id) => (
-            <QueueRow key={id} id={id} />
-          ))}
+          {finishedIds.map((id) => {
+            const selectable =
+              failedIds.includes(id) || stoppedIds.includes(id);
+            return (
+              <QueueRow
+                key={id}
+                id={id}
+                checked={selected.has(id)}
+                onToggle={selectable ? toggle : undefined}
+              />
+            );
+          })}
         </section>
       )}
     </div>
   );
 }
 
-const QueueRow = memo(function QueueRow({ id }: { id: string }) {
+const QueueRow = memo(function QueueRow({
+  id,
+  checked,
+  onToggle,
+}: {
+  id: string;
+  checked?: boolean;
+  onToggle?: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const item = useDownloadStore((state) =>
     state.items.find((entry) => entry.id === id),
@@ -145,10 +320,25 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
   const isAudio = item.format.kind === "audio";
   const Icon = isAudio ? Music : FileVideo;
   const progress = Math.max(0, Math.min(100, item.progress));
+  const canStop =
+    item.status === "queued" ||
+    item.status === "downloading" ||
+    item.status === "paused";
 
   return (
     <div className="border-border bg-card rounded-lg border p-4">
       <div className="flex items-start gap-3">
+        {onToggle && (
+          <input
+            type="checkbox"
+            checked={checked ?? false}
+            onChange={() => onToggle(item.id)}
+            aria-label={t("queue.selectRow", {
+              title: item.title ?? item.url,
+            })}
+            className="mt-1 size-4 shrink-0"
+          />
+        )}
         {item.thumbnail ? (
           <img
             src={item.thumbnail}
@@ -241,7 +431,9 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
               <Pause />
             </Button>
           )}
-          {(item.status === "paused" || item.status === "failed") && (
+          {(item.status === "paused" ||
+            item.status === "failed" ||
+            item.status === "cancelled") && (
             <Button
               variant="ghost"
               size="icon"
@@ -251,7 +443,7 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
               <Play />
             </Button>
           )}
-          {item.status === "queued" || item.status === "downloading" ? (
+          {canStop && (
             <Button
               variant="ghost"
               size="icon"
@@ -260,7 +452,7 @@ const QueueRow = memo(function QueueRow({ id }: { id: string }) {
             >
               <X />
             </Button>
-          ) : null}
+          )}
           {item.status === "completed" && item.outputPath && (
             <>
               <Button

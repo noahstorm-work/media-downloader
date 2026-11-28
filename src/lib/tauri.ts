@@ -35,6 +35,12 @@ export const api = {
 
   cancelDownload: (id: string) => invoke<void>("cancel_download", { id }),
 
+  pauseDownloads: (ids: string[]) => invoke<void>("pause_downloads", { ids }),
+
+  resumeDownloads: (ids: string[]) => invoke<void>("resume_downloads", { ids }),
+
+  cancelDownloads: (ids: string[]) => invoke<void>("cancel_downloads", { ids }),
+
   removeDownload: (id: string) => invoke<void>("remove_download", { id }),
 
   clearFinished: () => invoke<void>("clear_finished"),
