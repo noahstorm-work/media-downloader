@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to upload assets to (optional)
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -17,17 +22,26 @@ jobs:
         include:
           - platform: windows-latest
             args: ""
+            deno_target: ""
           - platform: macos-latest
             args: "--target aarch64-apple-darwin"
+            deno_target: "aarch64-apple-darwin"
           - platform: macos-latest
             args: "--target x86_64-apple-darwin"
+            deno_target: "x86_64-apple-darwin"
           - platform: ubuntu-22.04
             args: ""
+            deno_target: ""
 
     runs-on: ${{ matrix.platform }}
 
+    # Cross-compiling macOS means the Deno sidecar must be fetched for the
+    # target triple, not the runner's architecture.
+    env:
+      DENO_TARGET: ${{ matrix.deno_target }}
+
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -39,9 +53,9 @@ jobs:
       # pnpm version comes from package.json's packageManager field.
       - uses: pnpm/action-setup@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@stable
@@ -62,7 +76,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          tagName: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Media Downloader {0}', github.ref_name) || '' }}
           releaseBody: |
             Download the installer for your platform below.
