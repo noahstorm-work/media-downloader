@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::db::Database;
 use crate::engine::organizer::{build_output_path, format_index, unique_path, with_extension};
-use crate::engine::ytdlp::YtDlp;
+use crate::engine::ytdlp::{is_transient_error, YtDlp};
 use crate::models::{
     AppSettings, DownloadEvent, DownloadItem, DownloadStatus, FormatSelection, MediaKind,
 };
@@ -539,7 +539,7 @@ impl DownloadManager {
         let track =
             playlist_index.map(|index| (index, self.playlist_total(playlist_id.as_deref())));
         let limit_rate = settings.bandwidth_limit.clone();
-        let result = self
+        let mut result = self
             .ytdlp
             .run(
                 &id,
@@ -549,9 +549,39 @@ impl DownloadManager {
                 track,
                 limit_rate.as_deref(),
                 &tx,
-                cancel,
+                cancel.clone(),
             )
             .await;
+
+        // One automatic retry rides out rate limits and network blips, which is
+        // what usually fails a single track in a long playlist. yt-dlp resumes
+        // the partial file, so the second attempt costs little.
+        let transient = result
+            .as_ref()
+            .err()
+            .is_some_and(|err| is_transient_error(&err.to_string()));
+        if transient && !cancel.is_cancelled() {
+            let _ = tx.send(DownloadEvent::Log {
+                id: id.clone(),
+                line: "Temporary error, retrying once...".to_string(),
+            });
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            if !cancel.is_cancelled() {
+                result = self
+                    .ytdlp
+                    .run(
+                        &id,
+                        &url,
+                        &format,
+                        &output,
+                        track,
+                        limit_rate.as_deref(),
+                        &tx,
+                        cancel.clone(),
+                    )
+                    .await;
+            }
+        }
 
         drop(tx);
         let _ = forward.await;

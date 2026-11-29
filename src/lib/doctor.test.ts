@@ -8,6 +8,7 @@ const CODES = [
   "auth",
   "po_token",
   "js_runtime",
+  "challenge",
   "format",
   "private",
   "unavailable",
@@ -32,8 +33,18 @@ describe("diagnose", () => {
     ).toBe("js_runtime");
   });
 
-  it("detects an unavailable format", () => {
-    expect(diagnose("Requested format is not available")?.code).toBe("format");
+  it("detects a failed signature challenge", () => {
+    expect(
+      diagnose("WARNING: [youtube] abc: Signature solving failed")?.code,
+    ).toBe("challenge");
+    expect(diagnose("Some formats may be missing")?.code).toBe("challenge");
+  });
+
+  it("detects an unavailable format and suggests the engine update", () => {
+    expect(diagnose("Requested format is not available")).toEqual({
+      code: "format",
+      actions: ["updateEngine", "retry"],
+    });
   });
 
   it("returns null for unknown output", () => {

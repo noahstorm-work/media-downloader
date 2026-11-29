@@ -37,8 +37,16 @@ export function diagnose(rawLog: string): Diagnosis | null {
     return { code: "js_runtime", actions: ["updateEngine", "openSettings"] };
   }
 
+  if (
+    lower.includes("signature solving failed") ||
+    lower.includes("n challenge solving failed") ||
+    lower.includes("some formats may be missing")
+  ) {
+    return { code: "challenge", actions: ["updateEngine", "retry"] };
+  }
+
   if (lower.includes("requested format is not available")) {
-    return { code: "format", actions: ["retry"] };
+    return { code: "format", actions: ["updateEngine", "retry"] };
   }
 
   if (lower.includes("private video")) {

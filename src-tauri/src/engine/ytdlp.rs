@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{anyhow, bail, Context, Result};
 use regex::Regex;
@@ -126,6 +126,14 @@ impl YtDlp {
         cmd.stdin(Stdio::null());
         hide_console(&mut cmd);
         cmd.env("NO_COLOR", "1");
+        // yt-dlp is Python and, with its output piped, writes in the Windows
+        // console codepage (cp1252). "MÖRDA" then arrives as a lone 0xD6 byte
+        // that is not valid UTF-8, which used to abort the download. The env
+        // vars help on some builds; the explicit flag is what actually works
+        // for the frozen yt-dlp.exe.
+        cmd.env("PYTHONUTF8", "1");
+        cmd.env("PYTHONIOENCODING", "utf-8");
+        cmd.arg("--encoding").arg("utf-8");
         if let Some(ffmpeg) = &self.ffmpeg {
             cmd.arg("--ffmpeg-location").arg(ffmpeg);
         }
@@ -330,14 +338,38 @@ impl YtDlp {
             .stdout
             .take()
             .ok_or_else(|| anyhow!("missing yt-dlp stdout"))?;
-        let mut reader = BufReader::new(stdout).lines();
+        let mut reader = BufReader::new(stdout);
+        let mut buffer: Vec<u8> = Vec::new();
+
+        // yt-dlp prints warnings and the actual ERROR line on stderr, so drain
+        // it into the same log the queue row shows. Leaving the pipe unread
+        // would also stall the process once the OS buffer fills up.
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| anyhow!("missing yt-dlp stderr"))?;
+        let stderr_log = Arc::new(parking_lot::Mutex::new(String::new()));
+        let stderr_events = tx.clone();
+        let stderr_sink = stderr_log.clone();
+        let stderr_id = id.to_string();
+        let stderr_task = tokio::spawn(async move {
+            let mut reader = BufReader::new(stderr);
+            let mut buffer: Vec<u8> = Vec::new();
+            while let Ok(Some(line)) = read_line_lossy(&mut reader, &mut buffer).await {
+                stderr_sink.lock().push_str(&format!("{line}\n"));
+                let _ = stderr_events.send(DownloadEvent::Log {
+                    id: stderr_id.clone(),
+                    line,
+                });
+            }
+        });
 
         let mut raw_log = String::new();
         let mut total_size: Option<i64> = None;
 
         loop {
             tokio::select! {
-                line = reader.next_line() => {
+                line = read_line_lossy(&mut reader, &mut buffer) => {
                     match line {
                         Ok(Some(line)) => {
                             raw_log.push_str(&line);
@@ -371,13 +403,82 @@ impl YtDlp {
             }
         }
 
+        let _ = stderr_task.await;
+
         let status = child.wait().await?;
         if !status.success() {
-            bail!(raw_log);
+            // Prefer the concise stderr ERROR line; the full output is already
+            // in the raw log shown next to the failure.
+            let stderr_text = stderr_log.lock().clone();
+            let detail = last_error_line(&stderr_text)
+                .or_else(|| last_non_empty_line(&stderr_text))
+                .or_else(|| last_non_empty_line(&raw_log))
+                .unwrap_or_else(|| format!("yt-dlp exited with {status}"));
+            bail!(detail);
         }
 
         Ok(find_output(output_path)?)
     }
+}
+
+/// Read one line of child output, decoding it lossily.
+///
+/// yt-dlp normally writes UTF-8, but a title encoded in another codepage (or
+/// any stray byte from a helper process) must not abort an otherwise healthy
+/// download, so invalid sequences become U+FFFD instead of an error.
+async fn read_line_lossy<R>(reader: &mut R, buffer: &mut Vec<u8>) -> std::io::Result<Option<String>>
+where
+    R: tokio::io::AsyncBufRead + Unpin,
+{
+    buffer.clear();
+    if reader.read_until(b'\n', buffer).await? == 0 {
+        return Ok(None);
+    }
+    while buffer.last() == Some(&b'\n') || buffer.last() == Some(&b'\r') {
+        buffer.pop();
+    }
+    Ok(Some(String::from_utf8_lossy(buffer).into_owned()))
+}
+
+fn last_error_line(text: &str) -> Option<String> {
+    text.lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| line.starts_with("ERROR:") || line.starts_with("yt-dlp: error:"))
+        .map(str::to_string)
+}
+
+/// Failures worth one automatic retry: the source throttled us, the network
+/// blipped, or a fragment failed mid-transfer. Permanent problems (private,
+/// removed, unavailable video) are not retried.
+pub(crate) fn is_transient_error(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    [
+        "429",
+        "too many requests",
+        "timed out",
+        "timeout",
+        "connection reset",
+        "connection aborted",
+        "connection refused",
+        "temporary failure",
+        "service unavailable",
+        "bad gateway",
+        "gateway timeout",
+        "http error 50",
+        "incompleteread",
+        "giving up after",
+    ]
+    .iter()
+    .any(|needle| message.contains(needle))
+}
+
+fn last_non_empty_line(text: &str) -> Option<String> {
+    text.lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_string)
 }
 
 fn supports_embedded_thumbnail(format: &FormatSelection) -> bool {
@@ -668,6 +769,19 @@ mod tests {
     }
 
     #[test]
+    fn output_is_forced_to_utf8() {
+        let command = ytdlp().base_command();
+        let args: Vec<String> = command
+            .as_std()
+            .get_args()
+            .map(|arg| arg.to_string_lossy().to_string())
+            .collect();
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--encoding" && w[1] == "utf-8"));
+    }
+
+    #[test]
     fn cookies_file_is_passed_to_every_command() {
         let ytdlp = ytdlp();
         ytdlp.set_cookies(Some("C:\\Users\\me\\cookies.txt".into()));
@@ -780,5 +894,59 @@ mod tests {
         let found = find_output(&dir.join("Title.mkv")).unwrap();
         assert_eq!(found, media);
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod output_tests {
+    use tokio::io::BufReader;
+
+    use super::{last_non_empty_line, read_line_lossy};
+
+    #[test]
+    fn classifies_transient_failures() {
+        use super::is_transient_error;
+
+        assert!(is_transient_error(
+            "ERROR: Unable to download webpage: HTTP Error 429: Too Many Requests"
+        ));
+        assert!(is_transient_error("ERROR: Read timed out"));
+        assert!(is_transient_error(
+            "ERROR: HTTP Error 503: Service Unavailable"
+        ));
+        assert!(!is_transient_error(
+            "ERROR: [youtube] abc: Video unavailable"
+        ));
+        assert!(!is_transient_error(
+            "ERROR: Requested format is not available"
+        ));
+    }
+
+    #[test]
+    fn reports_the_last_error_line() {
+        assert_eq!(
+            last_non_empty_line("WARNING: something\nERROR: Sign in to confirm\n\n").as_deref(),
+            Some("ERROR: Sign in to confirm")
+        );
+        assert_eq!(last_non_empty_line("  \n\n"), None);
+    }
+
+    #[tokio::test]
+    async fn decodes_lines_with_invalid_utf8_instead_of_failing() {
+        // "M\xD6RDA" is a cp1252 "Ö" written as a lone byte.
+        let input = b"M\xD6RDA - Track\r\n[download] 50%\n".to_vec();
+        let mut reader = BufReader::new(&input[..]);
+        let mut buffer = Vec::new();
+
+        let first = read_line_lossy(&mut reader, &mut buffer).await.unwrap();
+        assert_eq!(first.as_deref(), Some("M\u{fffd}RDA - Track"));
+
+        let second = read_line_lossy(&mut reader, &mut buffer).await.unwrap();
+        assert_eq!(second.as_deref(), Some("[download] 50%"));
+
+        assert!(read_line_lossy(&mut reader, &mut buffer)
+            .await
+            .unwrap()
+            .is_none());
     }
 }

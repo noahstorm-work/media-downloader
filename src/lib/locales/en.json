@@ -229,9 +229,13 @@
       "openSettings": "Open settings"
     },
     "hints": {
-      "importCookies": "Export cookies.txt from your browser and point Settings at it (arriving in the next update).",
+      "importCookies": "Export cookies.txt from your browser and pick it in Settings.",
       "switchPlayerClient": "Try the web_safari player client. If it still fails, update the engine.",
-      "updateEngine": "Download the latest yt-dlp release from the project page."
+      "updateEngine": "Use Update yt-dlp in Settings, or download the latest release from the yt-dlp project page."
+    },
+    "challenge": {
+      "title": "YouTube's player challenge failed",
+      "message": "yt-dlp could not solve YouTube's signature challenge, so the video was missing its formats. Updating yt-dlp usually fixes this."
     }
   },
   "notifications": {
