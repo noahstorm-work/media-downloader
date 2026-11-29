@@ -7,6 +7,7 @@ import {
 import i18n from "@/lib/i18n";
 import { api, onDownloadEvent } from "@/lib/tauri";
 import { syncTaskbarProgress } from "@/lib/taskbar";
+import { applyEvent } from "@/stores/downloadEvents";
 import type {
   DownloadEvent,
   DownloadItem,
@@ -29,74 +30,6 @@ interface DownloadState {
   remove: (id: string) => Promise<void>;
   clearFinished: () => Promise<void>;
   startListener: () => Promise<() => void>;
-}
-
-function applyEvent(
-  items: DownloadItem[],
-  event: DownloadEvent,
-): DownloadItem[] {
-  switch (event.type) {
-    case "started":
-      return items.map((item) =>
-        item.id === event.data.id
-          ? { ...item, totalSize: event.data.totalSize ?? item.totalSize }
-          : item,
-      );
-    case "progress": {
-      const data = event.data;
-      return items.map((item) =>
-        item.id === data.id
-          ? {
-              ...item,
-              progress: data.fraction,
-              speed: data.speed,
-              eta: data.eta,
-              downloadedSize: data.downloaded,
-              totalSize: data.total,
-            }
-          : item,
-      );
-    }
-    case "status":
-      return items.map((item) =>
-        item.id === event.data.id
-          ? { ...item, status: event.data.status }
-          : item,
-      );
-    case "completed":
-      return items.map((item) =>
-        item.id === event.data.id
-          ? {
-              ...item,
-              status: "completed",
-              progress: 100,
-              outputPath: event.data.outputPath,
-            }
-          : item,
-      );
-    case "failed":
-      return items.map((item) =>
-        item.id === event.data.id
-          ? {
-              ...item,
-              status: "failed",
-              error: event.data.error,
-              rawLog: event.data.rawLog,
-            }
-          : item,
-      );
-    case "log":
-      return items.map((item) => {
-        if (item.id !== event.data.id) return item;
-        const rawLog = `${item.rawLog}${event.data.line}\n`;
-        return {
-          ...item,
-          rawLog: rawLog.length > 200_000 ? rawLog.slice(-200_000) : rawLog,
-        };
-      });
-    default:
-      return items;
-  }
 }
 
 export const useDownloadStore = create<DownloadState>()((set, get) => ({
