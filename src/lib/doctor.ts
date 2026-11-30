@@ -3,7 +3,8 @@ export type DoctorAction =
   | "switchPlayerClient"
   | "updateEngine"
   | "retry"
-  | "openSettings";
+  | "openSettings"
+  | "openInBrowser";
 
 export interface Diagnosis {
   /** Translation key suffix under `doctor.<code>`. */
@@ -54,10 +55,17 @@ export function diagnose(rawLog: string): Diagnosis | null {
   }
 
   if (
+    lower.includes("not available in your country") ||
+    lower.includes("not made this video available in your country")
+  ) {
+    return { code: "region", actions: ["openSettings", "retry"] };
+  }
+
+  if (
     lower.includes("video is unavailable") ||
     lower.includes("video unavailable")
   ) {
-    return { code: "unavailable", actions: ["openSettings"] };
+    return { code: "unavailable", actions: ["openInBrowser", "openSettings"] };
   }
 
   return null;

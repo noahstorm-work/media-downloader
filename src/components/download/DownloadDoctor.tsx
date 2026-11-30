@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { diagnose, type DoctorAction } from "@/lib/doctor";
+import { openFile } from "@/lib/files";
 import { useDownloadStore } from "@/stores/downloadStore";
 
 /** Actions that only explain themselves; retry and settings navigate. */
@@ -22,6 +23,9 @@ export function DownloadDoctor({
   const diagnosis = diagnose(rawLog);
   const navigate = useNavigate();
   const resume = useDownloadStore((state) => state.resume);
+  const itemUrl = useDownloadStore((state) =>
+    itemId ? state.items.find((item) => item.id === itemId)?.url : undefined,
+  );
 
   if (!diagnosis) return null;
 
@@ -32,6 +36,9 @@ export function DownloadDoctor({
         break;
       case "openSettings":
         navigate("/settings");
+        break;
+      case "openInBrowser":
+        if (itemUrl) void openFile(itemUrl);
         break;
       default: {
         const hint = HINTS[action];

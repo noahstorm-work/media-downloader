@@ -226,14 +226,15 @@
     },
     "unavailable": {
       "title": "Video unavailable",
-      "message": "The video was removed, is region-locked, or is members-only."
+      "message": "YouTube is not serving this video to the app. Open it in your browser: if it plays there, import cookies in Settings; if it says it is not available in your country, set a proxy."
     },
     "actions": {
       "importCookies": "Import cookies",
       "switchPlayerClient": "Switch player client",
       "updateEngine": "Update engine",
       "retry": "Retry",
-      "openSettings": "Open settings"
+      "openSettings": "Open settings",
+      "openInBrowser": "Open in browser"
     },
     "hints": {
       "importCookies": "Export cookies.txt from your browser and pick it in Settings.",
@@ -243,6 +244,10 @@
     "challenge": {
       "title": "YouTube's player challenge failed",
       "message": "yt-dlp could not solve YouTube's signature challenge, so the video was missing its formats. Updating yt-dlp usually fixes this."
+    },
+    "region": {
+      "title": "Not available in your country",
+      "message": "The rights holder blocked this video in your region. Set a proxy or VPN in Settings, then retry."
     }
   },
   "notifications": {

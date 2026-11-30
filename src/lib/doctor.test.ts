@@ -12,6 +12,7 @@ const CODES = [
   "format",
   "private",
   "unavailable",
+  "region",
 ];
 
 describe("diagnose", () => {
@@ -47,6 +48,25 @@ describe("diagnose", () => {
     });
   });
 
+  it("opens an unavailable video in the browser to check it", () => {
+    expect(
+      diagnose(
+        "ERROR: [youtube] Z4ToN6emnFk: Video unavailable. This video is not available",
+      ),
+    ).toEqual({
+      code: "unavailable",
+      actions: ["openInBrowser", "openSettings"],
+    });
+  });
+
+  it("detects a video that is blocked in the user s country", () => {
+    expect(
+      diagnose(
+        "ERROR: [youtube] abc: The uploader has not made this video available in your country",
+      ),
+    ).toEqual({ code: "region", actions: ["openSettings", "retry"] });
+  });
+
   it("returns null for unknown output", () => {
     expect(diagnose("[download] 100% of 3.2MiB")).toBeNull();
   });
@@ -65,6 +85,7 @@ describe("diagnose", () => {
       "updateEngine",
       "retry",
       "openSettings",
+      "openInBrowser",
     ]) {
       expect(actions[action], action).toBeTruthy();
     }
