@@ -1,18 +1,37 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useShallow } from "zustand/react/shallow";
-import { ExternalLink, FolderOpen, Search } from "lucide-react";
+import {
+  ChevronDown,
+  ExternalLink,
+  Folder,
+  FolderOpen,
+  Search,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatBytes, formatDuration } from "@/lib/format";
 import { openFile, revealFile } from "@/lib/files";
+import { cn } from "@/lib/utils";
 import { useDownloadStore } from "@/stores/downloadStore";
+import {
+  groupPlaylistItems,
+  sortPlaylistGroups,
+  type LibrarySort,
+  type PlaylistGroup,
+} from "./grouping";
 import type { DownloadItem } from "@/lib/types";
 
 type KindFilter = "all" | "video" | "audio";
-type SortOrder = "recent" | "name" | "size";
 
-const SORT_LABELS: Record<SortOrder, string> = {
+const SORT_LABELS: Record<LibrarySort, string> = {
   recent: "library.sortRecent",
   name: "library.sortName",
   size: "library.sortSize",
@@ -23,6 +42,12 @@ const FILTER_LABELS: Record<KindFilter, string> = {
   video: "library.filterVideo",
   audio: "library.filterAudio",
 };
+
+/** One row of the virtualized list: a folder card, a heading or a card grid. */
+type LibraryRow =
+  | { kind: "folder"; key: string; group: PlaylistGroup; open: boolean }
+  | { kind: "grid"; key: string; items: DownloadItem[] }
+  | { kind: "label"; key: string; label: string };
 
 /** The element that actually scrolls the page (see AppShell). */
 function getScrollElement() {
@@ -47,6 +72,21 @@ function useColumnCount() {
   return columns;
 }
 
+function pushGridRows(
+  rows: LibraryRow[],
+  key: string,
+  items: DownloadItem[],
+  columns: number,
+) {
+  for (let start = 0; start < items.length; start += columns) {
+    rows.push({
+      kind: "grid",
+      key: `${key}:${start}`,
+      items: items.slice(start, start + columns),
+    });
+  }
+}
+
 export function LibraryPage() {
   const { t } = useTranslation();
   // Only completed items are needed here. useShallow keeps the array stable
@@ -58,7 +98,10 @@ export function LibraryPage() {
   );
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
-  const [sort, setSort] = useState<SortOrder>("recent");
+  const [sort, setSort] = useState<LibrarySort>("recent");
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const columns = useColumnCount();
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -78,16 +121,92 @@ export function LibraryPage() {
       .sort((a, b) => compareItems(a, b, sort));
   }, [completed, kind, normalized, sort]);
 
+  // Playlist downloads become folders; loose files keep the flat grid.
+  const { playlists, singles } = useMemo(
+    () => groupPlaylistItems(filtered),
+    [filtered],
+  );
+  const sortedPlaylists = useMemo(
+    () => sortPlaylistGroups(playlists, sort),
+    [playlists, sort],
+  );
+
+  // While searching, open every folder so matches are visible immediately.
+  const searching = normalized.length > 0;
+
+  const rows = useMemo(() => {
+    const next: LibraryRow[] = [];
+    if (sortedPlaylists.length > 0) {
+      next.push({
+        kind: "label",
+        key: "label:playlists",
+        label: t("library.playlists"),
+      });
+    }
+    for (const group of sortedPlaylists) {
+      next.push({
+        kind: "folder",
+        key: `folder:${group.id}`,
+        group,
+        open: searching || expanded.has(group.id),
+      });
+      if (searching || expanded.has(group.id)) {
+        pushGridRows(next, `folder:${group.id}`, group.items, columns);
+      }
+    }
+    if (singles.length > 0) {
+      if (sortedPlaylists.length > 0) {
+        next.push({
+          kind: "label",
+          key: "label:singles",
+          label: t("library.otherFiles", { count: singles.length }),
+        });
+      }
+      pushGridRows(next, "singles", singles, columns);
+    }
+    return next;
+  }, [columns, expanded, searching, singles, sortedPlaylists, t]);
+
+  const toggleGroup = useCallback((id: string) => {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const everyFolderOpen =
+    sortedPlaylists.length > 0 &&
+    sortedPlaylists.every((group) => expanded.has(group.id));
+  const toggleEveryFolder = () => {
+    setExpanded(
+      everyFolderOpen
+        ? new Set()
+        : new Set(sortedPlaylists.map((group) => group.id)),
+    );
+  };
+
   // The window scrolls <main>, not the library page itself, so tell the
   // virtualizer where the grid starts inside that scroll container.
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual is safe here.
   const virtualizer = useVirtualizer({
-    count: Math.ceil(filtered.length / columns),
+    count: rows.length,
     getScrollElement,
-    estimateSize: () => 320,
+    estimateSize: (index) =>
+      rows[index]?.kind === "grid"
+        ? 340
+        : rows[index]?.kind === "label"
+          ? 40
+          : 88,
     overscan: 4,
     scrollMargin,
   });
+
+  // Heights are cached per index; opening a folder moves every row below it.
+  useLayoutEffect(() => {
+    virtualizer.measure();
+  }, [columns, expanded, searching, sort, virtualizer]);
 
   useLayoutEffect(() => {
     const scroller = getScrollElement();
@@ -103,7 +222,7 @@ export function LibraryPage() {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [filtered.length, columns]);
+  }, [rows.length, columns]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-8">
@@ -144,20 +263,35 @@ export function LibraryPage() {
             </Button>
           ))}
         </div>
-        <label className="text-muted-foreground flex items-center gap-2 text-xs">
-          {t("library.sort")}
-          <select
-            value={sort}
-            onChange={(event) => setSort(event.target.value as SortOrder)}
-            className="border-input bg-background focus-visible:ring-ring h-8 rounded-md border px-2 text-xs shadow-sm outline-none focus-visible:ring-1"
-          >
-            {(Object.keys(SORT_LABELS) as SortOrder[]).map((option) => (
-              <option key={option} value={option}>
-                {t(SORT_LABELS[option])}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex items-center gap-2">
+          {sortedPlaylists.length > 0 && !searching && (
+            <Button variant="ghost" size="sm" onClick={toggleEveryFolder}>
+              <ChevronDown
+                className={cn(
+                  "transition-transform",
+                  everyFolderOpen && "rotate-180",
+                )}
+              />
+              {everyFolderOpen
+                ? t("library.collapseAll")
+                : t("library.expandAll")}
+            </Button>
+          )}
+          <label className="text-muted-foreground flex items-center gap-2 text-xs">
+            {t("library.sort")}
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as LibrarySort)}
+              className="border-input bg-background focus-visible:ring-ring h-8 rounded-md border px-2 text-xs shadow-sm outline-none focus-visible:ring-1"
+            >
+              {(Object.keys(SORT_LABELS) as LibrarySort[]).map((option) => (
+                <option key={option} value={option}>
+                  {t(SORT_LABELS[option])}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
       {filtered.length === 0 && (
@@ -166,7 +300,7 @@ export function LibraryPage() {
         </p>
       )}
 
-      {filtered.length > 0 && (
+      {rows.length > 0 && (
         <div
           ref={listRef}
           className="relative"
@@ -175,10 +309,11 @@ export function LibraryPage() {
           }}
         >
           {virtualizer.getVirtualItems().map((row) => {
-            const start = row.index * columns;
+            const entry = rows[row.index];
+            if (!entry) return null;
             return (
               <div
-                key={row.key}
+                key={entry.key}
                 data-index={row.index}
                 ref={virtualizer.measureElement}
                 className="absolute top-0 left-0 w-full pb-4"
@@ -186,16 +321,30 @@ export function LibraryPage() {
                   transform: `translateY(${row.start - scrollMargin}px)`,
                 }}
               >
-                <div
-                  className="grid gap-4"
-                  style={{
-                    gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                  }}
-                >
-                  {filtered.slice(start, start + columns).map((item) => (
-                    <LibraryCard key={item.id} item={item} />
-                  ))}
-                </div>
+                {entry.kind === "folder" && (
+                  <PlaylistFolder
+                    group={entry.group}
+                    open={entry.open}
+                    onToggle={toggleGroup}
+                  />
+                )}
+                {entry.kind === "label" && (
+                  <h2 className="text-muted-foreground px-1 text-sm font-medium">
+                    {entry.label}
+                  </h2>
+                )}
+                {entry.kind === "grid" && (
+                  <div
+                    className="grid gap-4"
+                    style={{
+                      gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                    }}
+                  >
+                    {entry.items.map((item) => (
+                      <LibraryCard key={item.id} item={item} />
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -204,6 +353,57 @@ export function LibraryPage() {
     </div>
   );
 }
+
+const PlaylistFolder = memo(function PlaylistFolder({
+  group,
+  open,
+  onToggle,
+}: {
+  group: PlaylistGroup;
+  open: boolean;
+  onToggle: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const Icon = open ? FolderOpen : Folder;
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(group.id)}
+      aria-expanded={open}
+      className="border-border bg-card hover:bg-accent/40 flex w-full items-center gap-4 rounded-lg border p-4 text-left transition-colors"
+    >
+      <div className="bg-muted flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md">
+        {group.thumbnail ? (
+          <img
+            src={group.thumbnail}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover"
+          />
+        ) : (
+          <Icon className="text-muted-foreground size-6" />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{group.title}</p>
+        <p className="text-muted-foreground mt-0.5 text-xs">
+          {t("library.playlistSummary", {
+            count: group.items.length,
+            size: formatBytes(group.totalSize),
+          })}
+        </p>
+      </div>
+      <ChevronDown
+        aria-hidden="true"
+        className={cn(
+          "text-muted-foreground size-4 shrink-0 transition-transform",
+          open && "rotate-180",
+        )}
+      />
+    </button>
+  );
+});
 
 const LibraryCard = memo(function LibraryCard({
   item,
@@ -264,7 +464,7 @@ const LibraryCard = memo(function LibraryCard({
   );
 });
 
-function compareItems(a: DownloadItem, b: DownloadItem, sort: SortOrder) {
+function compareItems(a: DownloadItem, b: DownloadItem, sort: LibrarySort) {
   if (sort === "name") {
     return (a.title ?? "").localeCompare(b.title ?? "");
   }

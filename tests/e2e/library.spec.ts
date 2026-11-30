@@ -24,3 +24,24 @@ test("virtualizes a large library without rendering every card", async ({
     page.getByRole("heading", { name: "Video 200", exact: true }),
   ).toBeVisible();
 });
+
+test("folds playlist downloads into an expandable folder", async ({ page }) => {
+  await installTauriMock(page, { playlist: 3 });
+  await page.goto("/library");
+
+  const folder = page.getByRole("button", { name: /Seed Playlist/ });
+  await expect(folder).toBeVisible();
+  await expect(folder).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("heading", { name: "Track 1", exact: true }),
+  ).toHaveCount(0);
+
+  await folder.click();
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    page.getByRole("heading", { name: "Track 1", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Track 3", exact: true }),
+  ).toBeVisible();
+});

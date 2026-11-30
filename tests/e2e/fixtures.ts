@@ -30,6 +30,7 @@ export interface MockDownload {
   title?: string;
   status: string;
   outputPath?: string;
+  createdAt?: string;
 }
 
 /**
@@ -39,10 +40,15 @@ export interface MockDownload {
  */
 export async function installTauriMock(
   page: Page,
-  options: { completed?: number; queued?: number } = {},
+  options: {
+    completed?: number;
+    queued?: number;
+    playlist?: number;
+    queuedPlaylist?: number;
+  } = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ video, completed, queued }) => {
+    ({ video, completed, queued, playlist, queuedPlaylist }) => {
       const downloads: MockDownload[] = [];
       const callbacks = new Map<number, (event: unknown) => void>();
       let nextId = 1;
@@ -96,6 +102,57 @@ export async function installTauriMock(
         } as unknown as MockDownload);
       }
 
+      for (let index = 0; index < playlist; index += 1) {
+        downloads.push({
+          id: `playlist-${index}`,
+          url: "https://www.youtube.com/watch?v=playlist",
+          title: `Track ${index + 1}`,
+          uploader: "Seed Channel",
+          duration: 60,
+          status: "completed",
+          progress: 100,
+          totalSize: 2_000_000,
+          downloadedSize: 2_000_000,
+          format: settings.defaultFormat,
+          playlistId: "pl-seed",
+          playlistTitle: "Seed Playlist",
+          playlistIndex: index + 1,
+          outputPath: `C:\\Downloads\\Seed Playlist\\${index + 1}.mp4`,
+          createdAt: new Date(
+            Date.UTC(2026, 0, 2, 0, 0, playlist - index),
+          ).toISOString(),
+          updatedAt: new Date(
+            Date.UTC(2026, 0, 2, 0, 0, playlist - index),
+          ).toISOString(),
+          rawLog: "",
+        } as unknown as MockDownload);
+      }
+
+      for (let index = 0; index < queuedPlaylist; index += 1) {
+        downloads.push({
+          id: `queued-playlist-${index}`,
+          url: "https://www.youtube.com/watch?v=queued-playlist",
+          title: `Queued Track ${index + 1}`,
+          uploader: "Seed Channel",
+          duration: 60,
+          status: "queued",
+          progress: 0,
+          totalSize: 2_000_000,
+          downloadedSize: 0,
+          format: settings.defaultFormat,
+          playlistId: "pl-queued",
+          playlistTitle: "Queued Playlist",
+          playlistIndex: index + 1,
+          createdAt: new Date(
+            Date.UTC(2026, 0, 3, 0, 0, index + 1),
+          ).toISOString(),
+          updatedAt: new Date(
+            Date.UTC(2026, 0, 3, 0, 0, index + 1),
+          ).toISOString(),
+          rawLog: "",
+        } as unknown as MockDownload);
+      }
+
       for (let index = 0; index < queued; index += 1) {
         downloads.push({
           id: `queued-${index}`,
@@ -137,7 +194,12 @@ export async function installTauriMock(
         string,
         (args?: Record<string, unknown>) => unknown
       > = {
-        get_downloads: () => downloads,
+        // The real backend lists rows newest first; mirror that here so
+        // ordering bugs show up in tests.
+        get_downloads: () =>
+          [...downloads].sort((a, b) =>
+            String(b.createdAt).localeCompare(String(a.createdAt)),
+          ),
         get_settings: () => settings,
         save_settings: () => null,
         engine_status: () => ({
@@ -249,6 +311,8 @@ export async function installTauriMock(
       video: MOCK_VIDEO,
       completed: options.completed ?? 0,
       queued: options.queued ?? 0,
+      playlist: options.playlist ?? 0,
+      queuedPlaylist: options.queuedPlaylist ?? 0,
     },
   );
 }

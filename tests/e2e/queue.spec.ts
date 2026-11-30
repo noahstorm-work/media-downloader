@@ -70,3 +70,36 @@ test("pauses only the selected downloads", async ({ page }) => {
   await expect(page.getByText("Paused", { exact: true })).toHaveCount(2);
   await expect(page.getByText("Queued", { exact: true })).toHaveCount(1);
 });
+
+test("keeps playlist order and puts the active download on top", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queuedPlaylist: 3 });
+  await page.goto("/queue");
+
+  const titles = page.locator('[data-testid="queue-row"] h3');
+  await expect(titles).toHaveText([
+    "Queued Track 1",
+    "Queued Track 2",
+    "Queued Track 3",
+  ]);
+
+  const id = await page.evaluate(
+    () =>
+      window.__downloads.find((item) => item.title === "Queued Track 2")?.id,
+  );
+  await page.evaluate(
+    (itemId) =>
+      window.__emit({
+        type: "status",
+        data: { id: itemId, status: "downloading" },
+      }),
+    id,
+  );
+
+  await expect(titles).toHaveText([
+    "Queued Track 2",
+    "Queued Track 1",
+    "Queued Track 3",
+  ]);
+});

@@ -21,23 +21,19 @@ import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { openFile, revealFile } from "@/lib/files";
 import { useDownloadStore } from "@/stores/downloadStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { orderActive, orderFinished } from "./order";
 import type { DownloadItem } from "@/lib/types";
 
 interface QueueState {
   items: DownloadItem[];
 }
 
-const isActive = (item: DownloadItem) =>
-  item.status === "queued" ||
-  item.status === "downloading" ||
-  item.status === "paused";
-
 // The page only subscribes to ids, so progress events (which change an item
 // object) never re-render the whole list. Each row subscribes to its own item.
 const selectActiveIds = (state: QueueState) =>
-  state.items.filter(isActive).map((item) => item.id);
+  orderActive(state.items).map((item) => item.id);
 const selectFinishedIds = (state: QueueState) =>
-  state.items.filter((item) => !isActive(item)).map((item) => item.id);
+  orderFinished(state.items).map((item) => item.id);
 const selectFailedIds = (state: QueueState) =>
   state.items.filter((item) => item.status === "failed").map((item) => item.id);
 const selectPausedIds = (state: QueueState) =>
@@ -326,7 +322,10 @@ const QueueRow = memo(function QueueRow({
     item.status === "paused";
 
   return (
-    <div className="border-border bg-card rounded-lg border p-4">
+    <div
+      data-testid="queue-row"
+      className="border-border bg-card rounded-lg border p-4"
+    >
       <div className="flex items-start gap-3">
         {onToggle && (
           <input

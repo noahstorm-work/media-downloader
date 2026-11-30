@@ -130,7 +130,14 @@
     "sort": "Sort",
     "sortRecent": "Newest first",
     "sortName": "Name (A-Z)",
-    "sortSize": "Largest first"
+    "sortSize": "Largest first",
+    "playlists": "Playlists",
+    "playlistSummary_one": "{{count}} file · {{size}}",
+    "playlistSummary_other": "{{count}} files · {{size}}",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "otherFiles_one": "{{count}} other download",
+    "otherFiles_other": "{{count}} other downloads"
   },
   "settings": {
     "title": "Settings",

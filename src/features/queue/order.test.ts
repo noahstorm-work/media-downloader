@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_FORMAT, type DownloadItem } from "@/lib/types";
+import { orderActive, orderFinished } from "./order";
+
+let sequence = 0;
+
+const item = (overrides: Partial<DownloadItem> = {}): DownloadItem => {
+  sequence += 1;
+  return {
+    id: `item-${sequence}`,
+    url: `https://example.com/watch?v=${sequence}`,
+    status: "queued",
+    progress: 0,
+    format: DEFAULT_FORMAT,
+    createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, sequence)).toISOString(),
+    updatedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, sequence)).toISOString(),
+    rawLog: "",
+    ...overrides,
+  };
+};
+
+const playlist = (index: number, overrides: Partial<DownloadItem> = {}) =>
+  item({
+    title: `Track ${index}`,
+    playlistId: "pl-1",
+    playlistTitle: "A playlist",
+    playlistIndex: index,
+    createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
+    ...overrides,
+  });
+
+const titles = (items: DownloadItem[]) => items.map((entry) => entry.title);
+
+describe("orderActive", () => {
+  it("keeps a playlist in queue order even when it arrives newest first", () => {
+    // The backend lists rows newest first, which used to invert playlists.
+    const stored = [playlist(3), playlist(2), playlist(1)];
+
+    expect(titles(orderActive(stored))).toEqual([
+      "Track 1",
+      "Track 2",
+      "Track 3",
+    ]);
+  });
+
+  it("puts the downloading item above queued and paused ones", () => {
+    const stored = [
+      playlist(1, { status: "paused" }),
+      playlist(2, { status: "queued" }),
+      playlist(3, { status: "downloading" }),
+    ];
+
+    expect(titles(orderActive(stored))).toEqual([
+      "Track 3",
+      "Track 2",
+      "Track 1",
+    ]);
+  });
+
+  it("ignores finished rows", () => {
+    const stored = [
+      playlist(1, { status: "completed" }),
+      playlist(2, { status: "queued" }),
+    ];
+
+    expect(titles(orderActive(stored))).toEqual(["Track 2"]);
+  });
+});
+
+describe("orderFinished", () => {
+  it("keeps playlist history in playlist order", () => {
+    const stored = [
+      playlist(3, { status: "completed" }),
+      playlist(1, { status: "completed" }),
+      playlist(2, { status: "completed" }),
+    ];
+
+    expect(titles(orderFinished(stored))).toEqual([
+      "Track 1",
+      "Track 2",
+      "Track 3",
+    ]);
+  });
+
+  it("shows the most recently finished playlist above older rows", () => {
+    const older = playlist(1, {
+      status: "completed",
+      updatedAt: "2026-01-01T10:00:00Z",
+    });
+    const newer = item({
+      title: "Fresh single",
+      status: "completed",
+      updatedAt: "2026-01-01T12:00:00Z",
+    });
+
+    expect(titles(orderFinished([older, newer]))).toEqual([
+      "Fresh single",
+      "Track 1",
+    ]);
+  });
+
+  it("does not mix rows from different playlists", () => {
+    const first = playlist(1, { status: "completed" });
+    const second = item({
+      title: "Other track",
+      status: "completed",
+      playlistId: "pl-2",
+      playlistTitle: "Other playlist",
+      playlistIndex: 1,
+    });
+
+    expect(orderFinished([first, second])).toHaveLength(2);
+    expect(orderFinished([first, second])).toEqual(
+      expect.arrayContaining([first, second]),
+    );
+  });
+});
