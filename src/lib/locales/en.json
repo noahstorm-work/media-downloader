@@ -6,7 +6,11 @@
     "home": "Home",
     "queue": "Queue",
     "library": "Library",
-    "settings": "Settings"
+    "settings": "Settings",
+    "skipToContent": "Skip to content",
+    "activeDownloads_one": "{{count}} active download",
+    "activeDownloads_other": "{{count}} active downloads",
+    "primary": "Main"
   },
   "common": {
     "unknown": "Unknown",
@@ -64,7 +68,9 @@
     "retry": "Try again",
     "fetchErrorTitle": "Could not fetch this link",
     "fetchingHint": "Fetching formats from YouTube...",
-    "dropHint": "Drop the link to fill it in."
+    "dropHint": "Drop the link to fill it in.",
+    "clearUrl": "Clear link",
+    "rawLog": "Technical details"
   },
   "format": {
     "video": "Video",
@@ -88,12 +94,14 @@
     "bitrate": "Bitrate",
     "lossless": "Lossless (bitrate not used)",
     "bestAudio": "Auto (recommended)",
-    "bitrateHint": "192 kbps is a good balance. 320 kbps makes the largest MP3/M4A files; the source is usually 128–160 kbps."
+    "bitrateHint": "192 kbps is a good balance. 320 kbps makes the largest MP3/M4A files; the source is usually 128–160 kbps.",
+    "kindLabel": "Format type",
+    "subtitleLanguages": "Subtitle languages"
   },
   "queue": {
     "title": "Queue",
     "summary": "{{active}} active · {{finished}} finished",
-    "empty": "No downloads yet. Paste a link on the Home tab to get started.",
+    "empty": "Paste a link on the Home tab to get started.",
     "history": "History",
     "clearHistory": "Clear history",
     "clearConfirm": "Clear all finished downloads from the list?",
@@ -114,15 +122,19 @@
     "stopAll": "Stop all",
     "stop": "Stop",
     "stopConfirm": "Stop {{count}} downloads? Finished files are kept and partial downloads can be resumed later.",
-    "bulkFailed": "Could not update the selected downloads."
+    "bulkFailed": "Could not update the selected downloads.",
+    "emptyTitle": "No downloads yet",
+    "emptyAction": "Add a download",
+    "bulkActions": "Bulk actions",
+    "downloaded": "Downloaded"
   },
   "library": {
     "title": "Library",
     "files_one": "{{count}} downloaded file",
     "files_other": "{{count}} downloaded files",
     "searchPlaceholder": "Search title or channel",
-    "empty": "Nothing downloaded yet.",
-    "noResults": "No results match your search.",
+    "empty": "Paste a link on the Home tab to get started.",
+    "noResults": "No matching downloads",
     "filterLabel": "Filter by type",
     "filterAll": "All",
     "filterVideo": "Video",
@@ -137,7 +149,12 @@
     "expandAll": "Expand all",
     "collapseAll": "Collapse all",
     "otherFiles_one": "{{count}} other download",
-    "otherFiles_other": "{{count}} other downloads"
+    "otherFiles_other": "{{count}} other downloads",
+    "emptyAction": "Add a download",
+    "clearSearch": "Clear search",
+    "emptyTitle": "Nothing downloaded yet",
+    "noResultsHint": "Try another search or change the type filter.",
+    "resetFilters": "Clear search and filters"
   },
   "settings": {
     "title": "Settings",
@@ -197,7 +214,9 @@
     "updatingEngine": "Updating...",
     "engineUpdateHint": "YouTube changes often, so a fresh yt-dlp fixes most download failures. If you installed yt-dlp with a package manager, update it there instead.",
     "closeToTray": "Keep running in the tray when the window is closed",
-    "closeToTrayHint": "The tray icon can reopen the window or quit the app. Takes effect after saving."
+    "closeToTrayHint": "The tray icon can reopen the window or quit the app. Takes effect after saving.",
+    "unsaved": "Unsaved changes",
+    "saveHint": "Press {{ctrl}}+S to save from anywhere on this page."
   },
   "doctor": {
     "forbidden": {

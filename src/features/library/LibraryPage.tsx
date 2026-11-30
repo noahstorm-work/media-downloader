@@ -7,14 +7,17 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useShallow } from "zustand/react/shallow";
 import {
   ChevronDown,
+  Download,
   ExternalLink,
   Folder,
   FolderOpen,
   Search,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatBytes, formatDuration } from "@/lib/format";
@@ -89,6 +92,7 @@ function pushGridRows(
 
 export function LibraryPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   // Only completed items are needed here. useShallow keeps the array stable
   // while other downloads report progress, so the grid does not re-render.
   const completed = useDownloadStore(
@@ -238,10 +242,27 @@ export function LibraryPage() {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                setQuery("");
+              }
+            }}
             placeholder={t("library.searchPlaceholder")}
             aria-label={t("library.searchPlaceholder")}
-            className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border pr-3 pl-9 text-sm shadow-sm outline-none focus-visible:ring-1"
+            className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border pr-9 pl-9 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label={t("library.clearSearch")}
+              title={t("library.clearSearch")}
+              className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </header>
 
@@ -282,7 +303,7 @@ export function LibraryPage() {
             <select
               value={sort}
               onChange={(event) => setSort(event.target.value as LibrarySort)}
-              className="border-input bg-background focus-visible:ring-ring h-8 rounded-md border px-2 text-xs shadow-sm outline-none focus-visible:ring-1"
+              className="border-input bg-background focus-visible:ring-ring h-8 rounded-md border px-2 text-xs shadow-sm focus-visible:ring-2 focus-visible:outline-none"
             >
               {(Object.keys(SORT_LABELS) as LibrarySort[]).map((option) => (
                 <option key={option} value={option}>
@@ -295,9 +316,42 @@ export function LibraryPage() {
       </div>
 
       {filtered.length === 0 && (
-        <p className="border-border text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-          {completed.length === 0 ? t("library.empty") : t("library.noResults")}
-        </p>
+        <div className="border-border bg-card/50 flex flex-col items-center rounded-xl border border-dashed p-10 text-center">
+          <div className="bg-muted text-muted-foreground flex size-12 items-center justify-center rounded-full">
+            {completed.length === 0 ? (
+              <Download className="size-5" aria-hidden="true" />
+            ) : (
+              <Search className="size-5" aria-hidden="true" />
+            )}
+          </div>
+          <p className="text-foreground mt-3 text-sm font-medium">
+            {completed.length === 0
+              ? t("library.emptyTitle")
+              : t("library.noResults")}
+          </p>
+          <p className="text-muted-foreground mt-1 max-w-sm text-sm">
+            {completed.length === 0
+              ? t("library.empty")
+              : t("library.noResultsHint")}
+          </p>
+          {completed.length === 0 ? (
+            <Button className="mt-4" onClick={() => navigate("/")}>
+              <Download /> {t("library.emptyAction")}
+            </Button>
+          ) : (
+            <Button
+              className="mt-4"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setQuery("");
+                setKind("all");
+              }}
+            >
+              <X /> {t("library.resetFilters")}
+            </Button>
+          )}
+        </div>
       )}
 
       {rows.length > 0 && (
@@ -370,7 +424,7 @@ const PlaylistFolder = memo(function PlaylistFolder({
       type="button"
       onClick={() => onToggle(group.id)}
       aria-expanded={open}
-      className="border-border bg-card hover:bg-accent/40 flex w-full items-center gap-4 rounded-lg border p-4 text-left transition-colors"
+      className="border-border bg-card hover:bg-accent/40 hover:border-foreground/20 focus-visible:ring-ring flex w-full items-center gap-4 rounded-lg border p-4 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
     >
       <div className="bg-muted flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md">
         {group.thumbnail ? (
@@ -412,27 +466,35 @@ const LibraryCard = memo(function LibraryCard({
 }) {
   const { t } = useTranslation();
   return (
-    <article className="border-border bg-card flex flex-col overflow-hidden rounded-lg border">
-      {item.thumbnail ? (
-        <img
-          src={item.thumbnail}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="aspect-video w-full object-cover"
-        />
-      ) : (
-        <div className="bg-muted text-muted-foreground flex aspect-video w-full items-center justify-center text-xs">
-          {item.format.kind === "audio" ? t("common.audio") : t("common.video")}
-        </div>
-      )}
+    <article className="border-border bg-card hover:border-foreground/20 flex flex-col overflow-hidden rounded-lg border transition-colors">
+      <div className="bg-muted relative aspect-video w-full overflow-hidden">
+        {item.thumbnail ? (
+          <img
+            src={item.thumbnail}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover"
+          />
+        ) : (
+          <div className="text-muted-foreground flex size-full items-center justify-center text-xs">
+            {item.format.kind === "audio"
+              ? t("common.audio")
+              : t("common.video")}
+          </div>
+        )}
+        {item.duration ? (
+          <span className="absolute right-2 bottom-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-medium text-white">
+            {formatDuration(item.duration)}
+          </span>
+        ) : null}
+      </div>
       <div className="flex flex-1 flex-col gap-2 p-3">
         <h3 className="line-clamp-2 text-sm font-medium">
           {item.title ?? item.url}
         </h3>
         <p className="text-muted-foreground text-xs">
-          {item.uploader ?? t("common.unknown")} ·{" "}
-          {formatDuration(item.duration)} · {formatBytes(item.totalSize)}
+          {item.uploader ?? t("common.unknown")} · {formatBytes(item.totalSize)}
         </p>
         {item.playlistTitle && (
           <p className="text-muted-foreground truncate text-xs">

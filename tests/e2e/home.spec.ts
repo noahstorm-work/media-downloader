@@ -171,3 +171,56 @@ test("remembers the last audio format and bitrate", async ({ page }) => {
     page.getByRole("combobox", { name: "Bitrate", exact: true }),
   ).toHaveValue("320");
 });
+
+test("clears the link with the inline button", async ({ page }) => {
+  await page.goto("/");
+
+  const input = page.getByLabel("YouTube video or playlist URL");
+  await input.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Clear link" }).click();
+
+  await expect(input).toHaveValue("");
+  await expect(input).toBeFocused();
+});
+
+test("explains a video that YouTube will not serve", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        throw new Error(
+          "ERROR: [youtube] Z4ToN6emnFk: Video unavailable. This video is not available",
+        );
+      }
+      return original(cmd, args);
+    };
+  });
+
+  await page
+    .getByLabel("YouTube video or playlist URL")
+    .fill("https://www.youtube.com/watch?v=Z4ToN6emnFk");
+  await page.getByRole("button", { name: "Fetch" }).click();
+
+  await expect(
+    page.getByText("Video unavailable", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open in browser" }),
+  ).toBeVisible();
+  await expect(page.getByText("Technical details")).toBeVisible();
+});
+
+test("offers a skip link to keyboard users", async ({ page }) => {
+  // Home autofocuses the URL field, so test the first tab stop on a page
+  // that does not move focus into the content.
+  await page.goto("/library");
+
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Skip to content" }),
+  ).toBeVisible();
+
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#main-scroll")).toBeFocused();
+});

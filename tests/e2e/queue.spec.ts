@@ -11,6 +11,15 @@ test("shows an empty state when nothing is queued", async ({ page }) => {
   await expect(page.getByText(/No downloads yet/)).toBeVisible();
 });
 
+test("leads from the empty state to the download form", async ({ page }) => {
+  await page.goto("/queue");
+
+  await page.getByRole("button", { name: "Add a download" }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Download" })).toBeVisible();
+});
+
 test("emits a completion event and lists the file in the library", async ({
   page,
 }) => {

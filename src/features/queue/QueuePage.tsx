@@ -1,7 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import {
+  Download,
   FileVideo,
   FolderOpen,
   Music,
@@ -50,6 +52,7 @@ const selectActionableIds = (state: QueueState) =>
 
 export function QueuePage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const activeIds = useDownloadStore(useShallow(selectActiveIds));
   const finishedIds = useDownloadStore(useShallow(selectFinishedIds));
   const failedIds = useDownloadStore(useShallow(selectFailedIds));
@@ -176,7 +179,7 @@ export function QueuePage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void resumeMany(failedIds)}
+              onClick={() => void runBulk("resume", failedIds)}
             >
               <RotateCcw />{" "}
               {t("queue.retryFailed", { count: failedIds.length })}
@@ -204,7 +207,11 @@ export function QueuePage() {
       </header>
 
       {actionableIds.length > 0 && (
-        <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-lg border px-4 py-2.5">
+        <div
+          role="group"
+          aria-label={t("queue.bulkActions")}
+          className="border-border bg-card flex flex-wrap items-center gap-3 rounded-lg border px-4 py-2.5"
+        >
           <label className="flex items-center gap-2 text-sm">
             <input
               ref={selectAllRef}
@@ -254,9 +261,20 @@ export function QueuePage() {
       )}
 
       {activeIds.length === 0 && finishedIds.length === 0 && (
-        <p className="border-border text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-          {t("queue.empty")}
-        </p>
+        <div className="border-border bg-card/50 flex flex-col items-center rounded-xl border border-dashed p-10 text-center">
+          <div className="bg-muted text-muted-foreground flex size-12 items-center justify-center rounded-full">
+            <Download className="size-5" aria-hidden="true" />
+          </div>
+          <p className="text-foreground mt-3 text-sm font-medium">
+            {t("queue.emptyTitle")}
+          </p>
+          <p className="text-muted-foreground mt-1 max-w-sm text-sm">
+            {t("queue.empty")}
+          </p>
+          <Button className="mt-4" onClick={() => navigate("/")}>
+            <Download /> {t("queue.emptyAction")}
+          </Button>
+        </div>
       )}
 
       <section className="space-y-3">
@@ -359,9 +377,12 @@ const QueueRow = memo(function QueueRow({
             <span
               className={cn(
                 "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-                item.status === "completed" && "bg-green-500/15 text-green-600",
-                item.status === "failed" && "bg-red-500/15 text-red-600",
-                item.status === "downloading" && "bg-blue-500/15 text-blue-600",
+                item.status === "completed" &&
+                  "bg-green-500/15 text-green-700 dark:text-green-400",
+                item.status === "failed" &&
+                  "bg-red-500/15 text-red-700 dark:text-red-400",
+                item.status === "downloading" &&
+                  "bg-blue-500/15 text-blue-700 dark:text-blue-400",
                 (item.status === "queued" || item.status === "paused") &&
                   "bg-muted text-muted-foreground",
                 item.status === "cancelled" && "bg-muted text-muted-foreground",
@@ -377,35 +398,42 @@ const QueueRow = memo(function QueueRow({
             {item.totalSize ? ` · ${formatBytes(item.totalSize)}` : ""}
           </p>
 
-          <div
-            className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress)}
-            aria-label={item.title ?? item.url}
-          >
+          {item.status !== "completed" && (
             <div
-              className={cn(
-                "h-full rounded-full transition-all",
-                item.status === "failed" ? "bg-red-500" : "bg-primary",
-              )}
-              style={{ width: `${progress}%` }}
-            />
-          </div>
+              className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress)}
+              aria-valuetext={`${Math.round(progress)}%`}
+              aria-label={item.title ?? item.url}
+            >
+              <div
+                className={cn(
+                  "h-full rounded-full transition-all",
+                  item.status === "failed" ? "bg-red-500" : "bg-primary",
+                )}
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          )}
 
           <div className="text-muted-foreground mt-1 flex items-center justify-between text-xs">
             <span>
-              {item.status === "downloading"
-                ? `${progress.toFixed(1)}% · ${formatSpeed(item.speed)} · ETA ${formatEta(item.eta)}`
-                : `${progress.toFixed(0)}%`}
+              {item.status === "completed"
+                ? t("queue.downloaded")
+                : item.status === "downloading"
+                  ? `${progress.toFixed(1)}% · ${formatSpeed(item.speed)} · ETA ${formatEta(item.eta)}`
+                  : `${progress.toFixed(0)}%`}
             </span>
             <span>{formatBytes(item.downloadedSize)}</span>
           </div>
 
           {item.error && (
             <div className="mt-2 space-y-1">
-              <p className="line-clamp-2 text-xs text-red-600">{item.error}</p>
+              <p className="line-clamp-2 text-xs text-red-700 dark:text-red-400">
+                {item.error}
+              </p>
               <DownloadDoctor rawLog={item.rawLog} itemId={item.id} />
               <details className="text-muted-foreground text-xs">
                 <summary className="cursor-pointer">
@@ -426,6 +454,7 @@ const QueueRow = memo(function QueueRow({
               size="icon"
               onClick={() => void pause(item.id)}
               aria-label={t("queue.pause")}
+              title={t("queue.pause")}
             >
               <Pause />
             </Button>
@@ -438,6 +467,7 @@ const QueueRow = memo(function QueueRow({
               size="icon"
               onClick={() => void resume(item.id)}
               aria-label={t("queue.resume")}
+              title={t("queue.resume")}
             >
               <Play />
             </Button>
@@ -448,6 +478,7 @@ const QueueRow = memo(function QueueRow({
               size="icon"
               onClick={() => void cancel(item.id)}
               aria-label={t("queue.cancel")}
+              title={t("queue.cancel")}
             >
               <X />
             </Button>
@@ -458,6 +489,7 @@ const QueueRow = memo(function QueueRow({
                 variant="ghost"
                 size="icon"
                 aria-label={t("queue.openFile")}
+                title={t("queue.openFile")}
                 onClick={() => void openFile(item.outputPath!)}
               >
                 <FileVideo />
@@ -466,6 +498,7 @@ const QueueRow = memo(function QueueRow({
                 variant="ghost"
                 size="icon"
                 aria-label={t("queue.revealInFolder")}
+                title={t("queue.revealInFolder")}
                 onClick={() => void revealFile(item.outputPath!)}
               >
                 <FolderOpen />
@@ -477,6 +510,8 @@ const QueueRow = memo(function QueueRow({
             size="icon"
             onClick={() => void remove(item.id)}
             aria-label={t("common.remove")}
+            title={t("common.remove")}
+            className="hover:text-destructive"
           >
             <Trash2 />
           </Button>

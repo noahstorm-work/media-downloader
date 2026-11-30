@@ -36,7 +36,7 @@ function Select({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-2 text-sm shadow-sm outline-none focus-visible:ring-1"
+        className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-2 text-sm shadow-sm outline-none focus-visible:ring-2"
       >
         {options.map((option) => (
           <option key={option} value={option}>
@@ -95,14 +95,19 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
 
   return (
     <div className="border-border bg-card flex flex-col gap-4 rounded-lg border p-4">
-      <div className="bg-muted inline-flex w-full rounded-md p-1">
+      <div
+        role="group"
+        aria-label={t("format.kindLabel")}
+        className="bg-muted inline-flex w-full rounded-md p-1"
+      >
         {(["video", "audio"] as MediaKind[]).map((kind) => (
           <button
             key={kind}
             type="button"
             onClick={() => set("kind", kind)}
+            aria-pressed={value.kind === kind}
             className={cn(
-              "flex-1 rounded-sm px-3 py-1.5 text-sm font-medium transition-colors",
+              "focus-visible:ring-ring flex-1 rounded-sm px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
               value.kind === kind
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
@@ -180,7 +185,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
       )}
 
       <details className="group">
-        <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-sm font-medium transition-colors">
+        <summary className="text-muted-foreground hover:text-foreground focus-visible:ring-ring w-fit cursor-pointer rounded-sm text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none">
           {t("format.advanced")}
         </summary>
         <div className="mt-3 flex flex-col gap-3">
@@ -206,8 +211,9 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                     .filter(Boolean),
                 )
               }
+              aria-label={t("format.subtitleLanguages")}
               placeholder={t("format.subtitlePlaceholder")}
-              className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1"
+              className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
             />
           )}
           <Toggle
@@ -229,7 +235,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                   set("clipStart", event.target.value || undefined)
                 }
                 placeholder="00:01:30"
-                className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1"
+                className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
               />
             </label>
             <label className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
@@ -240,7 +246,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                   set("clipEnd", event.target.value || undefined)
                 }
                 placeholder="00:02:00"
-                className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1"
+                className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
               />
             </label>
           </div>
@@ -250,7 +256,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
               value={value.customFormat ?? ""}
               onChange={(event) => set("customFormat", event.target.value)}
               placeholder={t("format.customPlaceholder")}
-              className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1"
+              className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
             />
           </label>
         </div>

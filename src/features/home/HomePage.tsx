@@ -4,7 +4,9 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ClipboardPaste, Download, Loader2, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { FormatPicker } from "@/components/download/FormatPicker";
+import { diagnose } from "@/lib/doctor";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
@@ -39,6 +41,7 @@ export function HomePage() {
   const queuePlaylist = useDownloadStore((state) => state.queuePlaylist);
   const [dragging, setDragging] = useState(false);
   const urlInputRef = useRef<HTMLInputElement>(null);
+  const diagnosis = error ? diagnose(error) : null;
 
   const isUrlDrag = (event: DragEvent<HTMLElement>) => {
     const types = Array.from(event.dataTransfer.types);
@@ -174,20 +177,37 @@ export function HomePage() {
           void fetchMetadata();
         }}
       >
-        <input
-          id="url-input"
-          ref={urlInputRef}
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-          placeholder={t("home.placeholder")}
-          spellCheck={false}
-          autoFocus
-          aria-label={t("home.urlLabel")}
-          className={cn(
-            "border-input bg-background focus-visible:ring-ring h-10 min-w-0 flex-1 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-1",
-            dragging && "border-primary",
+        <div className="relative min-w-0 flex-1">
+          <input
+            id="url-input"
+            ref={urlInputRef}
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder={t("home.placeholder")}
+            spellCheck={false}
+            autoFocus
+            aria-label={t("home.urlLabel")}
+            className={cn(
+              "border-input bg-background focus-visible:ring-ring h-10 w-full rounded-md border py-2 pr-9 pl-3 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none",
+              dragging && "border-primary",
+            )}
+          />
+          {url && (
+            <button
+              type="button"
+              onClick={() => {
+                if (loading) void cancelFetch();
+                setUrl("");
+                urlInputRef.current?.focus();
+              }}
+              aria-label={t("home.clearUrl")}
+              title={t("home.clearUrl")}
+              className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
           )}
-        />
+        </div>
         <Button
           type="button"
           variant="outline"
@@ -224,32 +244,58 @@ export function HomePage() {
         </div>
       )}
 
-      {error && !loading && (
-        <div
-          role="alert"
-          className="border-destructive/40 bg-destructive/5 rounded-lg border p-4"
-        >
-          <p className="text-destructive text-sm font-medium">
-            {t("home.fetchErrorTitle")}
-          </p>
-          <p className="text-muted-foreground mt-1 max-h-32 overflow-y-auto text-xs break-words whitespace-pre-wrap">
-            {error}
-          </p>
-          <Button
-            className="mt-3"
-            size="sm"
-            variant="outline"
-            onClick={() => void fetchMetadata()}
+      {error &&
+        !loading &&
+        (diagnosis ? (
+          <div className="border-border bg-card space-y-3 rounded-lg border p-4">
+            <DownloadDoctor rawLog={error} url={url} />
+            <details className="text-muted-foreground text-xs">
+              <summary className="w-fit cursor-pointer select-none">
+                {t("home.rawLog")}
+              </summary>
+              <p className="bg-muted mt-1 max-h-32 overflow-y-auto rounded p-2 break-words whitespace-pre-wrap">
+                {error}
+              </p>
+            </details>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void fetchMetadata()}
+            >
+              <RotateCcw /> {t("home.retry")}
+            </Button>
+          </div>
+        ) : (
+          <div
+            role="alert"
+            className="border-destructive/40 bg-destructive/5 rounded-lg border p-4"
           >
-            <RotateCcw /> {t("home.retry")}
-          </Button>
-        </div>
-      )}
+            <p className="text-destructive text-sm font-medium">
+              {t("home.fetchErrorTitle")}
+            </p>
+            <p className="text-muted-foreground mt-1 max-h-32 overflow-y-auto text-xs break-words whitespace-pre-wrap">
+              {error}
+            </p>
+            <Button
+              className="mt-3"
+              size="sm"
+              variant="outline"
+              onClick={() => void fetchMetadata()}
+            >
+              <RotateCcw /> {t("home.retry")}
+            </Button>
+          </div>
+        ))}
 
       {!result && !loading && !error && (
-        <div className="border-border text-muted-foreground rounded-lg border border-dashed p-6 text-sm">
-          <p className="text-foreground font-medium">{t("home.emptyTitle")}</p>
-          <p className="mt-1">
+        <div className="border-border bg-card/50 flex flex-col items-center rounded-xl border border-dashed p-8 text-center">
+          <div className="bg-muted text-muted-foreground flex size-12 items-center justify-center rounded-full">
+            <Download className="size-5" aria-hidden="true" />
+          </div>
+          <p className="text-foreground mt-3 text-sm font-medium">
+            {t("home.emptyTitle")}
+          </p>
+          <p className="text-muted-foreground mt-1 max-w-md text-sm leading-relaxed">
             {t("home.emptyBody", { ctrl: t("common.ctrl") })}
           </p>
         </div>
@@ -328,7 +374,7 @@ function PlaylistView({
   onDownload: () => void;
 }) {
   const { t } = useTranslation();
-  const totalSize = playlist.items
+  const totalDuration = playlist.items
     .filter((item) => selected.has(item.index))
     .reduce((sum, item) => sum + (item.duration ?? 0), 0);
 
@@ -392,7 +438,7 @@ function PlaylistView({
         <p className="text-muted-foreground text-sm">
           {t("home.selectedSummary", {
             count: selected.size,
-            duration: formatDuration(totalSize),
+            duration: formatDuration(totalDuration),
           })}
         </p>
         <Button onClick={onDownload} disabled={selected.size === 0}>

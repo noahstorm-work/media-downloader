@@ -98,12 +98,27 @@ export function AppShell() {
 
   return (
     <div className="bg-background text-foreground flex h-screen overflow-hidden">
+      <a
+        href="#main-scroll"
+        onClick={(event) => {
+          event.preventDefault();
+          requestAnimationFrame(() =>
+            document.getElementById("main-scroll")?.focus(),
+          );
+        }}
+        className="bg-primary text-primary-foreground sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:shadow-lg"
+      >
+        {t("nav.skipToContent")}
+      </a>
       <aside className="border-border bg-sidebar flex w-56 shrink-0 flex-col border-r">
         <div className="flex items-center gap-2 px-4 py-4 text-lg font-semibold">
           <Download className="size-5" />
           {t("app.name")}
         </div>
-        <nav className="flex flex-1 flex-col gap-1 px-2">
+        <nav
+          aria-label={t("nav.primary")}
+          className="flex flex-1 flex-col gap-1 px-2"
+        >
           {navItems.map(({ to, label, icon: Icon }, index) => (
             <NavLink
               key={to}
@@ -112,19 +127,32 @@ export function AppShell() {
               title={`${label} (${t("common.ctrl")}+${index + 1})`}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                  "focus-visible:ring-ring relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
                   isActive
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
                     : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
                 )
               }
             >
-              <Icon className="size-4" />
-              <span className="flex-1">{label}</span>
-              {to === "/queue" && activeCount > 0 && (
-                <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[11px] leading-none">
-                  {activeCount}
-                </span>
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="bg-sidebar-primary absolute top-1/2 left-0 h-5 w-0.5 -translate-y-1/2 rounded-r-full"
+                    />
+                  )}
+                  <Icon className="size-4" />
+                  <span className="flex-1">{label}</span>
+                  {to === "/queue" && activeCount > 0 && (
+                    <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[11px] leading-none">
+                      <span aria-hidden="true">{activeCount}</span>
+                      <span className="sr-only">
+                        {t("nav.activeDownloads", { count: activeCount })}
+                      </span>
+                    </span>
+                  )}
+                </>
               )}
             </NavLink>
           ))}
@@ -138,13 +166,17 @@ export function AppShell() {
             onClick={cycleTheme}
             title={themeLabel}
             aria-label={themeLabel}
-            className="text-muted-foreground hover:bg-accent hover:text-accent-foreground rounded-md p-1.5 transition-colors"
+            className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring rounded-md p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
             <ThemeIcon className="size-4" />
           </button>
         </div>
       </aside>
-      <main id="main-scroll" className="flex-1 overflow-y-auto">
+      <main
+        id="main-scroll"
+        tabIndex={-1}
+        className="focus-visible:ring-ring flex-1 overflow-y-auto focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      >
         <ErrorBoundary>
           <Outlet />
         </ErrorBoundary>

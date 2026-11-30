@@ -11,7 +11,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
       <BrowserRouter>
         <ThemeProvider>{children}</ThemeProvider>
       </BrowserRouter>
-      <Toaster richColors position="bottom-right" />
+      <Toaster richColors closeButton position="top-right" />
     </QueryClientProvider>
   );
 }

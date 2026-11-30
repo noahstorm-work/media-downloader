@@ -26,3 +26,14 @@ test("updates yt-dlp from the engine section", async ({ page }) => {
     page.getByText("Keep running in the tray when the window is closed"),
   ).toBeVisible();
 });
+
+test("warns about unsaved changes and saves with Ctrl+S", async ({ page }) => {
+  await page.goto("/settings");
+
+  await page.getByLabel("Download folder").fill("C:\\Users\\test\\Videos");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await expect(page.getByText("Unsaved changes")).toHaveCount(0);
+});

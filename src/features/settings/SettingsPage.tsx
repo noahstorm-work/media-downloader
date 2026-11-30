@@ -48,11 +48,12 @@ function Field({
 }
 
 const inputClass =
-  "h-9 rounded-md border border-input bg-background px-3 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring";
+  "h-9 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 export function SettingsPage() {
   const { t } = useTranslation();
   const settings = useSettingsStore((state) => state.settings);
+  const dirty = useSettingsStore((state) => state.dirty);
   const loaded = useSettingsStore((state) => state.loaded);
   const load = useSettingsStore((state) => state.load);
   const update = useSettingsStore((state) => state.update);
@@ -106,6 +107,21 @@ export function SettingsPage() {
       .catch(() => toast.error(t("settings.toasts.engineFailed")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "s"
+      ) {
+        event.preventDefault();
+        void save();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [save]);
 
   // The store keeps the values shared with the rest of the app; wait until the
   // saved preferences have arrived before rendering the form.
@@ -173,7 +189,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-8">
+    <div className="mx-auto max-w-3xl space-y-6 p-8 pb-24">
       <header>
         <h1 className="text-2xl font-semibold">{t("settings.title")}</h1>
         <p className="text-muted-foreground mt-1 text-sm">
@@ -472,11 +488,29 @@ export function SettingsPage() {
         </p>
       </section>
 
-      <div className="flex justify-end">
-        <Button onClick={() => void save()}>
-          <Save /> {t("settings.save")}
-        </Button>
-      </div>
+      {!dirty && (
+        <div className="flex justify-end">
+          <Button onClick={() => void save()}>
+            <Save /> {t("settings.save")}
+          </Button>
+        </div>
+      )}
+
+      {dirty && (
+        <div className="border-border bg-background/95 fixed right-0 bottom-0 left-56 z-20 border-t backdrop-blur">
+          <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-8 py-3">
+            <div>
+              <p className="text-sm font-medium">{t("settings.unsaved")}</p>
+              <p className="text-muted-foreground text-xs">
+                {t("settings.saveHint", { ctrl: t("common.ctrl") })}
+              </p>
+            </div>
+            <Button onClick={() => void save()}>
+              <Save /> {t("settings.save")}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -45,3 +45,18 @@ test("folds playlist downloads into an expandable folder", async ({ page }) => {
     page.getByRole("heading", { name: "Track 3", exact: true }),
   ).toBeVisible();
 });
+
+test("clears a search that has no matches", async ({ page }) => {
+  await installTauriMock(page, { completed: 3 });
+  await page.goto("/library");
+
+  const search = page.getByLabel("Search title or channel");
+  await search.fill("zzzz");
+  await expect(page.getByText("No matching downloads")).toBeVisible();
+
+  await page.getByRole("button", { name: "Clear search and filters" }).click();
+  await expect(search).toHaveValue("");
+  await expect(
+    page.getByRole("heading", { name: "Video 1", exact: true }),
+  ).toBeVisible();
+});

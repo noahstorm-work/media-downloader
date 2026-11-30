@@ -1,6 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { diagnose, type DoctorAction } from "@/lib/doctor";
 import { openFile } from "@/lib/files";
 import { useDownloadStore } from "@/stores/downloadStore";
@@ -15,9 +17,11 @@ const HINTS: Partial<Record<DoctorAction, string>> = {
 export function DownloadDoctor({
   rawLog,
   itemId,
+  url,
 }: {
   rawLog: string;
   itemId?: string;
+  url?: string;
 }) {
   const { t } = useTranslation();
   const diagnosis = diagnose(rawLog);
@@ -29,6 +33,8 @@ export function DownloadDoctor({
 
   if (!diagnosis) return null;
 
+  const targetUrl = itemUrl ?? url;
+
   const run = (action: DoctorAction) => {
     switch (action) {
       case "retry":
@@ -38,7 +44,7 @@ export function DownloadDoctor({
         navigate("/settings");
         break;
       case "openInBrowser":
-        if (itemUrl) void openFile(itemUrl);
+        if (targetUrl) void openFile(targetUrl);
         break;
       default: {
         const hint = HINTS[action];
@@ -52,24 +58,37 @@ export function DownloadDoctor({
   };
 
   return (
-    <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2">
-      <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-        {t(`doctor.${diagnosis.code}.title`)}
-      </p>
-      <p className="text-muted-foreground mt-0.5 text-xs">
-        {t(`doctor.${diagnosis.code}.message`)}
-      </p>
-      <div className="mt-1.5 flex flex-wrap gap-1">
-        {diagnosis.actions.map((action) => (
-          <button
-            key={action}
-            type="button"
-            onClick={() => run(action)}
-            className="border-border hover:bg-accent rounded border px-2 py-0.5 text-xs transition-colors"
-          >
-            {t(`doctor.actions.${action}`)}
-          </button>
-        ))}
+    <div
+      role="status"
+      className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3"
+    >
+      <div className="flex gap-2.5">
+        <AlertTriangle
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+            {t(`doctor.${diagnosis.code}.title`)}
+          </p>
+          <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+            {t(`doctor.${diagnosis.code}.message`)}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {diagnosis.actions.map((action, index) => (
+              <Button
+                key={action}
+                type="button"
+                size="sm"
+                variant={index === 0 ? "default" : "outline"}
+                onClick={() => run(action)}
+                className="h-7 px-2.5 text-xs"
+              >
+                {t(`doctor.actions.${action}`)}
+              </Button>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -26,8 +26,14 @@ export const FALLBACK_SETTINGS: AppSettings = {
 
 let inflight: Promise<AppSettings> | null = null;
 
+/** Settings are small and flat, so a serialized comparison is enough. */
+const signature = (settings: AppSettings) => JSON.stringify(settings);
+
 interface SettingsState {
   settings: AppSettings;
+  /** Last persisted values, used to show whether there are unsaved edits. */
+  saved: AppSettings;
+  dirty: boolean;
   loaded: boolean;
   load: () => Promise<AppSettings>;
   update: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
@@ -36,6 +42,8 @@ interface SettingsState {
 
 export const useSettingsStore = create<SettingsState>()((set, get) => ({
   settings: FALLBACK_SETTINGS,
+  saved: FALLBACK_SETTINGS,
+  dirty: false,
   loaded: false,
 
   load: async () => {
@@ -43,7 +51,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     inflight = (async () => {
       try {
         const settings = await api.getSettings();
-        set({ settings, loaded: true });
+        set({ settings, saved: settings, dirty: false, loaded: true });
         return settings;
       } catch {
         // Keep the fallback values; the caller decides whether to show a toast.
@@ -56,7 +64,13 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   },
 
   update: (key, value) => {
-    set((state) => ({ settings: { ...state.settings, [key]: value } }));
+    set((state) => {
+      const settings = { ...state.settings, [key]: value };
+      return {
+        settings,
+        dirty: signature(settings) !== signature(state.saved),
+      };
+    });
   },
 
   save: async () => {
@@ -68,6 +82,12 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
       await i18n.changeLanguage(
         next.language === "system" ? undefined : next.language,
       );
+      // A field may have changed while the save was in flight; only clear the
+      // indicator when the current values are the ones that were persisted.
+      set({
+        saved: next,
+        dirty: signature(get().settings) !== signature(next),
+      });
       toast.success(i18n.t("settings.toasts.saved"));
       return true;
     } catch (error) {
