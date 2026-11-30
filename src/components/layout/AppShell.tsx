@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
@@ -19,6 +20,24 @@ import type { Theme } from "@/stores/themeStore";
 
 const THEME_ORDER: Theme[] = ["system", "light", "dark"];
 const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
+
+/** Shown for the moment it takes a page chunk to load from disk. */
+function PageSkeleton() {
+  const { t } = useTranslation();
+  return (
+    <div
+      aria-busy="true"
+      aria-live="polite"
+      className="mx-auto max-w-6xl space-y-4 p-8"
+    >
+      <span className="sr-only">{t("common.loading")}</span>
+      <div className="bg-muted h-7 w-44 animate-pulse rounded" />
+      <div className="bg-muted h-4 w-64 animate-pulse rounded" />
+      <div className="bg-muted/60 h-32 animate-pulse rounded-xl" />
+      <div className="bg-muted/40 h-24 animate-pulse rounded-xl" />
+    </div>
+  );
+}
 
 export function AppShell() {
   const { t } = useTranslation();
@@ -178,7 +197,9 @@ export function AppShell() {
         className="focus-visible:ring-ring flex-1 overflow-y-auto focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       >
         <ErrorBoundary>
-          <Outlet />
+          <Suspense fallback={<PageSkeleton />}>
+            <Outlet />
+          </Suspense>
         </ErrorBoundary>
       </main>
     </div>

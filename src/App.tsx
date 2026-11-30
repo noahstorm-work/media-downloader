@@ -1,9 +1,29 @@
+import { lazy } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
-import { HomePage } from "@/features/home/HomePage";
-import { QueuePage } from "@/features/queue/QueuePage";
-import { LibraryPage } from "@/features/library/LibraryPage";
-import { SettingsPage } from "@/features/settings/SettingsPage";
+
+// Each page loads on first visit, so startup only parses the shell and the
+// page in front of the user instead of all four screens at once.
+const HomePage = lazy(() =>
+  import("@/features/home/HomePage").then((module) => ({
+    default: module.HomePage,
+  })),
+);
+const QueuePage = lazy(() =>
+  import("@/features/queue/QueuePage").then((module) => ({
+    default: module.QueuePage,
+  })),
+);
+const LibraryPage = lazy(() =>
+  import("@/features/library/LibraryPage").then((module) => ({
+    default: module.LibraryPage,
+  })),
+);
+const SettingsPage = lazy(() =>
+  import("@/features/settings/SettingsPage").then((module) => ({
+    default: module.SettingsPage,
+  })),
+);
 
 export default function App() {
   return (

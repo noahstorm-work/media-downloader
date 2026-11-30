@@ -1,6 +1,15 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { useShallow } from "zustand/react/shallow";
 import {
   Download,
@@ -50,6 +59,16 @@ const selectActionableIds = (state: QueueState) =>
     .filter((item) => item.status !== "completed")
     .map((item) => item.id);
 
+/** One row of the virtualized queue: a download card or the history heading. */
+type QueueListRow =
+  | { kind: "item"; key: string; id: string; selectable: boolean }
+  | { kind: "history"; key: string; label: string };
+
+/** The element that actually scrolls the page (see AppShell). */
+function getScrollElement() {
+  return document.getElementById("main-scroll");
+}
+
 export function QueuePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -69,6 +88,8 @@ export function QueuePage() {
     () => new Set(),
   );
   const selectAllRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
 
   // Rows can vanish (cleared, removed) while selected, so ignore stale ids.
   const selectedIds = useMemo(
@@ -111,6 +132,64 @@ export function QueuePage() {
         selectedIds.length > 0 && !allSelected;
     }
   }, [selectedIds.length, allSelected]);
+
+  // A long history otherwise mounts a card per finished file, and every
+  // progress flush (10 Hz) has to walk all of them. Virtualizing keeps the
+  // mounted row count constant no matter how many files were downloaded.
+  const rows = useMemo(() => {
+    const next: QueueListRow[] = activeIds.map((id) => ({
+      kind: "item",
+      key: `active:${id}`,
+      id,
+      selectable: true,
+    }));
+    if (finishedIds.length > 0) {
+      next.push({ kind: "history", key: "history", label: t("queue.history") });
+      const selectable = new Set([...failedIds, ...stoppedIds]);
+      for (const id of finishedIds) {
+        next.push({
+          kind: "item",
+          key: `finished:${id}`,
+          id,
+          selectable: selectable.has(id),
+        });
+      }
+    }
+    return next;
+  }, [activeIds, failedIds, finishedIds, stoppedIds, t]);
+
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual is safe here.
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement,
+    estimateSize: (index) => (rows[index]?.kind === "history" ? 40 : 128),
+    overscan: 4,
+    scrollMargin,
+  });
+
+  // Rows change height when a download starts or finishes; cached sizes above
+  // a changed row would otherwise leave a gap.
+  useLayoutEffect(() => {
+    virtualizer.measure();
+  }, [rows.length, virtualizer]);
+
+  // The window scrolls <main>, not the queue itself, so tell the virtualizer
+  // where the list starts inside that scroll container.
+  useLayoutEffect(() => {
+    const scroller = getScrollElement();
+    const list = listRef.current;
+    if (!scroller || !list) return;
+    const measure = () => {
+      setScrollMargin(
+        list.getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top +
+          scroller.scrollTop,
+      );
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [rows.length]);
 
   const toggle = useCallback((id: string) => {
     setSelected((current) => {
@@ -277,35 +356,42 @@ export function QueuePage() {
         </div>
       )}
 
-      <section className="space-y-3">
-        {activeIds.map((id) => (
-          <QueueRow
-            key={id}
-            id={id}
-            checked={selected.has(id)}
-            onToggle={toggle}
-          />
-        ))}
-      </section>
-
-      {finishedIds.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-muted-foreground text-sm font-medium">
-            {t("queue.history")}
-          </h2>
-          {finishedIds.map((id) => {
-            const selectable =
-              failedIds.includes(id) || stoppedIds.includes(id);
+      {rows.length > 0 && (
+        <div
+          ref={listRef}
+          className="relative"
+          style={{
+            height: Math.max(virtualizer.getTotalSize() - scrollMargin, 0),
+          }}
+        >
+          {virtualizer.getVirtualItems().map((row) => {
+            const entry = rows[row.index];
+            if (!entry) return null;
             return (
-              <QueueRow
-                key={id}
-                id={id}
-                checked={selected.has(id)}
-                onToggle={selectable ? toggle : undefined}
-              />
+              <div
+                key={entry.key}
+                data-index={row.index}
+                ref={virtualizer.measureElement}
+                className="absolute top-0 left-0 w-full pb-3"
+                style={{
+                  transform: `translateY(${row.start - scrollMargin}px)`,
+                }}
+              >
+                {entry.kind === "history" ? (
+                  <h2 className="text-muted-foreground px-1 pt-1 text-sm font-medium">
+                    {entry.label}
+                  </h2>
+                ) : (
+                  <QueueRow
+                    id={entry.id}
+                    checked={selected.has(entry.id)}
+                    onToggle={entry.selectable ? toggle : undefined}
+                  />
+                )}
+              </div>
             );
           })}
-        </section>
+        </div>
       )}
     </div>
   );

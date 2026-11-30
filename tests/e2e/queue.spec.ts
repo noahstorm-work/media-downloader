@@ -112,3 +112,26 @@ test("keeps playlist order and puts the active download on top", async ({
     "Queued Track 3",
   ]);
 });
+
+test("keeps a long history light by mounting only visible rows", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 300, queued: 2 });
+  await page.goto("/queue");
+
+  await expect(page.getByText(/300 finished/)).toBeVisible();
+  // Virtualizing is what keeps this small; without it every finished file is
+  // a card in the DOM and the page blocks for most of a second.
+  const mounted = await page.locator('[data-testid="queue-row"]').count();
+  expect(mounted).toBeGreaterThan(0);
+  expect(mounted).toBeLessThan(40);
+
+  // The end of the history is still reachable by scrolling.
+  const scroller = page.locator("#main-scroll");
+  await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(
+    page.getByRole("heading", { name: "Video 300", exact: true }),
+  ).toBeVisible();
+});
