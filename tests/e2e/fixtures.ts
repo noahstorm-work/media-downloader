@@ -61,6 +61,8 @@ export async function installTauriMock(
         concurrency: 3,
         bandwidthLimit: "",
         proxy: "",
+        cookiesFile: "",
+        cookiesBrowser: "",
         defaultFormat: {
           kind: "video",
           quality: "best",
@@ -201,7 +203,12 @@ export async function installTauriMock(
             String(b.createdAt).localeCompare(String(a.createdAt)),
           ),
         get_settings: () => settings,
-        save_settings: () => null,
+        save_settings: (args) => {
+          (
+            window as unknown as { __lastSavedSettings?: unknown }
+          ).__lastSavedSettings = args?.value;
+          return null;
+        },
         engine_status: () => ({
           ytDlp: "C:\\bin\\yt-dlp.exe",
           ffmpeg: "C:\\bin\\ffmpeg.exe",

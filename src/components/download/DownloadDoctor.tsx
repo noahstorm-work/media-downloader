@@ -9,7 +9,6 @@ import { useDownloadStore } from "@/stores/downloadStore";
 
 /** Actions that only explain themselves; retry and settings navigate. */
 const HINTS: Partial<Record<DoctorAction, string>> = {
-  importCookies: "doctor.hints.importCookies",
   switchPlayerClient: "doctor.hints.switchPlayerClient",
   updateEngine: "doctor.hints.updateEngine",
 };
@@ -39,6 +38,11 @@ export function DownloadDoctor({
     switch (action) {
       case "retry":
         if (itemId) void resume(itemId);
+        break;
+      case "importCookies":
+        // Jump straight to the cookie fields instead of dumping the user at
+        // the top of a long settings page.
+        navigate("/settings?focus=cookies");
         break;
       case "openSettings":
         navigate("/settings");

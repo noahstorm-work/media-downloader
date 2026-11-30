@@ -6,6 +6,7 @@ import en from "./locales/en.json";
 const CODES = [
   "forbidden",
   "auth",
+  "cookies",
   "po_token",
   "js_runtime",
   "challenge",
@@ -26,6 +27,15 @@ describe("diagnose", () => {
   it("detects sign-in and cookie problems", () => {
     expect(diagnose("Sign in to confirm you are not a bot")?.code).toBe("auth");
     expect(diagnose("Use --cookies-from-browser")?.code).toBe("auth");
+  });
+
+  it("explains a browser cookie store it cannot read", () => {
+    expect(diagnose("ERROR: Could not copy Chrome cookie database")?.code).toBe(
+      "cookies",
+    );
+    expect(diagnose("ERROR: Unsupported browser: chromee")?.code).toBe(
+      "cookies",
+    );
   });
 
   it("detects a missing JavaScript runtime", () => {

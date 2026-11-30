@@ -22,11 +22,26 @@ pub struct YtDlp {
     pub js_runtime: Option<(String, PathBuf)>,
     pub proxy: parking_lot::RwLock<Option<String>>,
     cookies: parking_lot::RwLock<Option<String>>,
+    cookies_browser: parking_lot::RwLock<Option<String>>,
 }
 
 /// Empty settings values mean "not configured", never a path.
 fn normalize_path(value: Option<String>) -> Option<String> {
     value.filter(|path| !path.trim().is_empty())
+}
+
+/// yt-dlp expects a lowercase browser name and an optional ":profile" suffix,
+/// which is passed through untouched so profile names keep their case.
+fn normalize_browser(value: Option<String>) -> Option<String> {
+    value
+        .map(|name| {
+            let name = name.trim();
+            match name.split_once(':') {
+                Some((browser, profile)) => format!("{}:{}", browser.to_lowercase(), profile),
+                None => name.to_lowercase(),
+            }
+        })
+        .filter(|name| !name.is_empty())
 }
 
 struct Progress {
@@ -102,6 +117,7 @@ impl YtDlp {
         js_runtime: Option<(String, PathBuf)>,
         proxy: Option<String>,
         cookies_file: Option<String>,
+        cookies_browser: Option<String>,
     ) -> Self {
         Self {
             binary,
@@ -109,6 +125,7 @@ impl YtDlp {
             js_runtime,
             proxy: parking_lot::RwLock::new(proxy),
             cookies: parking_lot::RwLock::new(normalize_path(cookies_file)),
+            cookies_browser: parking_lot::RwLock::new(normalize_browser(cookies_browser)),
         }
     }
 
@@ -116,8 +133,9 @@ impl YtDlp {
         *self.proxy.write() = proxy;
     }
 
-    pub fn set_cookies(&self, cookies_file: Option<String>) {
+    pub fn set_cookies(&self, cookies_file: Option<String>, cookies_browser: Option<String>) {
         *self.cookies.write() = normalize_path(cookies_file);
+        *self.cookies_browser.write() = normalize_browser(cookies_browser);
     }
 
     fn base_command(&self) -> Command {
@@ -137,9 +155,13 @@ impl YtDlp {
         if let Some(ffmpeg) = &self.ffmpeg {
             cmd.arg("--ffmpeg-location").arg(ffmpeg);
         }
+        // A file the user picked is more explicit than "whatever the browser
+        // has", so it wins when both are configured.
         let cookies = self.cookies.read().clone();
         if let Some(cookies_file) = cookies {
             cmd.arg("--cookies").arg(cookies_file);
+        } else if let Some(browser) = self.cookies_browser.read().clone() {
+            cmd.arg("--cookies-from-browser").arg(browser);
         }
         if let Some(proxy) = self.proxy.read().as_ref() {
             cmd.arg("--proxy").arg(proxy);
@@ -761,7 +783,7 @@ mod tests {
     use crate::models::{FormatSelection, MediaKind};
 
     fn ytdlp() -> YtDlp {
-        YtDlp::new(PathBuf::from("yt-dlp"), None, None, None, None)
+        YtDlp::new(PathBuf::from("yt-dlp"), None, None, None, None, None)
     }
 
     fn video_format() -> FormatSelection {
@@ -784,7 +806,7 @@ mod tests {
     #[test]
     fn cookies_file_is_passed_to_every_command() {
         let ytdlp = ytdlp();
-        ytdlp.set_cookies(Some("C:\\Users\\me\\cookies.txt".into()));
+        ytdlp.set_cookies(Some("C:\\Users\\me\\cookies.txt".into()), None);
         let command = ytdlp.base_command();
         let args: Vec<String> = command
             .as_std()
@@ -796,9 +818,50 @@ mod tests {
             .any(|w| w[0] == "--cookies" && w[1].ends_with("cookies.txt")));
 
         // An empty value means "not configured" and must not reach yt-dlp.
-        ytdlp.set_cookies(Some("  ".into()));
+        ytdlp.set_cookies(Some("  ".into()), None);
         let command = ytdlp.base_command();
         assert!(!command.as_std().get_args().any(|arg| arg == "--cookies"));
+    }
+
+    #[test]
+    fn cookies_can_come_straight_from_a_browser() {
+        let ytdlp = ytdlp();
+        ytdlp.set_cookies(None, Some("firefox".into()));
+        let command = ytdlp.base_command();
+        let args: Vec<String> = command
+            .as_std()
+            .get_args()
+            .map(|arg| arg.to_string_lossy().to_string())
+            .collect();
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--cookies-from-browser" && w[1] == "firefox"));
+        assert!(!args.iter().any(|arg| arg == "--cookies"));
+
+        // A file the user picked wins over "whatever the browser has".
+        ytdlp.set_cookies(Some("C:\\keys\\cookies.txt".into()), Some("chrome".into()));
+        let args: Vec<String> = ytdlp
+            .base_command()
+            .as_std()
+            .get_args()
+            .map(|arg| arg.to_string_lossy().to_string())
+            .collect();
+        assert!(args.iter().any(|arg| arg == "--cookies"));
+        assert!(!args.iter().any(|arg| arg == "--cookies-from-browser"));
+    }
+
+    #[test]
+    fn browser_names_are_normalised_but_profiles_are_not() {
+        assert_eq!(
+            normalize_browser(Some(" Chrome ".into())),
+            Some("chrome".into())
+        );
+        assert_eq!(
+            normalize_browser(Some("chrome:Profile 1".into())),
+            Some("chrome:Profile 1".into())
+        );
+        assert_eq!(normalize_browser(Some("   ".into())), None);
+        assert_eq!(normalize_browser(None), None);
     }
 
     #[test]

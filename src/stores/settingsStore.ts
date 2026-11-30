@@ -17,6 +17,7 @@ export const FALLBACK_SETTINGS: AppSettings = {
   bandwidthLimit: "",
   proxy: "",
   cookiesFile: "",
+  cookiesBrowser: "",
   defaultFormat: DEFAULT_FORMAT,
   createM3u8: true,
   theme: "system",

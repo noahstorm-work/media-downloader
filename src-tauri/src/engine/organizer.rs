@@ -140,6 +140,9 @@ mod tests {
     fn renders_pattern() {
         let mut vars = HashMap::new();
         vars.insert("title".to_string(), "Hello".to_string());
-        assert_eq!(render_pattern("{index} - {title}", &vars), "{index} - Hello");
+        assert_eq!(
+            render_pattern("{index} - {title}", &vars),
+            "{index} - Hello"
+        );
     }
 }

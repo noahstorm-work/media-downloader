@@ -40,6 +40,7 @@ pub fn run() {
             let configured = settings.read();
             let proxy = configured.proxy.clone();
             let cookies_file = configured.cookies_file.clone();
+            let cookies_browser = configured.cookies_browser.clone();
             drop(configured);
             let ytdlp = Arc::new(YtDlp::new(
                 yt_dlp.unwrap_or_else(|| "yt-dlp".into()),
@@ -47,6 +48,7 @@ pub fn run() {
                 js_runtime,
                 proxy,
                 cookies_file,
+                cookies_browser,
             ));
 
             let manager = DownloadManager::new(

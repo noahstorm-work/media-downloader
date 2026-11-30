@@ -233,6 +233,11 @@ pub struct AppSettings {
     /// Optional Netscape-format cookies.txt exported from a browser. This
     /// unlocks private/members-only videos and reduces 403s.
     pub cookies_file: Option<String>,
+    /// Read cookies straight from an installed browser ("chrome", "firefox",
+    /// ...). Used only when cookies_file is empty, so an explicit export
+    /// always wins.
+    #[serde(default)]
+    pub cookies_browser: Option<String>,
     pub default_format: FormatSelection,
     pub create_m3u8: bool,
     pub theme: String,
@@ -282,6 +287,7 @@ impl Default for AppSettings {
             bandwidth_limit: None,
             proxy: None,
             cookies_file: None,
+            cookies_browser: None,
             default_format: FormatSelection::default(),
             create_m3u8: true,
             theme: "system".to_string(),
@@ -331,6 +337,15 @@ mod event_tests {
         value.as_object_mut().unwrap().remove("closeToTray");
         let settings: AppSettings = serde_json::from_value(value).unwrap();
         assert!(!settings.close_to_tray);
+    }
+
+    #[test]
+    fn settings_saved_before_browser_cookies_still_load() {
+        let mut value = serde_json::to_value(AppSettings::default()).unwrap();
+        value.as_object_mut().unwrap().remove("cookiesBrowser");
+        let settings: AppSettings = serde_json::from_value(value).unwrap();
+        assert!(settings.cookies_browser.is_none());
+        assert!(settings.cookies_file.is_none());
     }
 
     #[test]

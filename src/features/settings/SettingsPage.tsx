@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   ArrowUpCircle,
@@ -23,6 +24,17 @@ import {
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { Theme } from "@/stores/themeStore";
 import type { EngineStatus } from "@/lib/types";
+
+const COOKIE_BROWSERS = [
+  { value: "chrome", label: "Chrome" },
+  { value: "edge", label: "Edge" },
+  { value: "firefox", label: "Firefox" },
+  { value: "brave", label: "Brave" },
+  { value: "chromium", label: "Chromium" },
+  { value: "vivaldi", label: "Vivaldi" },
+  { value: "opera", label: "Opera" },
+  { value: "safari", label: "Safari" },
+];
 
 const LANGUAGES = [
   { code: "en", label: "English" },
@@ -63,6 +75,7 @@ export function SettingsPage() {
   const [updating, setUpdating] = useState(false);
   const [updateOutput, setUpdateOutput] = useState("");
   const { theme, setTheme } = useTheme();
+  const [searchParams] = useSearchParams();
 
   const loadEngine = async () => {
     setRefreshing(true);
@@ -122,6 +135,15 @@ export function SettingsPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [save]);
+
+  // The Download Doctor links here with ?focus=cookies; wait for the form so
+  // there is something to scroll to.
+  useEffect(() => {
+    if (!loaded || searchParams.get("focus") !== "cookies") return;
+    const target = document.getElementById("cookies-settings");
+    target?.scrollIntoView({ block: "center" });
+    target?.querySelector<HTMLInputElement>("input")?.focus();
+  }, [loaded, searchParams]);
 
   // The store keeps the values shared with the rest of the app; wait until the
   // saved preferences have arrived before rendering the form.
@@ -318,38 +340,67 @@ export function SettingsPage() {
             className={inputClass}
           />
         </Field>
-        <Field label={t("settings.cookies")} hint={t("settings.cookiesHint")}>
-          <div className="flex gap-2">
+        <div id="cookies-settings" className="scroll-mt-6 space-y-3">
+          <Field
+            label={t("settings.cookiesBrowser")}
+            hint={t("settings.cookiesBrowserHint")}
+          >
             <input
-              value={settings.cookiesFile ?? ""}
-              onChange={(event) => update("cookiesFile", event.target.value)}
-              placeholder="C:\\Users\\...\\cookies.txt"
-              className={`${inputClass} flex-1`}
+              list="cookie-browsers"
+              value={settings.cookiesBrowser ?? ""}
+              onChange={(event) => {
+                update("cookiesBrowser", event.target.value);
+                // One source at a time keeps "which cookies am I sending?"
+                // answerable without reading the engine's precedence rules.
+                if (event.target.value.trim()) update("cookiesFile", "");
+              }}
+              placeholder="chrome"
+              className={inputClass}
             />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void chooseCookies()}
-            >
-              <FolderOpen /> {t("settings.browse")}
-            </Button>
-            {settings.cookiesFile && (
+            <datalist id="cookie-browsers">
+              {COOKIE_BROWSERS.map((browser) => (
+                <option key={browser.value} value={browser.value}>
+                  {browser.label}
+                </option>
+              ))}
+            </datalist>
+          </Field>
+          <Field label={t("settings.cookies")} hint={t("settings.cookiesHint")}>
+            <div className="flex gap-2">
+              <input
+                value={settings.cookiesFile ?? ""}
+                onChange={(event) => {
+                  update("cookiesFile", event.target.value);
+                  if (event.target.value.trim()) update("cookiesBrowser", "");
+                }}
+                placeholder="C:\\Users\\...\\cookies.txt"
+                className={`${inputClass} flex-1`}
+              />
               <Button
                 type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => update("cookiesFile", "")}
-                aria-label={t("settings.clearCookies")}
-                title={t("settings.clearCookies")}
+                variant="outline"
+                onClick={() => void chooseCookies()}
               >
-                <X />
+                <FolderOpen /> {t("settings.browse")}
               </Button>
-            )}
-          </div>
-        </Field>
-        <p className="text-muted-foreground text-xs">
-          {t("settings.cookiesWarning")}
-        </p>
+              {settings.cookiesFile && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => update("cookiesFile", "")}
+                  aria-label={t("settings.clearCookies")}
+                  title={t("settings.clearCookies")}
+                >
+                  <X />
+                </Button>
+              )}
+            </div>
+          </Field>
+          <p className="text-muted-foreground text-xs">
+            {t("settings.cookiesWarning")}
+          </p>
+        </div>
       </section>
 
       <section className="border-border bg-card space-y-4 rounded-lg border p-5">

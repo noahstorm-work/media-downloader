@@ -206,9 +206,11 @@
     "resetLayout": "Reset layout",
     "browse": "Browse...",
     "openFolder": "Open folder",
-    "cookies": "Cookie file (optional)",
+    "cookiesBrowser": "Read cookies from a browser (optional)",
+    "cookiesBrowserHint": "Adds --cookies-from-browser for the browser's default profile. For another profile use browser:Profile Name, for example chrome:Profile 1. Close the browser if its cookie store is locked.",
+    "cookies": "Or pick a cookie file (optional)",
     "cookiesHint": "A cookies.txt file exported from your browser. Unlocks private, members-only and age-restricted videos.",
-    "cookiesWarning": "Cookies give this app the same access as your signed-in browser session. Only use a file you exported yourself, and keep it private.",
+    "cookiesWarning": "Cookies give this app the same access as your signed-in browser session. Only use your own browser profile or a file you exported yourself, and keep it private.",
     "clearCookies": "Clear cookie file",
     "updateEngine": "Update yt-dlp",
     "updatingEngine": "Updating...",
@@ -231,6 +233,10 @@
       "title": "Proof-of-origin token required",
       "message": "YouTube now requires a proof-of-origin token for this video. Import cookies or update the engine."
     },
+    "cookies": {
+      "title": "Could not read browser cookies",
+      "message": "yt-dlp could not open that browser's cookie store. Close the browser and retry, pick another browser in Settings, or export a cookies.txt file instead."
+    },
     "js_runtime": {
       "title": "JavaScript runtime missing",
       "message": "yt-dlp needs Deno (or Node.js) to solve YouTube's signature challenge."
@@ -248,7 +254,7 @@
       "message": "YouTube is not serving this video to the app. Open it in your browser: if it plays there, import cookies in Settings; if it says it is not available in your country, set a proxy."
     },
     "actions": {
-      "importCookies": "Import cookies",
+      "importCookies": "Set up cookies",
       "switchPlayerClient": "Switch player client",
       "updateEngine": "Update engine",
       "retry": "Retry",
@@ -256,7 +262,6 @@
       "openInBrowser": "Open in browser"
     },
     "hints": {
-      "importCookies": "Export cookies.txt from your browser and pick it in Settings.",
       "switchPlayerClient": "Try the web_safari player client. If it still fails, update the engine.",
       "updateEngine": "Use Update yt-dlp in Settings, or download the latest release from the yt-dlp project page."
     },

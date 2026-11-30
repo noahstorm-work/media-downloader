@@ -179,6 +179,8 @@ export interface AppSettings {
   bandwidthLimit?: string;
   proxy?: string;
   cookiesFile?: string;
+  /** Browser name for yt-dlp's --cookies-from-browser, e.g. "firefox". */
+  cookiesBrowser?: string;
   defaultFormat: FormatSelection;
   createM3u8: boolean;
   theme: string;

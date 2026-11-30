@@ -23,6 +23,17 @@ export function diagnose(rawLog: string): Diagnosis | null {
     };
   }
 
+  // Check this before the general cookie match: a locked browser store is a
+  // local problem with a different fix than "you need to sign in".
+  if (
+    lower.includes("unsupported browser") ||
+    lower.includes("failed to decrypt") ||
+    (lower.includes("could not copy") && lower.includes("cookie")) ||
+    (lower.includes("cookie") && lower.includes("database"))
+  ) {
+    return { code: "cookies", actions: ["importCookies", "updateEngine"] };
+  }
+
   if (lower.includes("sign in to confirm") || lower.includes("cookie")) {
     return { code: "auth", actions: ["importCookies", "retry"] };
   }

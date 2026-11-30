@@ -224,3 +224,29 @@ test("offers a skip link to keyboard users", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator("#main-scroll")).toBeFocused();
 });
+
+test("leads from a bot check to cookie setup", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        throw new Error(
+          "ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you're not a bot",
+        );
+      }
+      return original(cmd, args);
+    };
+  });
+
+  await page
+    .getByLabel("YouTube video or playlist URL")
+    .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await page.getByRole("button", { name: "Set up cookies" }).click();
+
+  await expect(page).toHaveURL(/\/settings\?focus=cookies/);
+  await expect(
+    page.getByLabel("Read cookies from a browser (optional)"),
+  ).toBeFocused();
+});

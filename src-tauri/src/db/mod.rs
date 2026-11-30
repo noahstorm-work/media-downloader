@@ -160,11 +160,9 @@ impl Database {
     pub fn get_settings(&self) -> Result<AppSettings> {
         let conn = self.conn.lock().unwrap();
         let value: Option<String> = conn
-            .query_row(
-                "SELECT value FROM settings WHERE key = 'app'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT value FROM settings WHERE key = 'app'", [], |row| {
+                row.get(0)
+            })
             .ok();
         match value {
             Some(json) => Ok(serde_json::from_str::<AppSettings>(&json)

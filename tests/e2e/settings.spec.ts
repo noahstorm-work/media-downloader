@@ -37,3 +37,34 @@ test("warns about unsaved changes and saves with Ctrl+S", async ({ page }) => {
   await expect(page.getByText("Settings saved.")).toBeVisible();
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 });
+
+test("saves browser cookies and keeps one source at a time", async ({
+  page,
+}) => {
+  await page.goto("/settings?focus=cookies");
+
+  const browser = page.getByLabel("Read cookies from a browser (optional)");
+  await expect(browser).toBeFocused();
+
+  const file = page.getByLabel("Or pick a cookie file (optional)");
+  await file.fill("C:\\Users\\test\\cookies.txt");
+  await browser.fill("firefox");
+  await expect(file).toHaveValue("");
+
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+
+  const saved = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __lastSavedSettings?: {
+            cookiesBrowser?: string;
+            cookiesFile?: string;
+          };
+        }
+      ).__lastSavedSettings,
+  );
+  expect(saved?.cookiesBrowser).toBe("firefox");
+  expect(saved?.cookiesFile).toBe("");
+});
