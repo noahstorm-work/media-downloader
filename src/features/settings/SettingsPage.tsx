@@ -185,7 +185,12 @@ export function SettingsPage() {
         filters: [{ name: "cookies.txt", extensions: ["txt"] }],
         defaultPath: settings.cookiesFile || settings.downloadDir || undefined,
       });
-      if (typeof selected === "string") update("cookiesFile", selected);
+      if (typeof selected === "string") {
+        update("cookiesFile", selected);
+        // Picking a file is an explicit choice of source, so stop also
+        // reading from a browser profile.
+        update("cookiesBrowser", "");
+      }
     } catch (error) {
       toast.error(t("settings.toasts.cookiesFailed"), {
         description: String(error),
