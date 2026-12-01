@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use chrono::Utc;
@@ -15,6 +16,10 @@ use crate::engine::ytdlp::{is_transient_error, YtDlp};
 use crate::models::{
     AppSettings, DownloadEvent, DownloadItem, DownloadStatus, FormatSelection, MediaKind,
 };
+
+/// How often in-flight progress is written to SQLite. Frequent enough to keep
+/// a useful resume point after a crash, rare enough to stay off the hot path.
+const PROGRESS_SAVE_INTERVAL: Duration = Duration::from_secs(2);
 
 pub struct ItemMeta {
     pub title: Option<String>,
@@ -68,8 +73,8 @@ impl DownloadManager {
         })
     }
 
-    pub fn load_existing(self: &Arc<Self>) -> Result<()> {
-        self.db.reset_interrupted()?;
+    pub fn load_existing(self: &Arc<Self>, resume_on_launch: bool) -> Result<()> {
+        self.db.reset_interrupted(resume_on_launch)?;
         let stored = self.db.get_downloads()?;
         let mut map = self.items.lock();
         for item in stored {
@@ -136,6 +141,7 @@ impl DownloadManager {
             format,
             output_path: None,
             error: None,
+            interrupted: false,
             playlist_id: meta.playlist_id,
             playlist_index: meta.playlist_index,
             playlist_title: meta.playlist_title,
@@ -225,6 +231,7 @@ impl DownloadManager {
         if let Some(item) = self.items.lock().get(id).cloned() {
             let mut guard = item.lock();
             guard.status = DownloadStatus::Cancelled;
+            guard.interrupted = false;
             guard.updated_at = Utc::now().to_rfc3339();
             let snapshot = guard.clone();
             drop(guard);
@@ -370,6 +377,7 @@ impl DownloadManager {
                     guard.progress = 100.0;
                     guard.output_path = Some(path);
                     guard.error = None;
+                    guard.interrupted = false;
                     guard.updated_at = Utc::now().to_rfc3339();
                 }
                 Err(err) => {
@@ -384,6 +392,7 @@ impl DownloadManager {
                         _ => {
                             guard.status = DownloadStatus::Failed;
                             guard.error = Some(err.to_string());
+                            guard.interrupted = false;
                         }
                     }
                     guard.updated_at = Utc::now().to_rfc3339();
@@ -427,12 +436,12 @@ impl DownloadManager {
     ) -> Result<String> {
         let (id, url, format, playlist_index, playlist_id, playlist_title, title, uploader) = {
             let mut guard = item.lock();
-            // Each attempt owns its progress/log so a retry never mixes the
-            // previous failure output into the new run.
-            guard.progress = 0.0;
+            // Each attempt owns its log so a retry never mixes the previous
+            // failure output into the new run. Progress is kept: a row that
+            // was interrupted shows where it stopped until yt-dlp reports the
+            // real position, and a fresh row is already at zero.
             guard.speed = None;
             guard.eta = None;
-            guard.downloaded_size = None;
             guard.error = None;
             guard.raw_log.clear();
             (
@@ -508,7 +517,9 @@ impl DownloadManager {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let app = self.app.clone();
         let item_events = item.clone();
+        let progress_db = self.db.clone();
         let forward = tauri::async_runtime::spawn(async move {
+            let mut saved_at = Instant::now();
             while let Some(event) = rx.recv().await {
                 match &event {
                     DownloadEvent::Progress {
@@ -525,6 +536,16 @@ impl DownloadManager {
                         guard.eta = *eta;
                         guard.downloaded_size = *downloaded;
                         guard.total_size = *total;
+                        // A quit or crash should not throw away how far this
+                        // file got. Writing every event would hammer the
+                        // database, so keep the newest values and flush on a
+                        // timer.
+                        if saved_at.elapsed() >= PROGRESS_SAVE_INTERVAL {
+                            let snapshot = guard.clone();
+                            drop(guard);
+                            progress_db.update_progress(&snapshot).ok();
+                            saved_at = Instant::now();
+                        }
                     }
                     DownloadEvent::Log { line, .. } => {
                         let mut guard = item_events.lock();

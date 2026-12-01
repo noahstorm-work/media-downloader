@@ -460,21 +460,32 @@ const QueueRow = memo(function QueueRow({
             <h3 className="truncate text-sm font-medium">
               {item.title ?? item.url}
             </h3>
-            <span
-              className={cn(
-                "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-                item.status === "completed" &&
-                  "bg-green-500/15 text-green-700 dark:text-green-400",
-                item.status === "failed" &&
-                  "bg-red-500/15 text-red-700 dark:text-red-400",
-                item.status === "downloading" &&
-                  "bg-blue-500/15 text-blue-700 dark:text-blue-400",
-                (item.status === "queued" || item.status === "paused") &&
-                  "bg-muted text-muted-foreground",
-                item.status === "cancelled" && "bg-muted text-muted-foreground",
+            <span className="flex shrink-0 items-center gap-1">
+              {item.interrupted && (
+                <span
+                  className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400"
+                  title={t("queue.interruptedHint")}
+                >
+                  {t("queue.interrupted")}
+                </span>
               )}
-            >
-              {t(`status.${item.status}` as const)}
+              <span
+                className={cn(
+                  "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+                  item.status === "completed" &&
+                    "bg-green-500/15 text-green-700 dark:text-green-400",
+                  item.status === "failed" &&
+                    "bg-red-500/15 text-red-700 dark:text-red-400",
+                  item.status === "downloading" &&
+                    "bg-blue-500/15 text-blue-700 dark:text-blue-400",
+                  (item.status === "queued" || item.status === "paused") &&
+                    "bg-muted text-muted-foreground",
+                  item.status === "cancelled" &&
+                    "bg-muted text-muted-foreground",
+                )}
+              >
+                {t(`status.${item.status}` as const)}
+              </span>
             </span>
           </div>
           <p className="text-muted-foreground mt-0.5 truncate text-xs">

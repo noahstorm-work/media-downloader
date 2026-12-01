@@ -14,6 +14,7 @@ const item = (overrides: Partial<DownloadItem> = {}): DownloadItem => {
     format: DEFAULT_FORMAT,
     createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, sequence)).toISOString(),
     updatedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, sequence)).toISOString(),
+    interrupted: false,
     rawLog: "",
     ...overrides,
   };

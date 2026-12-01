@@ -45,10 +45,11 @@ export async function installTauriMock(
     queued?: number;
     playlist?: number;
     queuedPlaylist?: number;
+    interrupted?: number;
   } = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ video, completed, queued, playlist, queuedPlaylist }) => {
+    ({ video, completed, queued, playlist, queuedPlaylist, interrupted }) => {
       const downloads: MockDownload[] = [];
       const callbacks = new Map<number, (event: unknown) => void>();
       let nextId = 1;
@@ -79,6 +80,7 @@ export async function installTauriMock(
         theme: "system",
         language: "en",
         closeToTray: false,
+        resumeOnLaunch: true,
       };
 
       for (let index = 0; index < completed; index += 1) {
@@ -150,6 +152,29 @@ export async function installTauriMock(
           ).toISOString(),
           updatedAt: new Date(
             Date.UTC(2026, 0, 3, 0, 0, index + 1),
+          ).toISOString(),
+          rawLog: "",
+        } as unknown as MockDownload);
+      }
+
+      for (let index = 0; index < interrupted; index += 1) {
+        downloads.push({
+          id: `interrupted-${index}`,
+          url: "https://www.youtube.com/watch?v=interrupted",
+          title: `Resumed ${index + 1}`,
+          uploader: "Seed Channel",
+          duration: 60,
+          status: "queued",
+          progress: 42,
+          totalSize: 1_000_000,
+          downloadedSize: 420_000,
+          format: settings.defaultFormat,
+          interrupted: true,
+          createdAt: new Date(
+            Date.UTC(2026, 0, 4, 0, 0, index + 1),
+          ).toISOString(),
+          updatedAt: new Date(
+            Date.UTC(2026, 0, 4, 0, 0, index + 1),
           ).toISOString(),
           rawLog: "",
         } as unknown as MockDownload);
@@ -246,6 +271,7 @@ export async function installTauriMock(
             totalSize: 1_000_000,
             downloadedSize: 0,
             format: settings.defaultFormat,
+            interrupted: false,
             playlistTitle: undefined,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
@@ -327,6 +353,7 @@ export async function installTauriMock(
       queued: options.queued ?? 0,
       playlist: options.playlist ?? 0,
       queuedPlaylist: options.queuedPlaylist ?? 0,
+      interrupted: options.interrupted ?? 0,
     },
   );
 }

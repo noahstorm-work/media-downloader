@@ -173,6 +173,11 @@ pub struct DownloadItem {
     pub format: FormatSelection,
     pub output_path: Option<String>,
     pub error: Option<String>,
+    /// Set when the app was closed or crashed while this item was running, so
+    /// the queue can say it continues from its saved position. Cleared once the
+    /// item finishes, fails or is cancelled.
+    #[serde(default)]
+    pub interrupted: bool,
     pub playlist_id: Option<String>,
     pub playlist_index: Option<i64>,
     pub playlist_title: Option<String>,
@@ -246,6 +251,14 @@ pub struct AppSettings {
     /// stays available so the app can be reopened or quit from there.
     #[serde(default)]
     pub close_to_tray: bool,
+    /// Pick up downloads that were running when the app last closed. When
+    /// false they are left paused until the user resumes them.
+    #[serde(default = "default_true")]
+    pub resume_on_launch: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Every download lives under one app-owned folder, split by media kind and
@@ -293,6 +306,7 @@ impl Default for AppSettings {
             theme: "system".to_string(),
             language: "en".to_string(),
             close_to_tray: false,
+            resume_on_launch: true,
         }
     }
 }
@@ -346,6 +360,16 @@ mod event_tests {
         let settings: AppSettings = serde_json::from_value(value).unwrap();
         assert!(settings.cookies_browser.is_none());
         assert!(settings.cookies_file.is_none());
+    }
+
+    #[test]
+    fn settings_saved_before_resume_support_still_load() {
+        // 0.1.x databases have no resumeOnLaunch key. Resuming is the safe
+        // default: an item that was running when the app closed picks up again.
+        let mut value = serde_json::to_value(AppSettings::default()).unwrap();
+        value.as_object_mut().unwrap().remove("resumeOnLaunch");
+        let settings: AppSettings = serde_json::from_value(value).unwrap();
+        assert!(settings.resume_on_launch);
     }
 
     #[test]

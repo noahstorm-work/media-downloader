@@ -17,6 +17,7 @@ const item = (overrides: Partial<DownloadItem> = {}): DownloadItem => {
     format: DEFAULT_FORMAT,
     createdAt: stamp,
     updatedAt: stamp,
+    interrupted: false,
     rawLog: "",
     ...overrides,
   };

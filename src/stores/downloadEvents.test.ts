@@ -11,6 +11,7 @@ const item = (overrides: Partial<DownloadItem> = {}): DownloadItem => ({
   url: "https://example.com/watch?v=a",
   status: "failed",
   progress: 0,
+  interrupted: false,
   format: DEFAULT_FORMAT,
   createdAt: "2026-01-01T00:00:00Z",
   updatedAt: "2026-01-01T00:00:00Z",
@@ -73,5 +74,52 @@ describe("applyEvent", () => {
     expect(next.status).toBe("completed");
     expect(next.progress).toBe(100);
     expect(next.error).toBeUndefined();
+  });
+});
+
+describe("resume markers", () => {
+  it("keeps the marker while a resumed download runs", () => {
+    const resumed = item({
+      status: "downloading",
+      progress: 63,
+      interrupted: true,
+    });
+
+    const paused = apply(resumed, {
+      type: "status",
+      data: { id: "a", status: "paused" },
+    });
+
+    expect(paused.interrupted).toBe(true);
+  });
+
+  it("drops the marker once the download finishes", () => {
+    const resumed = item({
+      status: "downloading",
+      progress: 63,
+      interrupted: true,
+    });
+
+    const done = apply(resumed, {
+      type: "completed",
+      data: { id: "a", outputPath: "C:/Downloads/a.mp4" },
+    });
+
+    expect(done.interrupted).toBe(false);
+  });
+
+  it("drops the marker when the user stops the download", () => {
+    const resumed = item({
+      status: "downloading",
+      progress: 63,
+      interrupted: true,
+    });
+
+    const stopped = apply(resumed, {
+      type: "status",
+      data: { id: "a", status: "cancelled" },
+    });
+
+    expect(stopped.interrupted).toBe(false);
   });
 });

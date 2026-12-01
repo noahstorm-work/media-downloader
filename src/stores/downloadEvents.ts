@@ -45,6 +45,9 @@ export function applyEvent(
           ...item,
           status,
           error: undefined,
+          // The backend clears the resume marker when an item is stopped;
+          // starting or pausing a resumed item keeps it.
+          interrupted: status === "cancelled" ? false : item.interrupted,
           ...(retrying
             ? {
                 progress: 0,
@@ -66,6 +69,7 @@ export function applyEvent(
               progress: 100,
               outputPath: event.data.outputPath,
               error: undefined,
+              interrupted: false,
             }
           : item,
       );
@@ -77,6 +81,7 @@ export function applyEvent(
               status: "failed",
               error: event.data.error,
               rawLog: event.data.rawLog,
+              interrupted: false,
             }
           : item,
       );

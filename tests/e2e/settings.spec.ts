@@ -86,3 +86,26 @@ test("walks through exporting cookies when the browser store is locked", async (
   );
   expect(opened[opened.length - 1]).toContain("chromewebstore.google.com");
 });
+
+test("saves the resume-on-launch preference", async ({ page }) => {
+  await installTauriMock(page);
+  await page.goto("/settings");
+
+  const toggle = page.getByLabel(
+    "Resume unfinished downloads when the app starts",
+  );
+  await expect(toggle).toBeChecked();
+
+  await toggle.uncheck();
+  await page.getByRole("button", { name: "Save settings" }).click();
+
+  const saved = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __lastSavedSettings?: { resumeOnLaunch?: boolean };
+        }
+      ).__lastSavedSettings,
+  );
+  expect(saved?.resumeOnLaunch).toBe(false);
+});

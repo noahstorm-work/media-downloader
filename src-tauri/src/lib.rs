@@ -57,7 +57,8 @@ pub fn run() {
                 ytdlp.clone(),
                 settings.clone(),
             );
-            manager.load_existing().ok();
+            let resume_on_launch = settings.read().resume_on_launch;
+            manager.load_existing(resume_on_launch).ok();
 
             app.manage(database.clone());
             app.manage(settings.clone());

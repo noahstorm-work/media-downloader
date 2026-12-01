@@ -116,6 +116,8 @@ export interface DownloadItem {
   format: FormatSelection;
   outputPath?: string;
   error?: string;
+  /** Cut off by the last quit or crash; it continues from its saved position. */
+  interrupted: boolean;
   playlistId?: string;
   playlistIndex?: number;
   playlistTitle?: string;
@@ -186,6 +188,8 @@ export interface AppSettings {
   theme: string;
   language: string;
   closeToTray: boolean;
+  /** Restart downloads that were running when the app last closed. */
+  resumeOnLaunch: boolean;
 }
 
 export interface EngineUpdate {

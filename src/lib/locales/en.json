@@ -126,7 +126,9 @@
     "emptyTitle": "No downloads yet",
     "emptyAction": "Add a download",
     "bulkActions": "Bulk actions",
-    "downloaded": "Downloaded"
+    "downloaded": "Downloaded",
+    "interrupted": "Interrupted",
+    "interruptedHint": "This download was cut off when the app closed. It continues from its saved position."
   },
   "library": {
     "title": "Library",
@@ -227,6 +229,8 @@
     "engineUpdateHint": "YouTube changes often, so a fresh yt-dlp fixes most download failures. If you installed yt-dlp with a package manager, update it there instead.",
     "closeToTray": "Keep running in the tray when the window is closed",
     "closeToTrayHint": "The tray icon can reopen the window or quit the app. Takes effect after saving.",
+    "resumeOnLaunch": "Resume unfinished downloads when the app starts",
+    "resumeOnLaunchHint": "Downloads cut off by a quit or crash pick up where they left off. Turn this off to leave them paused until you resume them.",
     "unsaved": "Unsaved changes",
     "saveHint": "Press {{ctrl}}+S to save from anywhere on this page."
   },

@@ -11,7 +11,7 @@ pub struct Database {
 
 const COLUMNS: &str = "id, url, title, thumbnail, uploader, duration, status, progress, speed, eta,
     total_size, downloaded_size, format_json, output_path, error, playlist_id,
-    playlist_index, playlist_title, created_at, updated_at, raw_log";
+    playlist_index, playlist_title, created_at, updated_at, raw_log, interrupted";
 
 impl Database {
     pub fn open(path: &Path) -> Result<Self> {
@@ -52,6 +52,7 @@ impl Database {
                 playlist_id TEXT,
                 playlist_index INTEGER,
                 playlist_title TEXT,
+                interrupted INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 raw_log TEXT NOT NULL DEFAULT ''
@@ -74,6 +75,14 @@ impl Database {
             );
             "#,
         )?;
+        // Databases written before 0.2.0 have no interrupted flag. CREATE
+        // TABLE IF NOT EXISTS leaves them untouched, so add the column here.
+        ensure_column(
+            &conn,
+            "downloads",
+            "interrupted",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
         Ok(())
     }
 
@@ -84,8 +93,8 @@ impl Database {
             r#"INSERT INTO downloads (
                 id, url, title, thumbnail, uploader, duration, status, progress, speed, eta,
                 total_size, downloaded_size, format_json, output_path, error, playlist_id,
-                playlist_index, playlist_title, created_at, updated_at, raw_log
-            ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)
+                playlist_index, playlist_title, created_at, updated_at, raw_log, interrupted
+            ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)
             ON CONFLICT(id) DO UPDATE SET
                 url=excluded.url, title=excluded.title, thumbnail=excluded.thumbnail,
                 uploader=excluded.uploader, duration=excluded.duration, status=excluded.status,
@@ -95,7 +104,8 @@ impl Database {
                 error=excluded.error, playlist_id=excluded.playlist_id,
                 playlist_index=excluded.playlist_index,
                 playlist_title=excluded.playlist_title,
-                updated_at=excluded.updated_at, raw_log=excluded.raw_log"#,
+                updated_at=excluded.updated_at, raw_log=excluded.raw_log,
+                interrupted=excluded.interrupted"#,
             params![
                 item.id,
                 item.url,
@@ -117,7 +127,8 @@ impl Database {
                 item.playlist_title,
                 item.created_at,
                 item.updated_at,
-                item.raw_log
+                item.raw_log,
+                item.interrupted
             ],
         )?;
         Ok(())
@@ -148,11 +159,37 @@ impl Database {
         Ok(())
     }
 
-    pub fn reset_interrupted(&self) -> Result<()> {
+    /// Recover rows that were still running when the app stopped.
+    ///
+    /// "resume" requeues them so the scheduler starts them again; otherwise
+    /// they are left paused for the user to resume. Either way the flag and
+    /// the last saved progress stay, so the queue can say where they stopped.
+    pub fn reset_interrupted(&self, resume: bool) -> Result<usize> {
+        let conn = self.conn.lock().unwrap();
+        let status = if resume { "queued" } else { "paused" };
+        let changed = conn.execute(
+            "UPDATE downloads SET status = ?1, interrupted = 1, speed = NULL, eta = NULL
+             WHERE status = 'downloading'",
+            params![status],
+        )?;
+        Ok(changed)
+    }
+
+    /// Persist progress while a file is running, without rewriting the log or
+    /// the rest of the row. Called at most a few times a minute.
+    pub fn update_progress(&self, item: &DownloadItem) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "UPDATE downloads SET status = 'queued' WHERE status = 'downloading'",
-            [],
+            "UPDATE downloads SET progress = ?1, downloaded_size = ?2, total_size = ?3,
+                speed = ?4, eta = ?5 WHERE id = ?6",
+            params![
+                item.progress,
+                item.downloaded_size,
+                item.total_size,
+                item.speed,
+                item.eta,
+                item.id
+            ],
         )?;
         Ok(())
     }
@@ -209,7 +246,26 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<DownloadItem> {
         created_at: row.get(18)?,
         updated_at: row.get(19)?,
         raw_log: row.get(20)?,
+        interrupted: row.get(21)?,
     })
+}
+
+/// Insert a column into a table created by an earlier version. SQLite has no
+/// "ADD COLUMN IF NOT EXISTS", so check the table first.
+fn ensure_column(conn: &Connection, table: &str, column: &str, definition: &str) -> Result<()> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let names = stmt.query_map([], |row| row.get::<_, String>(1))?;
+    let exists = names
+        .filter_map(std::result::Result::ok)
+        .any(|name| name == column);
+    drop(stmt);
+    if !exists {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"),
+            [],
+        )?;
+    }
+    Ok(())
 }
 
 fn parse_status(value: &str) -> DownloadStatus {
@@ -220,5 +276,126 @@ fn parse_status(value: &str) -> DownloadStatus {
         "failed" => DownloadStatus::Failed,
         "cancelled" => DownloadStatus::Cancelled,
         _ => DownloadStatus::Queued,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::FormatSelection;
+    use std::path::PathBuf;
+
+    fn temp_db(name: &str) -> (Database, PathBuf) {
+        let path = std::env::temp_dir().join(format!(
+            "media-downloader-{name}-{}.db",
+            uuid::Uuid::new_v4()
+        ));
+        let db = Database::open(&path).expect("open temp database");
+        (db, path)
+    }
+
+    fn sample(id: &str, status: DownloadStatus) -> DownloadItem {
+        DownloadItem {
+            id: id.to_string(),
+            url: "https://www.youtube.com/watch?v=test".to_string(),
+            title: Some("Test".to_string()),
+            thumbnail: None,
+            uploader: None,
+            duration: None,
+            status,
+            progress: 0.0,
+            speed: None,
+            eta: None,
+            total_size: None,
+            downloaded_size: None,
+            format: FormatSelection::default(),
+            output_path: None,
+            error: None,
+            interrupted: false,
+            playlist_id: None,
+            playlist_index: None,
+            playlist_title: None,
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+            raw_log: String::new(),
+        }
+    }
+
+    #[test]
+    fn adds_the_interrupted_column_to_older_databases() {
+        let (db, path) = temp_db("migrate");
+        db.conn
+            .lock()
+            .unwrap()
+            .execute("ALTER TABLE downloads DROP COLUMN interrupted", [])
+            .unwrap();
+        drop(db);
+
+        let db = Database::open(&path).expect("reopen older database");
+        let mut item = sample("migrated", DownloadStatus::Queued);
+        db.upsert_download(&item).unwrap();
+        assert!(!db.get_downloads().unwrap()[0].interrupted);
+
+        item.interrupted = true;
+        db.upsert_download(&item).unwrap();
+        assert!(db.get_downloads().unwrap()[0].interrupted);
+
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn running_rows_requeue_with_their_last_position() {
+        let (db, path) = temp_db("requeue");
+        let mut running = sample("run", DownloadStatus::Downloading);
+        running.progress = 63.5;
+        running.speed = Some(2048.0);
+        running.eta = Some(30);
+        db.upsert_download(&running).unwrap();
+
+        assert_eq!(db.reset_interrupted(true).unwrap(), 1);
+        let stored = db.get_downloads().unwrap().remove(0);
+        assert_eq!(stored.status, DownloadStatus::Queued);
+        assert!(stored.interrupted);
+        assert_eq!(stored.progress, 63.5);
+        assert!(stored.speed.is_none());
+        assert!(stored.eta.is_none());
+
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn disabled_resume_leaves_interrupted_rows_paused() {
+        let (db, path) = temp_db("pause");
+        db.upsert_download(&sample("run", DownloadStatus::Downloading))
+            .unwrap();
+
+        assert_eq!(db.reset_interrupted(false).unwrap(), 1);
+        let stored = db.get_downloads().unwrap().remove(0);
+        assert_eq!(stored.status, DownloadStatus::Paused);
+        assert!(stored.interrupted);
+
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn progress_writes_leave_the_log_alone() {
+        let (db, path) = temp_db("progress");
+        let mut item = sample("live", DownloadStatus::Downloading);
+        item.raw_log = "line one".to_string();
+        db.upsert_download(&item).unwrap();
+
+        item.progress = 40.0;
+        item.downloaded_size = Some(400);
+        item.raw_log = "line two".to_string();
+        db.update_progress(&item).unwrap();
+
+        let stored = db.get_downloads().unwrap().remove(0);
+        assert_eq!(stored.progress, 40.0);
+        assert_eq!(stored.downloaded_size, Some(400));
+        // The throttled write only touches numbers; the log keeps the value
+        // from the last full save.
+        assert_eq!(stored.raw_log, "line one");
+
+        std::fs::remove_file(path).ok();
     }
 }

@@ -135,3 +135,14 @@ test("keeps a long history light by mounting only visible rows", async ({
     page.getByRole("heading", { name: "Video 300", exact: true }),
   ).toBeVisible();
 });
+
+test("marks downloads that were interrupted by the last session", async ({
+  page,
+}) => {
+  await installTauriMock(page, { interrupted: 2 });
+  await page.goto("/queue");
+
+  await expect(page.getByText("Interrupted", { exact: true })).toHaveCount(2);
+  // The saved position is shown instead of a reset 0%.
+  await expect(page.getByText("42%")).toHaveCount(2);
+});

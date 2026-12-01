@@ -355,6 +355,22 @@ export function SettingsPage() {
             className={inputClass}
           />
         </Field>
+        <div className="space-y-1">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={settings.resumeOnLaunch}
+              onChange={(event) =>
+                update("resumeOnLaunch", event.target.checked)
+              }
+              className="size-4"
+            />
+            {t("settings.resumeOnLaunch")}
+          </label>
+          <p className="text-muted-foreground text-xs">
+            {t("settings.resumeOnLaunchHint")}
+          </p>
+        </div>
         <div id="cookies-settings" className="scroll-mt-6 space-y-3">
           <Field
             label={t("settings.cookiesBrowser")}
