@@ -60,3 +60,47 @@ test("clears a search that has no matches", async ({ page }) => {
     page.getByRole("heading", { name: "Video 1", exact: true }),
   ).toBeVisible();
 });
+
+test("stars downloads and keeps favorites across reloads", async ({ page }) => {
+  await installTauriMock(page, { completed: 3 });
+  await page.goto("/library");
+
+  const first = page.locator("article", { hasText: "Video 1" });
+  await first.getByRole("button", { name: "Add to favorites" }).click();
+  await expect(
+    first.getByRole("button", { name: "Remove from favorites" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Video 1", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Video 2", exact: true }),
+  ).toHaveCount(0);
+
+  // Favorites live in localStorage, so a reload keeps the star.
+  await page.reload();
+  await page.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Video 1", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Video 2", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("explains the favorites filter when nothing is starred", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 3 });
+  await page.goto("/library");
+
+  await page.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect(page.getByText("No favorites yet")).toBeVisible();
+
+  await page.getByRole("button", { name: "Clear search and filters" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Video 1", exact: true }),
+  ).toBeVisible();
+});

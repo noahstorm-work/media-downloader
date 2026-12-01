@@ -17,6 +17,7 @@ import {
   Folder,
   FolderOpen,
   Search,
+  Star,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import { formatBytes, formatDuration } from "@/lib/format";
 import { openFile, revealFile } from "@/lib/files";
 import { cn } from "@/lib/utils";
 import { useDownloadStore } from "@/stores/downloadStore";
+import { useFavoritesStore } from "@/lib/favorites";
 import {
   groupPlaylistItems,
   sortPlaylistGroups,
@@ -103,6 +105,10 @@ export function LibraryPage() {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
   const [sort, setSort] = useState<LibrarySort>("recent");
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const favoriteIds = useFavoritesStore((state) => state.ids);
+  const toggleFavorite = useFavoritesStore((state) => state.toggle);
+  const favorites = useMemo(() => new Set(favoriteIds), [favoriteIds]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -114,6 +120,7 @@ export function LibraryPage() {
   const filtered = useMemo(() => {
     return completed
       .filter((item) => kind === "all" || item.format.kind === kind)
+      .filter((item) => !onlyFavorites || favorites.has(item.id))
       .filter((item) => {
         if (!normalized) return true;
         return (
@@ -123,7 +130,7 @@ export function LibraryPage() {
         );
       })
       .sort((a, b) => compareItems(a, b, sort));
-  }, [completed, kind, normalized, sort]);
+  }, [completed, favorites, kind, normalized, onlyFavorites, sort]);
 
   // Playlist downloads become folders; loose files keep the flat grid.
   const { playlists, singles } = useMemo(
@@ -137,6 +144,9 @@ export function LibraryPage() {
 
   // While searching, open every folder so matches are visible immediately.
   const searching = normalized.length > 0;
+  // Only show the favorites-specific empty state when the filter itself is
+  // what hides everything; a search inside favorites still reads as "no match".
+  const favoriteFilterEmpty = onlyFavorites && favorites.size === 0;
 
   const rows = useMemo(() => {
     const next: LibraryRow[] = [];
@@ -234,7 +244,7 @@ export function LibraryPage() {
         <div>
           <h1 className="text-2xl font-semibold">{t("library.title")}</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            {t("library.files", { count: completed.length })}
+            {t("library.files", { count: filtered.length })}
           </p>
         </div>
         <div className="relative w-72 max-w-full">
@@ -267,22 +277,33 @@ export function LibraryPage() {
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          className="border-border flex gap-1 rounded-md border p-1"
-          role="group"
-          aria-label={t("library.filterLabel")}
-        >
-          {(Object.keys(FILTER_LABELS) as KindFilter[]).map((option) => (
-            <Button
-              key={option}
-              size="sm"
-              variant={kind === option ? "secondary" : "ghost"}
-              aria-pressed={kind === option}
-              onClick={() => setKind(option)}
-            >
-              {t(FILTER_LABELS[option])}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="border-border flex gap-1 rounded-md border p-1"
+            role="group"
+            aria-label={t("library.filterLabel")}
+          >
+            {(Object.keys(FILTER_LABELS) as KindFilter[]).map((option) => (
+              <Button
+                key={option}
+                size="sm"
+                variant={kind === option ? "secondary" : "ghost"}
+                aria-pressed={kind === option}
+                onClick={() => setKind(option)}
+              >
+                {t(FILTER_LABELS[option])}
+              </Button>
+            ))}
+          </div>
+          <Button
+            size="sm"
+            variant={onlyFavorites ? "secondary" : "ghost"}
+            aria-pressed={onlyFavorites}
+            onClick={() => setOnlyFavorites((value) => !value)}
+          >
+            <Star className={cn(onlyFavorites && "fill-current")} />
+            {t("library.favorites")}
+          </Button>
         </div>
         <div className="flex items-center gap-2">
           {sortedPlaylists.length > 0 && !searching && (
@@ -320,6 +341,8 @@ export function LibraryPage() {
           <div className="bg-muted text-muted-foreground flex size-12 items-center justify-center rounded-full">
             {completed.length === 0 ? (
               <Download className="size-5" aria-hidden="true" />
+            ) : favoriteFilterEmpty ? (
+              <Star className="size-5" aria-hidden="true" />
             ) : (
               <Search className="size-5" aria-hidden="true" />
             )}
@@ -327,12 +350,16 @@ export function LibraryPage() {
           <p className="text-foreground mt-3 text-sm font-medium">
             {completed.length === 0
               ? t("library.emptyTitle")
-              : t("library.noResults")}
+              : favoriteFilterEmpty
+                ? t("library.favoritesEmptyTitle")
+                : t("library.noResults")}
           </p>
           <p className="text-muted-foreground mt-1 max-w-sm text-sm">
             {completed.length === 0
               ? t("library.empty")
-              : t("library.noResultsHint")}
+              : favoriteFilterEmpty
+                ? t("library.favoritesEmptyHint")
+                : t("library.noResultsHint")}
           </p>
           {completed.length === 0 ? (
             <Button className="mt-4" onClick={() => navigate("/")}>
@@ -346,6 +373,7 @@ export function LibraryPage() {
               onClick={() => {
                 setQuery("");
                 setKind("all");
+                setOnlyFavorites(false);
               }}
             >
               <X /> {t("library.resetFilters")}
@@ -395,7 +423,12 @@ export function LibraryPage() {
                     }}
                   >
                     {entry.items.map((item) => (
-                      <LibraryCard key={item.id} item={item} />
+                      <LibraryCard
+                        key={item.id}
+                        item={item}
+                        favorite={favorites.has(item.id)}
+                        onToggleFavorite={toggleFavorite}
+                      />
                     ))}
                   </div>
                 )}
@@ -461,8 +494,12 @@ const PlaylistFolder = memo(function PlaylistFolder({
 
 const LibraryCard = memo(function LibraryCard({
   item,
+  favorite,
+  onToggleFavorite,
 }: {
   item: DownloadItem;
+  favorite: boolean;
+  onToggleFavorite: (id: string) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -483,6 +520,28 @@ const LibraryCard = memo(function LibraryCard({
               : t("common.video")}
           </div>
         )}
+        <button
+          type="button"
+          onClick={() => onToggleFavorite(item.id)}
+          aria-pressed={favorite}
+          aria-label={
+            favorite ? t("library.removeFavorite") : t("library.addFavorite")
+          }
+          title={
+            favorite ? t("library.removeFavorite") : t("library.addFavorite")
+          }
+          className={cn(
+            "focus-visible:ring-ring absolute top-2 left-2 rounded-full p-1.5 backdrop-blur transition-colors focus-visible:ring-2 focus-visible:outline-none",
+            favorite
+              ? "bg-black/65 text-amber-400"
+              : "bg-black/45 text-white hover:bg-black/70",
+          )}
+        >
+          <Star
+            className={cn("size-4", favorite && "fill-current")}
+            aria-hidden="true"
+          />
+        </button>
         {item.duration ? (
           <span className="absolute right-2 bottom-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-medium text-white">
             {formatDuration(item.duration)}

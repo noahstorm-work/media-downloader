@@ -29,7 +29,8 @@ powered by **yt-dlp**.
   from Chrome, Edge, Firefox, Brave, Chromium, Vivaldi, Opera or Safari, or point at an exported
   `cookies.txt` with the built-in step-by-step export guide. One source at a time, and only the
   browser name or file path is stored.
-- Library with search, tags and storage info; history survives restarts via SQLite.
+- Library with search, type filters, playlists as folders and local favorites; history
+  survives restarts via SQLite.
   The grid is virtualized, so even thousands of downloads scroll smoothly.
 - Download Doctor: plain-language explanations and one-click fixes for common yt-dlp errors,
   plus a collapsible raw log.
