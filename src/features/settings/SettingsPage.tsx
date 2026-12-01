@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   ArrowUpCircle,
+  ChevronRight,
   ExternalLink,
   FolderOpen,
   RefreshCw,
@@ -35,6 +36,12 @@ const COOKIE_BROWSERS = [
   { value: "opera", label: "Opera" },
   { value: "safari", label: "Safari" },
 ];
+
+const COOKIE_EXPORT_LINKS = {
+  chrome:
+    "https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc",
+  firefox: "https://addons.mozilla.org/firefox/addon/get-cookies-txt-locally/",
+};
 
 const LANGUAGES = [
   { code: "en", label: "English" },
@@ -76,6 +83,9 @@ export function SettingsPage() {
   const [updateOutput, setUpdateOutput] = useState("");
   const { theme, setTheme } = useTheme();
   const [searchParams] = useSearchParams();
+  const [helpOpen, setHelpOpen] = useState(
+    () => searchParams.get("help") === "1",
+  );
 
   const loadEngine = async () => {
     setRefreshing(true);
@@ -405,6 +415,61 @@ export function SettingsPage() {
           <p className="text-muted-foreground text-xs">
             {t("settings.cookiesWarning")}
           </p>
+          <details
+            open={helpOpen}
+            onToggle={(event) => setHelpOpen(event.currentTarget.open)}
+            className="border-border bg-muted/40 group rounded-md border p-3"
+          >
+            <summary className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium [&::-webkit-details-marker]:hidden">
+              <ChevronRight
+                aria-hidden="true"
+                className="size-3.5 transition-transform group-open:rotate-90"
+              />
+              {t("settings.cookiesHelp.summary")}
+            </summary>
+            <div className="mt-3 space-y-3 text-xs">
+              <p className="text-muted-foreground leading-relaxed">
+                {t("settings.cookiesHelp.intro")}
+              </p>
+              <ol className="list-decimal space-y-2 pl-4 leading-relaxed">
+                <li>
+                  <span>{t("settings.cookiesHelp.stepInstall")}</span>
+                  <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto p-0 text-xs underline underline-offset-2"
+                      onClick={() => void openFile(COOKIE_EXPORT_LINKS.chrome)}
+                    >
+                      Chrome Web Store
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto p-0 text-xs"
+                      onClick={() => void openFile(COOKIE_EXPORT_LINKS.firefox)}
+                    >
+                      Firefox Add-ons
+                    </Button>
+                  </span>
+                  <span className="text-muted-foreground block">
+                    {t("settings.cookiesHelp.chromiumNote")}
+                  </span>
+                </li>
+                <li>{t("settings.cookiesHelp.stepSignIn")}</li>
+                <li>{t("settings.cookiesHelp.stepExport")}</li>
+                <li>{t("settings.cookiesHelp.stepPick")}</li>
+              </ol>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void chooseCookies()}
+              >
+                <FolderOpen /> {t("settings.cookiesHelp.choose")}
+              </Button>
+            </div>
+          </details>
         </div>
       </section>
 

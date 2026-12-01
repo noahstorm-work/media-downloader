@@ -212,6 +212,16 @@
     "cookiesHint": "A cookies.txt file exported from your browser. Unlocks private, members-only and age-restricted videos.",
     "cookiesWarning": "Cookies give this app the same access as your signed-in browser session. Only use your own browser profile or a file you exported yourself, and keep it private.",
     "clearCookies": "Clear cookie file",
+    "cookiesHelp": {
+      "summary": "Browser cookies not working? Export a file instead",
+      "intro": "Chrome's app-bound encryption, a locked profile, or a macOS keychain prompt can stop yt-dlp from reading a browser directly. An exported file works the same on every platform.",
+      "stepInstall": "Install the open-source export extension \"Get cookies.txt LOCALLY\".",
+      "chromiumNote": "Chrome, Edge, Brave and other Chromium browsers install it from the Chrome Web Store.",
+      "stepSignIn": "Open youtube.com in that browser and sign in to the account you want to use.",
+      "stepExport": "Click the extension on youtube.com, choose Export, and keep the downloaded cookies.txt private.",
+      "stepPick": "Pick that file here with Browse. The browser field is cleared automatically.",
+      "choose": "Choose cookies.txt"
+    },
     "updateEngine": "Update yt-dlp",
     "updatingEngine": "Updating...",
     "engineUpdateHint": "YouTube changes often, so a fresh yt-dlp fixes most download failures. If you installed yt-dlp with a package manager, update it there instead.",

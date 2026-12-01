@@ -41,8 +41,14 @@ export function DownloadDoctor({
         break;
       case "importCookies":
         // Jump straight to the cookie fields instead of dumping the user at
-        // the top of a long settings page.
-        navigate("/settings?focus=cookies");
+        // the top of a long settings page. A locked browser store also opens
+        // the export guide, since reading the browser directly will keep
+        // failing until the user closes it or switches approach.
+        navigate(
+          diagnosis.code === "cookies"
+            ? "/settings?focus=cookies&help=1"
+            : "/settings?focus=cookies",
+        );
         break;
       case "openSettings":
         navigate("/settings");

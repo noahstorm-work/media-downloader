@@ -68,3 +68,21 @@ test("saves browser cookies and keeps one source at a time", async ({
   expect(saved?.cookiesBrowser).toBe("firefox");
   expect(saved?.cookiesFile).toBe("");
 });
+
+test("walks through exporting cookies when the browser store is locked", async ({
+  page,
+}) => {
+  await page.goto("/settings?focus=cookies&help=1");
+
+  await expect(
+    page.getByText(/Install the open-source export extension/),
+  ).toBeVisible();
+  await expect(page.getByText(/Open youtube.com/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Chrome Web Store" }).click();
+  const opened = await page.evaluate(
+    () =>
+      (window as unknown as { __openedPaths?: string[] }).__openedPaths ?? [],
+  );
+  expect(opened[opened.length - 1]).toContain("chromewebstore.google.com");
+});

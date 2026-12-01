@@ -250,3 +250,29 @@ test("leads from a bot check to cookie setup", async ({ page }) => {
     page.getByLabel("Read cookies from a browser (optional)"),
   ).toBeFocused();
 });
+
+test("opens the export guide when the browser store is locked", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        throw new Error("ERROR: Could not copy Chrome cookie database");
+      }
+      return original(cmd, args);
+    };
+  });
+
+  await page
+    .getByLabel("YouTube video or playlist URL")
+    .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await page.getByRole("button", { name: "Set up cookies" }).click();
+
+  await expect(page).toHaveURL(/\/settings\?focus=cookies&help=1/);
+  await expect(
+    page.getByText(/Install the open-source export extension/),
+  ).toBeVisible();
+});

@@ -224,7 +224,14 @@ export async function installTauriMock(
         }),
         fetch_metadata: () => ({ video }),
         cancel_fetch_metadata: () => null,
-        open_path: () => null,
+        open_path: (args) => {
+          const state = window as unknown as { __openedPaths?: string[] };
+          state.__openedPaths = [
+            ...(state.__openedPaths ?? []),
+            String(args?.path ?? ""),
+          ];
+          return null;
+        },
         reveal_path: () => null,
         queue_download: () => {
           const item: MockDownload = {

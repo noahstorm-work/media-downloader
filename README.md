@@ -24,7 +24,8 @@ powered by **yt-dlp**.
   taskbar/dock icon.
 - Cookie support for private, members-only and age-restricted videos: read cookies straight
   from Chrome, Edge, Firefox, Brave, Chromium, Vivaldi, Opera or Safari, or point at an exported
-  `cookies.txt`. One source at a time, and only the browser name or file path is stored.
+  `cookies.txt` with the built-in step-by-step export guide. One source at a time, and only the
+  browser name or file path is stored.
 - Library with search, tags and storage info; history survives restarts via SQLite.
   The grid is virtualized, so even thousands of downloads scroll smoothly.
 - Download Doctor: plain-language explanations and one-click fixes for common yt-dlp errors,
