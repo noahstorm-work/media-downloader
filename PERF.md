@@ -26,7 +26,14 @@ evaluation cost (via long tasks), DOM node count and mounted queue rows.
 | Single-pass queue selectors               | 6 selectors over the whole queue = 6.66 ms per store update at 3 000 items (0.5 ms at 300) | —                                                                                              | **Not pursued** — measured, and it is not the bottleneck; the mount cost was rendering, not selection |
 | Raise the queue overscan                  | —                                                                                          | Scroll tasks 50–98 ms at 3 000 rows during programmatic scrolling, below the 200 ms INP budget | **Not pursued** — inside budget for an extreme case                                                   |
 
-## Current costs (0.1.6)
+## Considered and rejected
+
+- **Byte-weighted taskbar progress.** The aggregate is per-run and count-based
+  because `totalSize` only arrives partway through a run; weighting by bytes
+  would make the bar jump backwards when the first size lands. Revisit only if
+  sizes are known at queue time.
+
+## Current costs (0.2.0)
 
 - Cold start to first paint on the Home screen: ~370 ms; the longest single
   main-thread task is ~86 ms of module evaluation.
