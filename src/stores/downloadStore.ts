@@ -15,6 +15,28 @@ import type {
   QueueRequest,
 } from "@/lib/types";
 
+/**
+ * Ids of the downloads that belong to the run the taskbar bar is showing.
+ * Finished files stay in the set until the whole run settles, otherwise the
+ * denominator would shrink on every completion and the bar would jump.
+ */
+const taskbarRun = new Set<string>();
+
+function settleTaskbarRun(items: DownloadItem[]): void {
+  const liveIds = new Set(items.map((item) => item.id));
+  for (const id of taskbarRun) {
+    if (!liveIds.has(id)) taskbarRun.delete(id);
+  }
+  const pending = items.some(
+    (item) =>
+      taskbarRun.has(item.id) &&
+      (item.status === "queued" ||
+        item.status === "downloading" ||
+        item.status === "paused"),
+  );
+  if (!pending) taskbarRun.clear();
+}
+
 interface DownloadState {
   items: DownloadItem[];
   loaded: boolean;
@@ -39,16 +61,19 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
   load: async () => {
     const items = await api.getDownloads();
     set({ items, loaded: true });
-    syncTaskbarProgress(items);
+    settleTaskbarRun(items);
+    syncTaskbarProgress(items, taskbarRun);
   },
 
   queue: async (request) => {
-    await api.queueDownload(request);
+    const item = await api.queueDownload(request);
+    taskbarRun.add(item.id);
     await get().load();
   },
 
   queuePlaylist: async (request) => {
-    await api.queuePlaylist(request);
+    const items = await api.queuePlaylist(request);
+    for (const item of items) taskbarRun.add(item.id);
     await get().load();
   },
 
@@ -57,6 +82,7 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
   },
 
   resume: async (id) => {
+    taskbarRun.add(id);
     await api.resumeDownload(id);
   },
 
@@ -69,7 +95,10 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
   },
 
   resumeMany: async (ids) => {
-    if (ids.length > 0) await api.resumeDownloads(ids);
+    if (ids.length > 0) {
+      for (const id of ids) taskbarRun.add(id);
+      await api.resumeDownloads(ids);
+    }
   },
 
   cancelMany: async (ids) => {
@@ -113,7 +142,8 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
       buffer = [];
       set((state) => ({ items: events.reduce(applyEvent, state.items) }));
       const items = get().items;
-      syncTaskbarProgress(items);
+      settleTaskbarRun(items);
+      syncTaskbarProgress(items, taskbarRun);
       for (const event of events) {
         if (event.type === "completed" || event.type === "failed") {
           const item = items.find((entry) => entry.id === event.data.id);

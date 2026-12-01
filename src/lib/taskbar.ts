@@ -45,20 +45,45 @@ function flush() {
   });
 }
 
-/** Reflect the combined progress of active downloads on the taskbar/dock. */
-export function syncTaskbarProgress(items: DownloadItem[]): void {
-  const active = items.filter((item) => item.status === "downloading");
-  const percent =
-    active.length === 0
-      ? 0
-      : Math.round(
-          active.reduce(
-            (sum, item) => sum + Math.min(100, Math.max(0, item.progress)),
-            0,
-          ) / active.length,
-        );
+/**
+ * Overall completion of one download run.
+ *
+ * Completed files count as 100, active and paused files contribute their own
+ * progress, and queued or failed files count as 0. That makes a ten-file batch
+ * climb once instead of resetting for every file. Returns null when nothing in
+ * the run is downloading, which hides the bar.
+ */
+function progressOf(item: DownloadItem): number {
+  if (item.status === "completed") return 100;
+  if (item.status === "downloading" || item.status === "paused") {
+    return Math.min(100, Math.max(0, item.progress));
+  }
+  return 0;
+}
+
+export function aggregateProgress(
+  items: DownloadItem[],
+  runIds?: ReadonlySet<string>,
+): number | null {
+  const scope = (
+    runIds ? items.filter((item) => runIds.has(item.id)) : items
+  ).filter((item) => item.status !== "cancelled");
+  const active = scope.some((item) => item.status === "downloading");
+  if (!active || scope.length === 0) return null;
+
+  const total = scope.reduce((sum, item) => sum + progressOf(item), 0);
+  return Math.round(total / scope.length);
+}
+
+/** Reflect the combined progress of the current run on the taskbar/dock. */
+export function syncTaskbarProgress(
+  items: DownloadItem[],
+  runIds?: ReadonlySet<string>,
+): void {
+  const aggregate = aggregateProgress(items, runIds);
+  const percent = aggregate ?? 0;
   const status =
-    active.length === 0 ? ProgressBarStatus.None : ProgressBarStatus.Normal;
+    aggregate === null ? ProgressBarStatus.None : ProgressBarStatus.Normal;
 
   if (percent === lastPercent && status === lastStatus) return;
   pending = { percent, status };

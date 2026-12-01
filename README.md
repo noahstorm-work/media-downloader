@@ -20,8 +20,8 @@ powered by **yt-dlp**.
   `track` tag in the media metadata, and an optional `<playlist>.m3u8` written next to the files.
 - Queue with pause / resume / cancel, plus **bulk actions**: select any rows (or select all)
   and pause, resume or stop hundreds of downloads in one click, with one-click retry of every
-  failure, concurrency limits, bandwidth caps, resume of partial files, and progress on the
-  taskbar/dock icon.
+  failure, concurrency limits, bandwidth caps, resume of partial files, and aggregate progress
+  for the whole run on the taskbar/dock icon.
 - Cookie support for private, members-only and age-restricted videos: read cookies straight
   from Chrome, Edge, Firefox, Brave, Chromium, Vivaldi, Opera or Safari, or point at an exported
   `cookies.txt` with the built-in step-by-step export guide. One source at a time, and only the
