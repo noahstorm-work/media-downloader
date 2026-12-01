@@ -75,6 +75,26 @@ export function aggregateProgress(
   return Math.round(total / scope.length);
 }
 
+/**
+ * Keep a run set pointed at one batch. Finished ids stay while any queued,
+ * downloading or paused id remains, so the denominator does not shrink file
+ * by file. Rows that no longer exist are dropped; an idle run clears itself.
+ */
+export function settleRun(runIds: Set<string>, items: DownloadItem[]): void {
+  const liveIds = new Set(items.map((item) => item.id));
+  for (const id of runIds) {
+    if (!liveIds.has(id)) runIds.delete(id);
+  }
+  const pending = items.some(
+    (item) =>
+      runIds.has(item.id) &&
+      (item.status === "queued" ||
+        item.status === "downloading" ||
+        item.status === "paused"),
+  );
+  if (!pending) runIds.clear();
+}
+
 /** Reflect the combined progress of the current run on the taskbar/dock. */
 export function syncTaskbarProgress(
   items: DownloadItem[],

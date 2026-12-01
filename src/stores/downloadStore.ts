@@ -6,7 +6,7 @@ import {
 } from "@tauri-apps/plugin-notification";
 import i18n from "@/lib/i18n";
 import { api, onDownloadEvent } from "@/lib/tauri";
-import { syncTaskbarProgress } from "@/lib/taskbar";
+import { settleRun, syncTaskbarProgress } from "@/lib/taskbar";
 import { applyEvent } from "@/stores/downloadEvents";
 import type {
   DownloadEvent,
@@ -21,21 +21,6 @@ import type {
  * denominator would shrink on every completion and the bar would jump.
  */
 const taskbarRun = new Set<string>();
-
-function settleTaskbarRun(items: DownloadItem[]): void {
-  const liveIds = new Set(items.map((item) => item.id));
-  for (const id of taskbarRun) {
-    if (!liveIds.has(id)) taskbarRun.delete(id);
-  }
-  const pending = items.some(
-    (item) =>
-      taskbarRun.has(item.id) &&
-      (item.status === "queued" ||
-        item.status === "downloading" ||
-        item.status === "paused"),
-  );
-  if (!pending) taskbarRun.clear();
-}
 
 interface DownloadState {
   items: DownloadItem[];
@@ -61,7 +46,7 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
   load: async () => {
     const items = await api.getDownloads();
     set({ items, loaded: true });
-    settleTaskbarRun(items);
+    settleRun(taskbarRun, items);
     syncTaskbarProgress(items, taskbarRun);
   },
 
@@ -142,7 +127,7 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
       buffer = [];
       set((state) => ({ items: events.reduce(applyEvent, state.items) }));
       const items = get().items;
-      settleTaskbarRun(items);
+      settleRun(taskbarRun, items);
       syncTaskbarProgress(items, taskbarRun);
       for (const event of events) {
         if (event.type === "completed" || event.type === "failed") {

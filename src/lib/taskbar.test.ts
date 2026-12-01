@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateProgress } from "./taskbar";
+import { aggregateProgress, settleRun } from "./taskbar";
 import type { DownloadItem, DownloadStatus } from "./types";
 
 function item(
@@ -72,5 +72,56 @@ describe("aggregateProgress", () => {
     expect(aggregateProgress([item("done", "completed", 100)], new Set())).toBe(
       null,
     );
+  });
+});
+
+describe("settleRun", () => {
+  it("keeps finished ids while the batch still has work", () => {
+    const run = new Set(["done", "live", "waiting"]);
+    settleRun(run, [
+      item("done", "completed", 100),
+      item("live", "downloading", 50),
+      item("waiting", "queued", 0),
+    ]);
+
+    expect([...run].sort()).toEqual(["done", "live", "waiting"]);
+  });
+
+  it("clears the run when only finished or failed rows remain", () => {
+    const run = new Set(["done", "failed", "paused"]);
+    settleRun(run, [
+      item("done", "completed", 100),
+      item("failed", "failed", 0),
+      item("paused", "paused", 40),
+    ]);
+
+    // A paused row is still live, so the bar stays put for a resumable batch.
+    expect(run.size).toBe(3);
+
+    settleRun(run, [
+      item("done", "completed", 100),
+      item("failed", "failed", 0),
+      item("paused", "cancelled", 40),
+    ]);
+    expect(run.size).toBe(0);
+  });
+
+  it("drops ids whose rows were removed and extends with new work", () => {
+    const run = new Set(["gone", "live"]);
+    settleRun(run, [item("live", "downloading", 10)]);
+    expect([...run]).toEqual(["live"]);
+
+    run.add("added");
+    settleRun(run, [
+      item("live", "downloading", 10),
+      item("added", "queued", 0),
+    ]);
+    expect([...run].sort()).toEqual(["added", "live"]);
+  });
+
+  it("starts empty and stays empty when nothing is pending", () => {
+    const run = new Set<string>();
+    settleRun(run, [item("old", "completed", 100)]);
+    expect(run.size).toBe(0);
   });
 });
