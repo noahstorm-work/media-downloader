@@ -190,6 +190,8 @@ export interface AppSettings {
   closeToTray: boolean;
   /** Restart downloads that were running when the app last closed. */
   resumeOnLaunch: boolean;
+  /** Check GitHub for a newer release once at launch. */
+  autoCheckUpdates: boolean;
 }
 
 export interface EngineUpdate {

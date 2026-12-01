@@ -12,9 +12,11 @@ import {
   Sun,
 } from "lucide-react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { UpdateBanner } from "@/components/layout/UpdateBanner";
 import { cn } from "@/lib/utils";
 import { useDownloadStore } from "@/stores/downloadStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { useUpdateStore } from "@/stores/updateStore";
 import { useTheme } from "@/hooks/useTheme";
 import type { Theme } from "@/stores/themeStore";
 
@@ -57,6 +59,10 @@ export function AppShell() {
     ),
   );
   const { theme, setTheme } = useTheme();
+  const settingsLoaded = useSettingsStore((state) => state.loaded);
+  const autoCheckUpdates = useSettingsStore(
+    (state) => state.settings.autoCheckUpdates,
+  );
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -70,6 +76,13 @@ export function AppShell() {
       unlisten?.();
     };
   }, [startListener]);
+
+  // One quiet check per launch. It only asks GitHub for the manifest, so it
+  // stays cheap even when the app is opened many times a day.
+  useEffect(() => {
+    if (!settingsLoaded || !autoCheckUpdates) return;
+    void useUpdateStore.getState().check({ silent: true });
+  }, [settingsLoaded, autoCheckUpdates]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -196,6 +209,7 @@ export function AppShell() {
         tabIndex={-1}
         className="focus-visible:ring-ring flex-1 overflow-y-auto focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       >
+        <UpdateBanner />
         <ErrorBoundary>
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />

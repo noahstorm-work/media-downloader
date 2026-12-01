@@ -81,6 +81,7 @@ export async function installTauriMock(
         language: "en",
         closeToTray: false,
         resumeOnLaunch: true,
+        autoCheckUpdates: true,
       };
 
       for (let index = 0; index < completed; index += 1) {
@@ -247,6 +248,19 @@ export async function installTauriMock(
           version: "2026.11.27",
           message: "yt-dlp is up to date (2026.11.27)",
         }),
+        // Updates are opt-in in tests: a spec sets window.__mockUpdate before
+        // the app loads to make a release available.
+        check: () =>
+          (window as unknown as { __mockUpdate?: unknown }).__mockUpdate ??
+          null,
+        download: () => 1,
+        install: () => {
+          (
+            window as unknown as { __updateInstalled?: boolean }
+          ).__updateInstalled = true;
+          return null;
+        },
+        restart: () => null,
         fetch_metadata: () => ({ video }),
         cancel_fetch_metadata: () => null,
         open_path: (args) => {

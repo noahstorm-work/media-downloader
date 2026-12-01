@@ -38,6 +38,8 @@ powered by **yt-dlp**.
   light / dark / system theme and full i18n support (English today, more languages welcome).
 - One-click **yt-dlp update** in Settings, plus optional close-to-tray so downloads keep running
   when the window is hidden.
+- **In-app updates**: the app checks for a new release once at launch (or on demand in
+  Settings), downloads it when you ask, verifies the signature, and restarts into it.
 - Keyboard shortcuts: `Ctrl+1..4` switch tabs, `Ctrl+L` focuses the URL field.
 - Open source (MIT).
 
@@ -53,7 +55,9 @@ Grab the installer for your platform from the
 | Linux    | `.AppImage` or `.deb`                   |
 
 The installers are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will
-ask you to confirm the first launch.
+ask you to confirm the first launch. [INSTALL.md](INSTALL.md) walks through that prompt,
+shows how to verify the SHA-256 checksum and GitHub build provenance, and covers updating
+and uninstalling. From 0.3.0 on, the app can update itself from **Settings → Updates**.
 
 The app bundles its own Deno JS runtime but does **not** ship yt-dlp or ffmpeg. Install them
 and put them on your `PATH`, or drop the executables into the app's `bin` folder (Settings
@@ -116,6 +120,7 @@ pnpm tauri build
 | `pnpm format`            | Prettier                                           |
 | `pnpm typecheck`         | TypeScript type-check                              |
 | `pnpm test`              | Unit tests (Vitest)                                |
+| `pnpm test:scripts`      | Release tooling tests (Node test runner)           |
 | `pnpm test:e2e`          | End-to-end tests (Playwright, mocked Tauri bridge) |
 | `cmd /c build-check.bat` | `cargo check` with the MSVC environment            |
 | `cmd /c test-check.bat`  | `cargo test` with the MSVC environment             |
@@ -134,6 +139,7 @@ src/                     Frontend (React)
   features/              Home, Queue, Library, Settings
   stores/                Zustand stores (downloads, settings, theme)
   lib/                   Tauri bindings, types, helpers, i18n
+scripts/                 Release tooling (Deno fetch, checksums, update manifest)
 src-tauri/               Rust backend
   src/commands/          Tauri commands
   src/engine/            yt-dlp wrapper, download manager, organizer
@@ -146,3 +152,6 @@ tests/e2e/               Playwright UI tests with a mocked Tauri IPC bridge
 
 Downloading videos may be subject to the terms of service of the source site and
 copyright law. This tool is intended for personal, lawful use only.
+
+Security reports: see [SECURITY.md](SECURITY.md). Do not open a public issue for a
+vulnerability.

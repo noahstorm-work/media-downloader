@@ -255,6 +255,10 @@ pub struct AppSettings {
     /// false they are left paused until the user resumes them.
     #[serde(default = "default_true")]
     pub resume_on_launch: bool,
+    /// Check GitHub for a newer release once at launch. Manual checks in
+    /// Settings always work, even when this is off.
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
 }
 
 fn default_true() -> bool {
@@ -307,6 +311,7 @@ impl Default for AppSettings {
             language: "en".to_string(),
             close_to_tray: false,
             resume_on_launch: true,
+            auto_check_updates: true,
         }
     }
 }
@@ -370,6 +375,17 @@ mod event_tests {
         value.as_object_mut().unwrap().remove("resumeOnLaunch");
         let settings: AppSettings = serde_json::from_value(value).unwrap();
         assert!(settings.resume_on_launch);
+    }
+
+    #[test]
+    fn settings_saved_before_updates_still_load() {
+        // 0.2.x databases have no autoCheckUpdates key. Checking once at
+        // launch is the behaviour those users already expect from a desktop
+        // app, and manual checks are always available.
+        let mut value = serde_json::to_value(AppSettings::default()).unwrap();
+        value.as_object_mut().unwrap().remove("autoCheckUpdates");
+        let settings: AppSettings = serde_json::from_value(value).unwrap();
+        assert!(settings.auto_check_updates);
     }
 
     #[test]

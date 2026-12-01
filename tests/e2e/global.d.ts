@@ -10,6 +10,15 @@ declare global {
       outputPath?: string;
     }>;
     __emit: (payload: unknown) => void;
+    /** Set before the app loads to make the updater report a release. */
+    __mockUpdate?: {
+      rid: number;
+      currentVersion: string;
+      version: string;
+      body: string;
+      date: string;
+    } | null;
+    __updateInstalled?: boolean;
     __TAURI_INTERNALS__: {
       invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
       transformCallback: (callback: (event: unknown) => void) => number;

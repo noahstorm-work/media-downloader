@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in the app does not work
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please search existing issues first.
+        If the problem is a SmartScreen or Gatekeeper prompt, [INSTALL.md](https://github.com/noahstorm-work/media-downloader/blob/master/INSTALL.md) explains it.
+        For security problems, use [SECURITY.md](https://github.com/noahstorm-work/media-downloader/blob/master/SECURITY.md) instead of a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in the sidebar or under Settings → Updates.
+      placeholder: 0.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        1. Pasted this URL ...
+        2. Chose 1080p MP4 ...
+        3. The download stayed at 0% and the queue showed ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste the raw log from the queue row or the Download Doctor output.
+      render: text
+  - type: input
+    id: engine
+    attributes:
+      label: yt-dlp and ffmpeg versions
+      description: Settings → Engine shows both.
+      placeholder: yt-dlp 2026.11.27, ffmpeg 9.1

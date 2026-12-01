@@ -306,5 +306,30 @@
   "files": {
     "openFailed": "Could not open this location.",
     "revealFailed": "Could not open the folder."
+  },
+  "updates": {
+    "title": "Updates",
+    "current": "Version {{version}}",
+    "check": "Check for updates",
+    "checking": "Checking...",
+    "upToDate": "You're on the latest version.",
+    "available": "Version {{version}} is available",
+    "availableHint": "You are on {{current}}. Download it now and install when you are ready.",
+    "download": "Download update",
+    "downloading": "Downloading... {{percent}}%",
+    "downloadingUnknown": "Downloading...",
+    "downloadingLabel": "Update download progress",
+    "ready": "Version {{version}} is ready to install",
+    "readyHint": "The app restarts to finish installing.",
+    "install": "Install and restart",
+    "installing": "Installing... the app will restart.",
+    "error": "Could not check for updates.",
+    "retry": "Try again",
+    "auto": "Check for updates automatically",
+    "autoHint": "Checks once at launch. Nothing is downloaded until you ask.",
+    "signedHint": "Updates are signed by the publisher and verified before they are installed.",
+    "banner": "Version {{version}} is available.",
+    "review": "Review update",
+    "dismiss": "Dismiss update notice"
   }
 }

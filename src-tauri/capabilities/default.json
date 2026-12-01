@@ -10,6 +10,8 @@
     "opener:allow-open-path",
     "fs:default",
     "dialog:default",
-    "notification:default"
+    "notification:default",
+    "updater:default",
+    "process:allow-restart"
   ]
 }

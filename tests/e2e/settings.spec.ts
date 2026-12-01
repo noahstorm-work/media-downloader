@@ -109,3 +109,61 @@ test("saves the resume-on-launch preference", async ({ page }) => {
   );
   expect(saved?.resumeOnLaunch).toBe(false);
 });
+
+test("announces an update at launch and opens the update section", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__mockUpdate = {
+      rid: 7,
+      currentVersion: "0.3.0",
+      version: "0.3.1",
+      body: "Fixes and polish.",
+      date: "2026-12-01T00:00:00Z",
+    };
+  });
+
+  await page.goto("/");
+
+  const banner = page.getByText("Version 0.3.1 is available.", {
+    exact: true,
+  });
+  await expect(banner).toBeVisible();
+
+  await page.getByRole("button", { name: "Review update" }).click();
+  await expect(page).toHaveURL(/\/settings#updates$/);
+  await expect(page.getByRole("heading", { name: "Updates" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Dismiss update notice" }).click();
+  await expect(banner).toHaveCount(0);
+});
+
+test("downloads and installs an available update", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__mockUpdate = {
+      rid: 7,
+      currentVersion: "0.3.0",
+      version: "0.3.1",
+      body: "Fixes and polish.",
+      date: "2026-12-01T00:00:00Z",
+    };
+  });
+
+  await page.goto("/settings");
+
+  await expect(
+    page.getByText("Version 0.3.1 is available", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Fixes and polish.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Download update" }).click();
+  await expect(
+    page.getByText("Version 0.3.1 is ready to install"),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Install and restart" }).click();
+  await expect(
+    page.getByText("Installing... the app will restart."),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.__updateInstalled)).toBe(true);
+});

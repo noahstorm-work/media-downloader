@@ -24,6 +24,7 @@ export const FALLBACK_SETTINGS: AppSettings = {
   language: "en",
   closeToTray: false,
   resumeOnLaunch: true,
+  autoCheckUpdates: true,
 };
 
 let inflight: Promise<AppSettings> | null = null;

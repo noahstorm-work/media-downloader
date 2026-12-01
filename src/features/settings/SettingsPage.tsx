@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   ArrowUpCircle,
@@ -25,6 +25,7 @@ import {
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { Theme } from "@/stores/themeStore";
 import type { EngineStatus } from "@/lib/types";
+import { UpdatesSection } from "./UpdatesSection";
 
 const COOKIE_BROWSERS = [
   { value: "chrome", label: "Chrome" },
@@ -83,6 +84,7 @@ export function SettingsPage() {
   const [updateOutput, setUpdateOutput] = useState("");
   const { theme, setTheme } = useTheme();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const [helpOpen, setHelpOpen] = useState(
     () => searchParams.get("help") === "1",
   );
@@ -145,6 +147,12 @@ export function SettingsPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [save]);
+
+  // The update banner links here with #updates.
+  useEffect(() => {
+    if (!loaded || location.hash !== "#updates") return;
+    document.getElementById("updates")?.scrollIntoView({ block: "center" });
+  }, [loaded, location.hash]);
 
   // The Download Doctor links here with ?focus=cookies; wait for the form so
   // there is something to scroll to.
@@ -624,6 +632,11 @@ export function SettingsPage() {
           {t("settings.engineUpdateHint")}
         </p>
       </section>
+
+      <UpdatesSection
+        autoCheck={settings.autoCheckUpdates}
+        onAutoCheckChange={(value) => update("autoCheckUpdates", value)}
+      />
 
       {!dirty && (
         <div className="flex justify-end">

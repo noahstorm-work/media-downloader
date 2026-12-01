@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/noahstorm-work/media-downloader/security/advisories/new
+    about: Please report vulnerabilities privately, not as a public issue.
+  - name: Install, verify and update guide
+    url: https://github.com/noahstorm-work/media-downloader/blob/master/INSTALL.md
+    about: SmartScreen, Gatekeeper, SHA-256 checksums, provenance and in-app updates.

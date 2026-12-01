@@ -13,6 +13,9 @@ on:
 
 permissions:
   contents: write
+  # Required to publish build provenance for the installers.
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -20,18 +23,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: windows-latest
-            args: ""
+          - key: windows
+            platform: windows-latest
+            args: "--config src-tauri/tauri.updater.conf.json"
             deno_target: ""
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
+            bundle_dir: src-tauri/target/release/bundle
+          - key: macos-arm
+            platform: macos-latest
+            args: "--target aarch64-apple-darwin --config src-tauri/tauri.updater.conf.json"
             deno_target: "aarch64-apple-darwin"
-          - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
+            bundle_dir: src-tauri/target/aarch64-apple-darwin/release/bundle
+          - key: macos-intel
+            platform: macos-latest
+            args: "--target x86_64-apple-darwin --config src-tauri/tauri.updater.conf.json"
             deno_target: "x86_64-apple-darwin"
-          - platform: ubuntu-22.04
-            args: ""
+            bundle_dir: src-tauri/target/x86_64-apple-darwin/release/bundle
+          - key: linux
+            platform: ubuntu-22.04
+            args: "--config src-tauri/tauri.updater.conf.json"
             deno_target: ""
+            bundle_dir: src-tauri/target/release/bundle
 
     runs-on: ${{ matrix.platform }}
 
@@ -72,22 +83,101 @@ jobs:
       - name: Download the Deno sidecar
         run: pnpm fetch-deno
 
+      # tauri.updater.conf.json turns on updater artifacts, so this step also
+      # produces the .sig files and latest.json the updater consumes.
       - uses: tauri-apps/tauri-action@v0
+        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}
-          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Media Downloader {0}', github.ref_name) || '' }}
+          releaseName: ${{ (inputs.tag != '' || startsWith(github.ref, 'refs/tags/')) && format('Media Downloader {0}', inputs.tag || github.ref_name) || '' }}
           releaseBody: |
             Download the installer for your platform below.
 
             - **Windows** — `.msi` or `.exe` (NSIS)
             - **macOS** — `.dmg` (Apple Silicon and Intel)
-            - **Linux** — `.AppImage` or `.deb`
+            - **Linux** — `.AppImage`, `.deb` or `.rpm`
+
+            Installs from this release and later can update themselves from
+            **Settings → Updates**. On Linux, in-app updates need the AppImage;
+            if you installed the `.deb` or `.rpm`, download the new package
+            from this page instead. The build is unsigned, so the first launch
+            shows a SmartScreen or Gatekeeper prompt; see the install guide for
+            the one-time steps and for checking the SHA-256 sums.
 
             **Before your first download**, install yt-dlp, ffmpeg and ffprobe and make sure
             they are on your PATH (or drop them into the app's `bin` folder — Settings shows the
             exact path). The app bundles its own Deno JS runtime, so nothing else is needed.
           releaseDraft: true
           prerelease: false
+          # Point the generic windows-x86_64 entry at the recommended NSIS
+          # installer. Installer-specific keys are still written for both.
+          updaterJsonPreferNsis: true
           args: ${{ matrix.args }}
+
+      # Provenance lets anyone verify an installer came from this repository.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            ${{ matrix.bundle_dir }}/**/*.exe
+            ${{ matrix.bundle_dir }}/**/*.msi
+            ${{ matrix.bundle_dir }}/**/*.dmg
+            ${{ matrix.bundle_dir }}/**/*.app.tar.gz
+            ${{ matrix.bundle_dir }}/**/*.AppImage
+            ${{ matrix.bundle_dir }}/**/*.deb
+            ${{ matrix.bundle_dir }}/**/*.rpm
+
+      - name: Collect checksums
+        run: node scripts/checksums.mjs ${{ matrix.bundle_dir }} --out checksums-${{ matrix.key }}.txt
+
+      # Fails loudly if the updater manifest was not written, for example
+      # because the signing key secret is missing. The copy keeps one file per
+      # job, since tauri-action names every manifest latest.json.
+      - name: Collect release metadata
+        if: ${{ inputs.tag != '' || startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        run: |
+          test -f latest.json
+          cp latest.json "latest-${{ matrix.key }}.json"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.tag != '' || startsWith(github.ref, 'refs/tags/') }}
+        with:
+          name: release-meta-${{ matrix.key }}
+          path: |
+            checksums-${{ matrix.key }}.txt
+            latest-${{ matrix.key }}.json
+          if-no-files-found: error
+
+  finalize:
+    needs: build
+    if: ${{ inputs.tag != '' || startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-meta-*
+          path: meta
+          merge-multiple: true
+
+      # Refuses to publish if any platform is missing from the manifest.
+      - name: Merge the updater manifest
+        run: |
+          node scripts/latest-json.mjs meta \
+            --out latest.json \
+            --expect-version "$(node -p 'require("./package.json").version')"
+
+      - name: Write SHA-256 checksums
+        run: cat meta/checksums-*.txt | sort -k2 > SHA256SUMS.txt
+
+      - name: Upload release metadata
+        run: gh release upload "$TAG" latest.json SHA256SUMS.txt --clobber
