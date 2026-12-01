@@ -77,7 +77,7 @@ one click.
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) 20+
+- [Node.js](https://nodejs.org/) 22+
 - [Rust](https://rustup.rs/) stable (MSVC toolchain on Windows)
 - On Windows: Visual Studio C++ Build Tools
 - On Linux: `libwebkit2gtk-4.1-dev libgtk-3-dev libappindicator3-dev librsvg2-dev patchelf`

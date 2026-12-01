@@ -132,19 +132,38 @@ async function main() {
 
   const url = `${RELEASE_URL}/${asset}`;
   console.log(`Downloading Deno ${DENO_VERSION} for ${triple}...`);
-  const zip = await download(url);
 
-  // Deno publishes the checksum either as `<hash>  <file>` or as a
-  // certutil-style listing ("Hash : <HASH>"), so pick the first SHA-256 token.
-  const checksumFile = (await download(`${url}.sha256sum`)).toString("utf8");
-  const expected = checksumFile.match(/\b[0-9a-f]{64}\b/i)?.[0]?.toLowerCase();
-  if (!expected) {
-    throw new Error(`No SHA-256 checksum found for ${asset}`);
+  // A CDN edge can occasionally serve a truncated or stale zip. Retry with a
+  // fresh download rather than failing the whole build on one bad response.
+  const attempts = 3;
+  let zip;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const candidate = await download(url);
+    // Deno publishes the checksum either as `<hash>  <file>` or as a
+    // certutil-style listing ("Hash : <HASH>"), so pick the first SHA-256 token.
+    const checksumFile = (await download(`${url}.sha256sum`)).toString("utf8");
+    const expected = checksumFile
+      .match(/\b[0-9a-f]{64}\b/i)?.[0]
+      ?.toLowerCase();
+    if (!expected) {
+      throw new Error(`No SHA-256 checksum found for ${asset}`);
+    }
+    const actual = createHash("sha256").update(candidate).digest("hex");
+    if (expected === actual) {
+      zip = candidate;
+      break;
+    }
+    console.warn(
+      `Checksum mismatch for ${asset} (attempt ${attempt}/${attempts}, ` +
+        `${candidate.length} bytes): expected ${expected}, got ${actual}`,
+    );
+    if (attempt < attempts) {
+      await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+    }
   }
-  const actual = createHash("sha256").update(zip).digest("hex");
-  if (expected !== actual) {
+  if (!zip) {
     throw new Error(
-      `Checksum mismatch for ${asset}: expected ${expected}, got ${actual}`,
+      `Checksum mismatch for ${asset} after ${attempts} attempts`,
     );
   }
 
