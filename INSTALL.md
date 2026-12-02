@@ -120,9 +120,10 @@ Media Downloader 0.3.0 and later update themselves:
   they are installed, even though the installers themselves are not
   OS-signed. The public key is in
   [`src-tauri/tauri.conf.json`](src-tauri/tauri.conf.json).
-- On Linux, in-app updates work with the **AppImage**. If you installed the
-  `.deb` or `.rpm`, install the new package from the release page instead;
-  your library and settings are kept either way.
+- On Linux, in-app updates work for the **AppImage**, `.deb` and `.rpm`
+  builds. Package installs may ask for your password through PolicyKit
+  (`pkexec`); if that is not available on your system, install the new package
+  from the release page instead. Your library and settings are kept either way.
 - Turn the launch check off in **Settings → Updates** if you prefer to update
   manually. Manual checks always work.
 

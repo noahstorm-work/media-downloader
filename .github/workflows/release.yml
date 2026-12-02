@@ -102,11 +102,10 @@ jobs:
             - **Linux** — `.AppImage`, `.deb` or `.rpm`
 
             Installs from this release and later can update themselves from
-            **Settings → Updates**. On Linux, in-app updates need the AppImage;
-            if you installed the `.deb` or `.rpm`, download the new package
-            from this page instead. The build is unsigned, so the first launch
-            shows a SmartScreen or Gatekeeper prompt; see the install guide for
-            the one-time steps and for checking the SHA-256 sums.
+            **Settings → Updates**. On Linux, package installs may ask for your
+            password. The build is unsigned, so the first launch shows a
+            SmartScreen or Gatekeeper prompt; see the install guide for the
+            one-time steps and for checking the SHA-256 sums.
 
             **Before your first download**, install yt-dlp, ffmpeg and ffprobe and make sure
             they are on your PATH (or drop them into the app's `bin` folder — Settings shows the
