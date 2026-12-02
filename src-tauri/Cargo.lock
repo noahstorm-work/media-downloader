@@ -2287,8 +2287,10 @@ name = "media_downloader"
 version = "0.3.1"
 dependencies = [
  "anyhow",
+ "base64 0.23.1",
  "chrono",
  "dirs 6.0.0",
+ "minisign-verify",
  "parking_lot",
  "regex",
  "rusqlite",

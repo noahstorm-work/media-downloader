@@ -122,9 +122,16 @@ the previous version on each platform and update from **Settings -> Updates**:
 - Linux: use the AppImage, plus a `.deb` or `.rpm` if package installs changed.
 
 Check that the app restarts into the new version, the library and queue are
-intact, and no second instance or tray icon appears. A tamper check is worth
-doing once per updater change: flip one byte in a downloaded package and
-confirm the app refuses to install it.
+intact, and no second instance or tray icon appears.
+
+A tamper check is worth doing once per updater change. The updater verifies the
+signature before it installs, so a modified package cannot run. The ignored
+integration test downloads the published package and proves it: the original
+verifies, and one flipped byte is rejected.
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --test update_signature -- --ignored --nocapture
+```
 
 ## If a release is bad
 
