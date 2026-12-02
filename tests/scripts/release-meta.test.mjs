@@ -13,6 +13,9 @@ import {
   checksumLines,
   findReleaseFiles,
   isReleaseAsset,
+  releaseAssetName,
+  releaseAssets,
+  sumsFromAssets,
 } from "../../scripts/checksums.mjs";
 
 const tempDirs = [];
@@ -126,6 +129,62 @@ describe("validateManifest", () => {
   });
 });
 
+describe("sumsFromAssets", () => {
+  const digest = (fill) => `sha256:${fill.repeat(64)}`;
+
+  function assets() {
+    return [
+      { name: "Media.Downloader_0.3.0_x64-setup.exe", digest: digest("a") },
+      { name: "Media.Downloader_0.3.0_x64_en-US.msi", digest: digest("b") },
+      { name: "Media.Downloader_0.3.0_aarch64.dmg", digest: digest("c") },
+      { name: "Media.Downloader_0.3.0_amd64.AppImage", digest: digest("d") },
+      { name: "Media.Downloader_0.3.0_amd64.deb", digest: digest("e") },
+      { name: "Media.Downloader-0.3.0-1.x86_64.rpm", digest: digest("f") },
+      { name: "Media.Downloader_0.3.0_x64-setup.exe.sig", digest: digest("1") },
+      { name: "Media.Downloader_x64.app.tar.gz", digest: digest("2") },
+      { name: "latest.json", digest: digest("3") },
+      { name: "SHA256SUMS.txt", digest: digest("4") },
+    ];
+  }
+
+  it("picks the release by tag, including a draft", () => {
+    const releases = [
+      { tag_name: "v0.2.1", assets: [] },
+      { tag_name: "v0.3.0", draft: true, assets: assets() },
+    ];
+    assert.equal(releaseAssets(releases, "v0.3.0").length, assets().length);
+    assert.throws(() => releaseAssets(releases, "v9"), /No release found/);
+  });
+
+  it("describes only the downloads with GitHub's own digests", () => {
+    const lines = sumsFromAssets(assets());
+    assert.equal(lines.length, 6);
+    assert.deepEqual(
+      lines.map((line) => line.split("  ")[1]),
+      [
+        "Media.Downloader-0.3.0-1.x86_64.rpm",
+        "Media.Downloader_0.3.0_aarch64.dmg",
+        "Media.Downloader_0.3.0_amd64.AppImage",
+        "Media.Downloader_0.3.0_amd64.deb",
+        "Media.Downloader_0.3.0_x64-setup.exe",
+        "Media.Downloader_0.3.0_x64_en-US.msi",
+      ].sort(),
+    );
+    assert.ok(lines[0].startsWith(`${"f".repeat(64)}  `));
+  });
+
+  it("refuses an asset without a digest", () => {
+    const broken = assets();
+    delete broken[0].digest;
+    assert.throws(() => sumsFromAssets(broken), /no SHA-256 digest/);
+  });
+
+  it("refuses a platform that was never uploaded", () => {
+    const partial = assets().filter((asset) => !asset.name.endsWith(".rpm"));
+    assert.throws(() => sumsFromAssets(partial), /.rpm/);
+  });
+});
+
 describe("readManifests", () => {
   it("reads json files but never the output file", () => {
     const dir = tempDir();
@@ -152,6 +211,31 @@ describe("checksums", () => {
     assert.ok(isReleaseAsset("Media.Downloader_0.3.0_amd64.AppImage"));
     assert.ok(!isReleaseAsset("Media.Downloader_0.3.0_x64-setup.exe.sig"));
     assert.ok(!isReleaseAsset("latest.json"));
+  });
+
+  it("uses the name GitHub gives the uploaded asset", () => {
+    const dir = tempDir();
+    fs.writeFileSync(
+      path.join(dir, "Media Downloader_0.3.0_x64-setup.exe"),
+      "installer",
+    );
+
+    const lines = checksumLines(findReleaseFiles(dir));
+    assert.equal(
+      lines[0],
+      `${createHash("sha256").update("installer").digest("hex")}  Media.Downloader_0.3.0_x64-setup.exe`,
+    );
+    assert.equal(
+      releaseAssetName("Media Downloader_0.3.0_x64_en-US.msi"),
+      "Media.Downloader_0.3.0_x64_en-US.msi",
+    );
+  });
+
+  it("refuses two files that would share an asset name", () => {
+    const dir = tempDir();
+    const file = path.join(dir, "Media Downloader.app.tar.gz");
+    fs.writeFileSync(file, "arm");
+    assert.throws(() => checksumLines([file, file]), /would be uploaded as/);
   });
 
   it("hashes installers in a stable order and skips .app bundles", () => {

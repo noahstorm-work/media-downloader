@@ -136,9 +136,6 @@ jobs:
             ${{ matrix.bundle_dir }}/**/*.deb
             ${{ matrix.bundle_dir }}/**/*.rpm
 
-      - name: Collect checksums
-        run: node scripts/checksums.mjs ${{ matrix.bundle_dir }} --out checksums-${{ matrix.key }}.txt
-
       # Fails loudly if the updater manifest was not written, for example
       # because the signing key secret is missing. The copy keeps one file per
       # job, since tauri-action names every manifest latest.json.
@@ -153,9 +150,7 @@ jobs:
         if: ${{ inputs.tag != '' || startsWith(github.ref, 'refs/tags/') }}
         with:
           name: release-meta-${{ matrix.key }}
-          path: |
-            checksums-${{ matrix.key }}.txt
-            latest-${{ matrix.key }}.json
+          path: latest-${{ matrix.key }}.json
           if-no-files-found: error
 
   finalize:
@@ -181,8 +176,13 @@ jobs:
             --out latest.json \
             --expect-version "$(node -p 'require("./package.json").version')"
 
+      # The sums come from the digests GitHub computed at upload time, so the
+      # names and bytes always match the files on the release page. Drafts only
+      # appear in the releases list, not in the by-tag endpoint.
       - name: Write SHA-256 checksums
-        run: cat meta/checksums-*.txt | sort -k2 > SHA256SUMS.txt
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          node scripts/checksums.mjs --releases releases.json --tag "$TAG" --out SHA256SUMS.txt
 
       - name: Upload release metadata
         run: gh release upload "$TAG" latest.json SHA256SUMS.txt --clobber
