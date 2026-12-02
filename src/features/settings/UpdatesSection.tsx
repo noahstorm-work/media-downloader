@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { Download, RefreshCw, RotateCw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -133,14 +134,24 @@ export function UpdatesSection({
           {error && (
             <p className="text-muted-foreground text-xs break-words">{error}</p>
           )}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void check()}
-          >
-            {t("updates.retry")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void check()}
+            >
+              {t("updates.retry")}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => void invoke("open_releases_page")}
+            >
+              <Download /> {t("updates.downloadManually")}
+            </Button>
+          </div>
         </div>
       )}
 

@@ -18,3 +18,14 @@ pub fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
         .reveal_item_in_dir(path)
         .map_err(|err| err.to_string())
 }
+
+/// Open the latest release page, so a failed update still has a way forward.
+#[tauri::command]
+pub fn open_releases_page(app: AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url(
+            "https://github.com/noahstorm-work/media-downloader/releases/latest",
+            None::<&str>,
+        )
+        .map_err(|err| err.to_string())
+}

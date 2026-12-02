@@ -167,3 +167,28 @@ test("downloads and installs an available update", async ({ page }) => {
   ).toBeVisible();
   expect(await page.evaluate(() => window.__updateInstalled)).toBe(true);
 });
+
+test("offers the release page when an update check fails", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __mockUpdateError?: boolean }).__mockUpdateError =
+      true;
+  });
+
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Check for updates" }).click();
+
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not check for updates.",
+  );
+  await page
+    .getByRole("button", { name: "Get the installer from the releases page" })
+    .click();
+
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __openedReleasesPage?: boolean })
+          .__openedReleasesPage,
+    ),
+  ).toBe(true);
+});

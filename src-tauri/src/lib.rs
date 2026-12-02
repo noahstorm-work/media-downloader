@@ -97,6 +97,7 @@ pub fn run() {
             commands::cancel_fetch_metadata,
             commands::open_path,
             commands::reveal_path,
+            commands::open_releases_page,
             commands::queue_download,
             commands::queue_playlist,
             commands::get_downloads,

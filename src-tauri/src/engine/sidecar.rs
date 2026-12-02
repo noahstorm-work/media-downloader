@@ -26,6 +26,65 @@ pub fn exe_dir() -> Option<PathBuf> {
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
 }
 
+/// Well-known install locations that a GUI app may not inherit in PATH.
+///
+/// macOS starts apps from Finder with a minimal PATH, so Homebrew's
+/// /opt/homebrew/bin is invisible even after "brew install ffmpeg" worked in
+/// the terminal. The same applies to winget, scoop and user-local installs on
+/// the other platforms.
+pub fn fallback_bin_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+
+    if cfg!(target_os = "macos") {
+        dirs.extend(
+            ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"]
+                .into_iter()
+                .map(PathBuf::from),
+        );
+    } else if cfg!(target_os = "linux") {
+        dirs.extend(
+            [
+                "/usr/local/bin",
+                "/snap/bin",
+                "/var/lib/flatpak/exports/bin",
+            ]
+            .into_iter()
+            .map(PathBuf::from),
+        );
+    } else if cfg!(target_os = "windows") {
+        if let Some(local) = dirs::data_local_dir() {
+            dirs.push(local.join("Microsoft").join("WinGet").join("Links"));
+        }
+        if let Some(home) = dirs::home_dir() {
+            dirs.push(home.join("scoop").join("shims"));
+        }
+        dirs.push(PathBuf::from(r"C:\ProgramData\chocolatey\bin"));
+    }
+
+    if let Some(home) = dirs::home_dir() {
+        dirs.push(home.join(".local").join("bin"));
+        dirs.push(home.join("bin"));
+    }
+
+    dirs
+}
+
+/// PATH entries first, then the well-known install locations.
+pub fn search_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|paths| std::env::split_paths(&paths).collect())
+        .unwrap_or_default();
+    dirs.extend(fallback_bin_dirs());
+    dirs
+}
+
+/// The first directory that contains the binary.
+fn find_in(dirs: &[PathBuf], exe: &str) -> Option<PathBuf> {
+    dirs.iter()
+        .map(|dir| dir.join(exe))
+        .find(|candidate| candidate.is_file())
+}
+
 /// Resolve an external binary by name, preferring bundled copies over PATH.
 pub fn find_binary(app: &AppHandle, name: &str) -> Option<PathBuf> {
     let exe = format!("{}{}", name, std::env::consts::EXE_SUFFIX);
@@ -41,16 +100,7 @@ pub fn find_binary(app: &AppHandle, name: &str) -> Option<PathBuf> {
         }
     }
 
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join(&exe);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-
-    None
+    find_in(&search_dirs(), &exe)
 }
 
 /// Prefer Deno for yt-dlp's signature solving, but fall back to Node.js.
@@ -73,4 +123,54 @@ pub struct EngineStatus {
     pub yt_dlp_version: Option<String>,
     pub ffmpeg_version: Option<String>,
     pub js_runtime_version: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn temp_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("md-sidecar-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[test]
+    fn finds_a_binary_in_a_later_directory() {
+        let dir = temp_dir();
+        let exe = format!("yt-dlp{}", std::env::consts::EXE_SUFFIX);
+        let file = dir.join(&exe);
+        fs::write(&file, b"binary").expect("write binary");
+
+        let found = find_in(&[dir.join("missing"), dir.clone()], &exe);
+        assert_eq!(found, Some(file));
+
+        fs::remove_dir_all(dir).expect("remove temp dir");
+    }
+
+    #[test]
+    fn does_not_invent_a_missing_binary() {
+        let dir = temp_dir();
+        let exe = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
+        assert_eq!(find_in(&[dir.clone()], &exe), None);
+        fs::remove_dir_all(dir).expect("remove temp dir");
+    }
+
+    #[test]
+    fn fallback_dirs_cover_user_and_package_manager_installs() {
+        let dirs = fallback_bin_dirs();
+        if let Some(home) = dirs::home_dir() {
+            assert!(dirs.contains(&home.join(".local").join("bin")));
+        }
+
+        #[cfg(target_os = "macos")]
+        assert!(dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
+        #[cfg(target_os = "windows")]
+        if let Some(local) = dirs::data_local_dir() {
+            assert!(dirs.contains(&local.join("Microsoft").join("WinGet").join("Links")));
+        }
+        #[cfg(target_os = "linux")]
+        assert!(dirs.contains(&PathBuf::from("/snap/bin")));
+    }
 }

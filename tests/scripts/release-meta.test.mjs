@@ -17,6 +17,13 @@ import {
   releaseAssets,
   sumsFromAssets,
 } from "../../scripts/checksums.mjs";
+import {
+  decodeSignatureKeyId,
+  keyIdOfPublicKey,
+  parseSums,
+  validateChecksums,
+  verifyRelease,
+} from "../../scripts/verify-release.mjs";
 
 const tempDirs = [];
 
@@ -261,5 +268,149 @@ describe("checksums", () => {
       lines[1],
       `${createHash("sha256").update("bravo").digest("hex")}  b.exe`,
     );
+  });
+});
+
+const KEY_ID = "1bf616b33a99454a";
+
+/** A minisign-shaped signature, exactly how the updater stores it. */
+function signature(keyId = KEY_ID) {
+  const blob = Buffer.alloc(74);
+  blob.write("ED");
+  Buffer.from(keyId, "hex").copy(blob, 2);
+  const text = `untrusted comment: signature from tauri secret key
+${blob.toString("base64")}
+trusted comment: timestamp:0\tfile:x
+${"A".repeat(88)}
+`;
+  return Buffer.from(text).toString("base64");
+}
+
+function publicKey(keyId = KEY_ID) {
+  const blob = Buffer.alloc(42);
+  blob.write("Ed");
+  Buffer.from(keyId, "hex").copy(blob, 2);
+  const text = `untrusted comment: minisign public key
+${blob.toString("base64")}
+`;
+  return Buffer.from(text).toString("base64");
+}
+
+function releaseAssetsFor(tag) {
+  const url = (name) =>
+    `https://github.com/owner/repo/releases/download/${tag}/${name}`;
+  const names = [
+    "Media.Downloader_0.3.0_x64-setup.exe",
+    "Media.Downloader_0.3.0_x64_en-US.msi",
+    "Media.Downloader_0.3.0_aarch64.dmg",
+    "Media.Downloader_0.3.0_amd64.AppImage",
+    "Media.Downloader_0.3.0_amd64.deb",
+    "Media.Downloader-0.3.0-1.x86_64.rpm",
+  ];
+  return names.map((name, index) => ({
+    name,
+    url: url(name),
+    digest: `sha256:${String(index + 1).repeat(64)}`,
+  }));
+}
+
+function signedManifest(assets, tag = "v0.3.0") {
+  const url = (name) =>
+    `https://github.com/owner/repo/releases/download/${tag}/${name}`;
+  return {
+    version: tag.replace(/^v/, ""),
+    notes: "Notes",
+    pub_date: "2026-12-01T00:00:00Z",
+    platforms: {
+      "windows-x86_64": { url: url(assets[0].name), signature: signature() },
+      "darwin-aarch64": { url: url(assets[2].name), signature: signature() },
+      "darwin-x86_64": { url: url(assets[2].name), signature: signature() },
+      "linux-x86_64": { url: url(assets[3].name), signature: signature() },
+    },
+  };
+}
+
+function publishedRelease(assets, tag = "v0.3.0") {
+  return {
+    tag_name: tag,
+    draft: false,
+    prerelease: false,
+    assets: [
+      ...assets,
+      { name: "latest.json", digest: `sha256:${"a".repeat(64)}` },
+      { name: "SHA256SUMS.txt", digest: `sha256:${"b".repeat(64)}` },
+    ],
+  };
+}
+
+describe("verifyRelease", () => {
+  it("reads the key id from the signature and the public key", () => {
+    assert.equal(decodeSignatureKeyId(signature()), KEY_ID);
+    assert.equal(keyIdOfPublicKey(publicKey()), KEY_ID);
+    assert.throws(() => decodeSignatureKeyId("not base64"), /malformed/);
+  });
+
+  it("accepts a release whose manifest, signatures and sums agree", () => {
+    const assets = releaseAssetsFor("v0.3.0");
+    const sumsText = `${sumsFromAssets(assets).join("\n")}\n`;
+    const release = publishedRelease(assets);
+
+    assert.deepEqual(
+      verifyRelease({
+        release,
+        manifest: signedManifest(assets),
+        sumsText,
+        pubkey: publicKey(),
+        repo: "owner/repo",
+        tag: "v0.3.0",
+        version: "0.3.0",
+      }),
+      [],
+    );
+  });
+
+  it("reports a draft, a signature from another key and a wrong URL together", () => {
+    const assets = releaseAssetsFor("v0.3.0");
+    const manifest = signedManifest(assets);
+    manifest.platforms["linux-x86_64"] = {
+      url: "https://github.com/other/repo/releases/download/v0.3.0/x.AppImage",
+      signature: signature("ffffffffffffffff"),
+    };
+
+    const problems = verifyRelease({
+      release: { ...publishedRelease(assets), draft: true },
+      manifest,
+      sumsText: `${sumsFromAssets(assets).join("\n")}\n`,
+      pubkey: publicKey(),
+      repo: "owner/repo",
+      tag: "v0.3.0",
+      version: "0.3.0",
+    });
+
+    assert.ok(problems.some((problem) => problem.includes("draft")));
+    assert.ok(problems.some((problem) => problem.includes("different key")));
+    assert.ok(problems.some((problem) => problem.includes("does not point")));
+  });
+
+  it("rejects a checksum file that does not match the assets", () => {
+    const assets = releaseAssetsFor("v0.3.0");
+    const lines = sumsFromAssets(assets);
+    const problems = validateChecksums(
+      `${lines.slice(1).join("\n")}\n`,
+      assets,
+    );
+    assert.ok(problems.some((problem) => problem.includes("missing")));
+
+    const sums = parseSums(`${lines.join("\n")}\n`);
+    sums.set(assets[0].name, "0".repeat(64));
+    const wrong = [...sums.entries()]
+      .map(([name, hash]) => `${hash}  ${name}`)
+      .join("\n");
+    assert.ok(
+      validateChecksums(`${wrong}\n`, assets).some((problem) =>
+        problem.includes("wrong hash"),
+      ),
+    );
+    assert.throws(() => parseSums("deadbeef  file.exe"), /Malformed/);
   });
 });

@@ -330,6 +330,7 @@
     "signedHint": "Updates are signed by the publisher and verified before they are installed.",
     "banner": "Version {{version}} is available.",
     "review": "Review update",
-    "dismiss": "Dismiss update notice"
+    "dismiss": "Dismiss update notice",
+    "downloadManually": "Get the installer from the releases page"
   }
 }

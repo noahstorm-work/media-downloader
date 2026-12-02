@@ -1,0 +1,139 @@
+# Releasing
+
+Every release is a product: signed, checksummed, attested, and verified after
+publishing. This is the short version of the process.
+
+## Before you start
+
+- `master` is clean and CI is green on the commit you are about to tag.
+- The updater signing key and password are in the repository secrets
+  (`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). A
+  backup of the private key and its password lives outside the repository.
+- You have the release notes ready. They become the GitHub release body and the
+  notes shown in the in-app update card.
+
+## 1. Bump the version
+
+The version lives in four places and they must agree:
+
+- `package.json`
+- `src-tauri/Cargo.toml`
+- `src-tauri/Cargo.lock` (`media_downloader`)
+- `src-tauri/tauri.conf.json`
+
+```bash
+grep -n '"version"' package.json src-tauri/tauri.conf.json
+grep -n -A1 '^name = "media_downloader"' src-tauri/Cargo.lock
+```
+
+## 2. Check it locally
+
+```bash
+pnpm format:check
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm test:scripts
+pnpm test:e2e
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+Network-dependent Rust tests are ignored by design. If you touched the updater
+or the release workflow, also run a local build:
+
+```bash
+pnpm tauri build
+```
+
+That build is unsigned and has no updater artifacts; that is expected.
+
+## 3. Tag and push
+
+```bash
+git add -A
+git commit -m "Release 0.3.1"
+git push origin master
+git tag v0.3.1
+git push origin v0.3.1
+```
+
+The tag starts `.github/workflows/release.yml`. It builds Windows, Linux,
+Apple Silicon, and Intel macOS in parallel, signs the update packages, attests
+the installers, merges `latest.json`, writes `SHA256SUMS.txt`, and creates a
+**draft** release.
+
+Watch it with:
+
+```bash
+gh run list --workflow=release.yml --limit 1
+gh run watch
+```
+
+`finalize` fails loudly when a platform is missing from the manifest, when a
+download type was not uploaded, or when GitHub reports no digest for an asset.
+Fix the cause and re-run the failed jobs; `gh release upload --clobber` keeps
+the metadata current.
+
+## 4. Verify the draft
+
+Before publishing, check the draft with the same eyes a user would:
+
+```bash
+gh release view v0.3.1 --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
+```
+
+The draft must contain, for every platform, the installer, its `.sig`, and the
+macOS `.app.tar.gz` updater archive for both architectures, plus `latest.json`
+and `SHA256SUMS.txt`.
+
+## 5. Publish
+
+```bash
+gh release edit v0.3.1 --draft=false
+```
+
+Publishing is what makes `/releases/latest/download/latest.json` resolve, and
+that URL is what the updater reads. Users on 0.3.0 and later see the update on
+their next check.
+
+## 6. Verify the published release
+
+```bash
+pnpm verify:release --tag v0.3.1
+```
+
+The script downloads the public manifest and checksum file and confirms:
+
+- the release is published (not a draft or prerelease) and the tag matches,
+- `latest.json` has every required platform and a valid HTTPS asset URL,
+- every signature was made with the key embedded in the app,
+- `SHA256SUMS.txt` matches the digests GitHub reports for the installers.
+
+It prints every problem at once and exits non-zero if anything is wrong.
+
+## 7. Rehearse the update (updater releases)
+
+The release pipeline proves that packages are signed; it does not prove that an
+installed app can replace itself. For releases that change the updater, install
+the previous version on each platform and update from **Settings -> Updates**:
+
+- Windows: install the 0.3.0 NSIS package, then update to 0.3.1.
+- macOS: install the 0.3.0 `.dmg`, move the app to `/Applications`, then update.
+- Linux: use the AppImage, plus a `.deb` or `.rpm` if package installs changed.
+
+Check that the app restarts into the new version, the library and queue are
+intact, and no second instance or tray icon appears. A tamper check is worth
+doing once per updater change: flip one byte in a downloaded package and
+confirm the app refuses to install it.
+
+## If a release is bad
+
+- If the manifest or checksums are wrong, fix the metadata and re-upload with
+  `gh release upload <tag> ... --clobber`, then re-run `pnpm verify:release`.
+- If the build itself is broken, publish a patch release. Do not move a tag
+  that users may already have installed.
+- If the updater would send users to a broken build, mark the release as a
+  prerelease so `/releases/latest` falls back to the previous release. That
+  stops new updates but does not downgrade anyone who already installed.
+- Never delete the signing key. Losing it means every installed app has to be
+  replaced by hand.

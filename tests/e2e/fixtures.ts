@@ -250,9 +250,14 @@ export async function installTauriMock(
         }),
         // Updates are opt-in in tests: a spec sets window.__mockUpdate before
         // the app loads to make a release available.
-        check: () =>
-          (window as unknown as { __mockUpdate?: unknown }).__mockUpdate ??
-          null,
+        check: () => {
+          const state = window as unknown as {
+            __mockUpdate?: unknown;
+            __mockUpdateError?: boolean;
+          };
+          if (state.__mockUpdateError) throw new Error("network is down");
+          return state.__mockUpdate ?? null;
+        },
         download: () => 1,
         install: () => {
           (
@@ -272,6 +277,12 @@ export async function installTauriMock(
           return null;
         },
         reveal_path: () => null,
+        open_releases_page: () => {
+          (
+            window as unknown as { __openedReleasesPage?: boolean }
+          ).__openedReleasesPage = true;
+          return null;
+        },
         queue_download: () => {
           const item: MockDownload = {
             id: `item-${nextId}`,
