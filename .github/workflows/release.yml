@@ -27,21 +27,27 @@ jobs:
             platform: windows-latest
             args: "--config src-tauri/tauri.updater.conf.json"
             deno_target: ""
+            rust_targets: ""
             bundle_dir: src-tauri/target/release/bundle
           - key: macos-arm
             platform: macos-latest
             args: "--target aarch64-apple-darwin --config src-tauri/tauri.updater.conf.json"
             deno_target: "aarch64-apple-darwin"
+            rust_targets: "aarch64-apple-darwin"
             bundle_dir: src-tauri/target/aarch64-apple-darwin/release/bundle
+          # macos-latest is Apple Silicon. Build Intel natively on the x64
+          # runner instead of cross-compiling inside the arm64 queue.
           - key: macos-intel
-            platform: macos-latest
-            args: "--target x86_64-apple-darwin --config src-tauri/tauri.updater.conf.json"
-            deno_target: "x86_64-apple-darwin"
-            bundle_dir: src-tauri/target/x86_64-apple-darwin/release/bundle
+            platform: macos-15-intel
+            args: "--config src-tauri/tauri.updater.conf.json"
+            deno_target: ""
+            rust_targets: ""
+            bundle_dir: src-tauri/target/release/bundle
           - key: linux
             platform: ubuntu-22.04
             args: "--config src-tauri/tauri.updater.conf.json"
             deno_target: ""
+            rust_targets: ""
             bundle_dir: src-tauri/target/release/bundle
 
     runs-on: ${{ matrix.platform }}
@@ -71,7 +77,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && (contains(matrix.args, 'aarch64') && 'aarch64-apple-darwin' || 'x86_64-apple-darwin') || '' }}
+          targets: ${{ matrix.rust_targets }}
 
       - uses: swatinem/rust-cache@v2
         with:
