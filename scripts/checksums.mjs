@@ -9,12 +9,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** Files a user actually downloads. Signatures and metadata are excluded. */
+/**
+ * Files a user actually downloads. Signatures, metadata and the macOS updater
+ * archive are excluded. tauri-action renames the updater archive per
+ * architecture when it uploads it, so hashing the local basename would produce
+ * two lines with the same name that match neither release asset. The updater
+ * verifies those archives with their .sig files instead.
+ */
 export const RELEASE_EXTENSIONS = [
   ".exe",
   ".msi",
   ".dmg",
-  ".app.tar.gz",
   ".AppImage",
   ".deb",
   ".rpm",

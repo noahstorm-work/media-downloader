@@ -146,7 +146,9 @@ describe("readManifests", () => {
 describe("checksums", () => {
   it("knows which files a user downloads", () => {
     assert.ok(isReleaseAsset("Media.Downloader_0.3.0_x64-setup.exe"));
-    assert.ok(isReleaseAsset("Media.Downloader_x64.app.tar.gz"));
+    // The updater archive is renamed per architecture on upload, so it has no
+    // stable file name to check against here.
+    assert.ok(!isReleaseAsset("Media.Downloader_x64.app.tar.gz"));
     assert.ok(isReleaseAsset("Media.Downloader_0.3.0_amd64.AppImage"));
     assert.ok(!isReleaseAsset("Media.Downloader_0.3.0_x64-setup.exe.sig"));
     assert.ok(!isReleaseAsset("latest.json"));
