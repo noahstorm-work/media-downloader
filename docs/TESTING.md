@@ -76,8 +76,16 @@ $env:MD_APP_EXE = "C:\Users\me\AppData\Local\Media Downloader\media_downloader.e
 $env:MD_DB = "$env:APPDATA\io.github.noahstorm-work.media-downloader\media-downloader.db"
 $env:MD_DOWNLOAD_DIR = "C:\scratch\media-downloader-resume"
 $env:MD_KILL_BYTES = "800000"
+# Optional: force a two-stream video download instead of the remembered format.
+$env:MD_VIDEO = "1"
+$env:MD_QUALITY = "144"
 node scripts/dev/resume-check.mjs "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
 ```
+
+Without `MD_VIDEO`, the rehearsal uses whatever video/audio choice the app
+last remembered. `MD_VIDEO=1` sets that choice to video and `MD_QUALITY`
+picks the height (default `144`, which keeps the run short); it changes the
+remembered choice, so restore it afterwards if the machine is a real profile.
 
 The script refuses to run when the configured download folder is not the one
 passed in, when the queue already has queued or running work, or when no
@@ -104,10 +112,20 @@ restore the database backup and the original download folder.
 
 ### Result recorded for 0.3.1 (Windows)
 
+Audio-only run:
+
 - Killed with 1,076,782 bytes reported and a 1,282,171-byte `.part` on disk.
 - Restarted; yt-dlp reported `Resuming download at byte 1282171`.
 - Finished at 30,765,219 bytes with status `completed`.
 - ffprobe read the MP3 as 634.6 seconds of audio with embedded cover art.
+
+144p video run (`MD_VIDEO=1`, two streams):
+
+- Killed with 1,503,406 bytes reported and a 2,065,140-byte `.part` on disk.
+- Restarted; yt-dlp reported `Resuming download at byte 2065140`, finished the
+  video fragment and then downloaded the audio fragment.
+- Merger produced a 36,405,913-byte MP4; ffprobe read 634.6 seconds of H.264
+  (256x144) and AAC with embedded cover art.
 
 ### macOS and Linux
 

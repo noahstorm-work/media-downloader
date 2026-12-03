@@ -15,7 +15,8 @@
 //   node scripts/dev/resume-check.mjs https://www.youtube.com/watch?v=...
 //
 // A bandwidth limit (Settings -> Bandwidth, e.g. 200K) is required so the
-// transfer is still running when the kill lands. See docs/TESTING.md.
+// transfer is still running when the kill lands. Set MD_VIDEO=1 to force a
+// video download instead of the app's remembered format. See docs/TESTING.md.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -28,6 +29,8 @@ const DOWNLOAD_DIR = process.env.MD_DOWNLOAD_DIR;
 const URL_ = process.argv[2];
 const CDP = "http://127.0.0.1:9222";
 const KILL_BYTES = Number(process.env.MD_KILL_BYTES ?? 800_000);
+const VIDEO = process.env.MD_VIDEO === "1";
+const QUALITY = process.env.MD_QUALITY ?? "144";
 let child = null;
 
 if (process.platform !== "win32") {
@@ -166,6 +169,21 @@ try {
   await launch();
   const { page: ui } = await page();
   const origin = new URL(ui.url()).origin;
+
+  if (VIDEO) {
+    await ui.evaluate((quality) => {
+      localStorage.setItem(
+        "media-downloader:format",
+        JSON.stringify({
+          kind: "video",
+          quality,
+          container: "mp4",
+          audioFormat: "mp3",
+          audioQuality: "best",
+        }),
+      );
+    }, QUALITY);
+  }
 
   // Remember when the queue was empty for us. Rows are ordered by rowid, so
   // anything newer than this is the item we just added.
