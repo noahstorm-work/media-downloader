@@ -8,6 +8,14 @@ update notes.
 
 ## [Unreleased]
 
+### Added
+
+- Settings now has a **Copy diagnostics** action. It builds a local, redacted
+  report with the app version, platform, engine versions, selected settings,
+  library counts and the five most recent failures, then copies it for a bug
+  report. Home-directory paths are shortened and proxy credentials are never
+  included.
+
 ### Changed
 
 - CI and the release workflow now run the Playwright suite, `cargo test`,

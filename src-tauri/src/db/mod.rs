@@ -13,6 +13,29 @@ const COLUMNS: &str = "id, url, title, thumbnail, uploader, duration, status, pr
     total_size, downloaded_size, format_json, output_path, error, playlist_id,
     playlist_index, playlist_title, created_at, updated_at, raw_log, interrupted";
 
+/// Counts used by the support report. Querying them directly avoids loading
+/// every row's log just to count statuses.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct DownloadStats {
+    pub total: usize,
+    pub queued: usize,
+    pub downloading: usize,
+    pub paused: usize,
+    pub completed: usize,
+    pub failed: usize,
+    pub cancelled: usize,
+    pub interrupted: usize,
+}
+
+/// The part of a failed row that belongs in a support report.
+#[derive(Debug, Clone)]
+pub struct FailureSummary {
+    pub title: Option<String>,
+    pub error: Option<String>,
+    pub updated_at: String,
+    pub raw_log: String,
+}
+
 impl Database {
     pub fn open(path: &Path) -> Result<Self> {
         if let Some(parent) = path.parent() {
@@ -141,6 +164,56 @@ impl Database {
             COLUMNS
         ))?;
         let rows = stmt.query_map([], row_to_item)?;
+        Ok(rows.filter_map(|row| row.ok()).collect())
+    }
+
+    /// Status totals for the diagnostics report, without reading raw logs.
+    pub fn download_stats(&self) -> Result<DownloadStats> {
+        let conn = self.conn.lock().unwrap();
+        let stats = conn.query_row(
+            "SELECT COUNT(*),
+                COALESCE(SUM(status = 'queued'), 0),
+                COALESCE(SUM(status = 'downloading'), 0),
+                COALESCE(SUM(status = 'paused'), 0),
+                COALESCE(SUM(status = 'completed'), 0),
+                COALESCE(SUM(status = 'failed'), 0),
+                COALESCE(SUM(status = 'cancelled'), 0),
+                COALESCE(SUM(interrupted = 1), 0)
+             FROM downloads",
+            [],
+            |row| {
+                Ok(DownloadStats {
+                    total: row.get::<_, i64>(0)? as usize,
+                    queued: row.get::<_, i64>(1)? as usize,
+                    downloading: row.get::<_, i64>(2)? as usize,
+                    paused: row.get::<_, i64>(3)? as usize,
+                    completed: row.get::<_, i64>(4)? as usize,
+                    failed: row.get::<_, i64>(5)? as usize,
+                    cancelled: row.get::<_, i64>(6)? as usize,
+                    interrupted: row.get::<_, i64>(7)? as usize,
+                })
+            },
+        )?;
+        Ok(stats)
+    }
+
+    /// Most recent failures, newest first, for the diagnostics report.
+    pub fn recent_failures(&self, limit: usize) -> Result<Vec<FailureSummary>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT title, error, updated_at, raw_log FROM downloads
+             WHERE status = 'failed'
+             ORDER BY datetime(updated_at) DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |row| {
+            Ok(FailureSummary {
+                title: row.get(0)?,
+                error: row.get(1)?,
+                updated_at: row.get(2)?,
+                raw_log: row.get(3)?,
+            })
+        })?;
         Ok(rows.filter_map(|row| row.ok()).collect())
     }
 
@@ -395,6 +468,36 @@ mod tests {
         // The throttled write only touches numbers; the log keeps the value
         // from the last full save.
         assert_eq!(stored.raw_log, "line one");
+
+        std::fs::remove_file(path).ok();
+    }
+    #[test]
+    fn diagnostics_queries_only_what_the_report_needs() {
+        let (db, path) = temp_db("diagnostics");
+        db.upsert_download(&sample("ok", DownloadStatus::Completed))
+            .unwrap();
+        let mut failed = sample("bad", DownloadStatus::Failed);
+        failed.title = Some("Broken".to_string());
+        failed.error = Some("403".to_string());
+        failed.raw_log = "log line".to_string();
+        failed.updated_at = "2026-02-01T00:00:00Z".to_string();
+        db.upsert_download(&failed).unwrap();
+        let mut interrupted = sample("cut", DownloadStatus::Paused);
+        interrupted.interrupted = true;
+        db.upsert_download(&interrupted).unwrap();
+
+        let stats = db.download_stats().unwrap();
+        assert_eq!(stats.total, 3);
+        assert_eq!(stats.completed, 1);
+        assert_eq!(stats.failed, 1);
+        assert_eq!(stats.paused, 1);
+        assert_eq!(stats.interrupted, 1);
+
+        let failures = db.recent_failures(5).unwrap();
+        assert_eq!(failures.len(), 1);
+        assert_eq!(failures[0].title.as_deref(), Some("Broken"));
+        assert_eq!(failures[0].error.as_deref(), Some("403"));
+        assert_eq!(failures[0].raw_log, "log line");
 
         std::fs::remove_file(path).ok();
     }

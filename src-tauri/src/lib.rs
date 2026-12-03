@@ -113,6 +113,7 @@ pub fn run() {
             commands::engine_status,
             commands::update_ytdlp,
             commands::clear_finished,
+            commands::diagnostics,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

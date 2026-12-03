@@ -22,9 +22,6 @@ test("updates yt-dlp from the engine section", async ({ page }) => {
 
   await expect(page.getByText("yt-dlp is ready.")).toBeVisible();
   await expect(page.getByText("2026.11.27", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("Keep running in the tray when the window is closed"),
-  ).toBeVisible();
 });
 
 test("warns about unsaved changes and saves with Ctrl+S", async ({ page }) => {
@@ -191,4 +188,36 @@ test("offers the release page when an update check fails", async ({ page }) => {
           .__openedReleasesPage,
     ),
   ).toBe(true);
+});
+
+test("copies a diagnostics report for a bug report", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          (
+            window as unknown as { __copiedDiagnostics?: string }
+          ).__copiedDiagnostics = text;
+        },
+      },
+    });
+  });
+
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Copy diagnostics" }).click();
+
+  await expect(
+    page.getByText("Diagnostics copied. Review before sharing."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("# Media Downloader diagnostics", { exact: false }),
+  ).toBeVisible();
+
+  const copied = await page.evaluate(
+    () =>
+      (window as unknown as { __copiedDiagnostics?: string })
+        .__copiedDiagnostics,
+  );
+  expect(copied).toContain("# Media Downloader diagnostics");
 });

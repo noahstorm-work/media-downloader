@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   ArrowUpCircle,
   ChevronRight,
+  ClipboardCopy,
   ExternalLink,
   FolderOpen,
   RefreshCw,
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/tauri";
 import i18n from "@/lib/i18n";
 import { useTheme } from "@/hooks/useTheme";
+import { copyText } from "@/lib/clipboard";
 import { openFile } from "@/lib/files";
 import {
   DEFAULT_FILENAME_PATTERN,
@@ -82,6 +84,8 @@ export function SettingsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [updateOutput, setUpdateOutput] = useState("");
+  const [collectingDiagnostics, setCollectingDiagnostics] = useState(false);
+  const [diagnosticsReport, setDiagnosticsReport] = useState("");
   const { theme, setTheme } = useTheme();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -121,6 +125,20 @@ export function SettingsPage() {
       });
     } finally {
       setUpdating(false);
+    }
+  };
+
+  const copyDiagnostics = async () => {
+    setCollectingDiagnostics(true);
+    try {
+      const report = await api.diagnostics();
+      setDiagnosticsReport(report);
+      await copyText(report);
+      toast.success(t("settings.toasts.diagnosticsCopied"));
+    } catch {
+      toast.error(t("settings.toasts.diagnosticsFailed"));
+    } finally {
+      setCollectingDiagnostics(false);
     }
   };
 
@@ -631,6 +649,39 @@ export function SettingsPage() {
         <p className="text-muted-foreground text-xs">
           {t("settings.engineUpdateHint")}
         </p>
+      </section>
+
+      <section className="border-border bg-card space-y-4 rounded-lg border p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold">
+            {t("settings.troubleshooting")}
+          </h2>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void copyDiagnostics()}
+            disabled={collectingDiagnostics}
+          >
+            <ClipboardCopy
+              className={collectingDiagnostics ? "animate-pulse" : undefined}
+            />
+            {collectingDiagnostics
+              ? t("settings.collectingDiagnostics")
+              : t("settings.copyDiagnostics")}
+          </Button>
+        </div>
+        <p className="text-muted-foreground text-xs">
+          {t("settings.diagnosticsHint")}
+        </p>
+        {diagnosticsReport && (
+          <pre
+            aria-label={t("settings.diagnosticsPreview")}
+            className="border-border bg-muted/40 text-muted-foreground max-h-60 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap"
+          >
+            {diagnosticsReport}
+          </pre>
+        )}
       </section>
 
       <UpdatesSection

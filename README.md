@@ -34,6 +34,8 @@ powered by **yt-dlp**.
   The grid is virtualized, so even thousands of downloads scroll smoothly.
 - Download Doctor: plain-language explanations and one-click fixes for common yt-dlp errors,
   plus a collapsible raw log.
+- A one-click **diagnostics report** in Settings redacts your home directory and proxy
+  credentials, then copies app, engine and recent error details for a bug report.
 - Desktop notifications on completion or failure, a native confirm dialog for destructive actions,
   light / dark / system theme and full i18n support (English today, more languages welcome).
 - One-click **yt-dlp update** in Settings, plus optional close-to-tray so downloads keep running

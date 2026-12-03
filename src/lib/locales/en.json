@@ -204,7 +204,9 @@
       "layoutReset": "File layout reset. Press Save to keep it.",
       "cookiesFailed": "Could not open that file.",
       "engineUpdated": "yt-dlp is ready.",
-      "engineUpdateFailed": "Could not update yt-dlp."
+      "engineUpdateFailed": "Could not update yt-dlp.",
+      "diagnosticsCopied": "Diagnostics copied. Review before sharing.",
+      "diagnosticsFailed": "Could not collect diagnostics."
     },
     "languageSystem": "System",
     "preview": "Folder preview",
@@ -237,7 +239,12 @@
     "resumeOnLaunch": "Resume unfinished downloads when the app starts",
     "resumeOnLaunchHint": "Downloads cut off by a quit or crash pick up where they left off. Turn this off to leave them paused until you resume them.",
     "unsaved": "Unsaved changes",
-    "saveHint": "Press {{ctrl}}+S to save from anywhere on this page."
+    "saveHint": "Press {{ctrl}}+S to save from anywhere on this page.",
+    "troubleshooting": "Troubleshooting",
+    "collectingDiagnostics": "Collecting...",
+    "copyDiagnostics": "Copy diagnostics",
+    "diagnosticsPreview": "Diagnostics report",
+    "diagnosticsHint": "Copy a report with app, engine, settings and recent error details. Review it before pasting into a public issue."
   },
   "doctor": {
     "forbidden": {

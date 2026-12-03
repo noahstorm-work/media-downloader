@@ -43,7 +43,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Paste the raw log from the queue row or the Download Doctor output.
+      description: Paste the raw log from the queue row, or use Settings > Troubleshooting > Copy diagnostics.
       render: text
   - type: input
     id: engine

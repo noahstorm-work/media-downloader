@@ -52,6 +52,8 @@ export const api = {
 
   engineStatus: () => invoke<EngineStatus>("engine_status"),
 
+  diagnostics: () => invoke<string>("diagnostics"),
+
   updateYtDlp: () => invoke<EngineUpdate>("update_ytdlp"),
 };
 

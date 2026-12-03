@@ -24,7 +24,9 @@ workflow against the tagged commit before it builds anything.
 `pnpm test:e2e` drives the real UI in a browser against a mocked Tauri bridge,
 so it never touches the network or the user's library. The Rust unit tests
 cover the database, organizer, update-signature verification helpers and the
-engine's argument building.
+engine's argument building. The settings E2E spec also proves the diagnostics
+report is generated, previewed and copied, while the Rust tests cover its
+redaction and the database queries that feed it.
 
 On Windows the batch wrappers set up the MSVC environment:
 

@@ -235,6 +235,7 @@ export async function installTauriMock(
           ).__lastSavedSettings = args?.value;
           return null;
         },
+        diagnostics: () => "# Media Downloader diagnostics\n\n- App: 0.3.2\n",
         engine_status: () => ({
           ytDlp: "C:\\bin\\yt-dlp.exe",
           ffmpeg: "C:\\bin\\ffmpeg.exe",
