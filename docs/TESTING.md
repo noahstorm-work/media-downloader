@@ -12,8 +12,14 @@ pnpm lint
 pnpm test
 pnpm test:e2e
 pnpm test:scripts
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked
 ```
+
+CI (`.github/workflows/checks.yml`) runs this list plus the npm and Rust
+advisory audits on every push and pull request. A release tag runs the same
+workflow against the tagged commit before it builds anything.
 
 `pnpm test:e2e` drives the real UI in a browser against a mocked Tauri bridge,
 so it never touches the network or the user's library. The Rust unit tests

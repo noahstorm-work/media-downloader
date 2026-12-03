@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to Media Downloader are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use
+[Semantic Versioning](https://semver.org/). The release workflow reads the
+section for the pushed tag and uses it for both the release page and the in-app
+update notes.
+
+## [Unreleased]
+
+### Changed
+
+- CI and the release workflow now run the Playwright suite, `cargo test`,
+  `cargo fmt --check` and clippy with `-D warnings`. A release tag cannot build
+  until those checks pass on the tagged commit.
+- Release notes now come from this changelog: the release page and the in-app
+  update card share one section per tag, and a tag without a section fails the
+  release before metadata is uploaded.
+
+## [0.3.2] - 2026-12-03
+
+Security release; no application behavior changed.
+
+### Security
+
+- Updated `libsqlite3-sys` to 0.40.0 for CVE-2026-119375.
+- Updated `url` to 2.5.9 for RUSTSEC-2026-0592 (stack overflow on nested `blob:` URLs).
+- Updated `cookie` to 0.18.3 for RUSTSEC-2026-0594 (private cookie nonce reuse after fork).
+
+### Changed
+
+- CI now fails on high or critical npm advisories and on Rust vulnerabilities.
+  Unmaintained and unsound notices remain non-fatal and are documented in
+  [SECURITY.md](SECURITY.md).
+
+## [0.3.1] - 2026-12-02
+
+### Fixed
+
+- Engine discovery now finds yt-dlp, ffmpeg and ffprobe installed by winget,
+  Scoop, Chocolatey, Homebrew, Snap and Flatpak, including GUI launches that do
+  not inherit the shell PATH.
+
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- Signed in-app updates with checksum verification and GitHub build provenance.
+- `SHA256SUMS.txt` generated from the uploaded assets, plus `pnpm verify:release`.
+- Native Intel macOS builds on an Intel runner.
+
+## Earlier releases
+
+See the [releases page](https://github.com/noahstorm-work/media-downloader/releases)
+for 0.2.x and earlier.

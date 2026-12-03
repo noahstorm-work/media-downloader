@@ -9,10 +9,11 @@ publishing. This is the short version of the process.
 - The updater signing key and password are in the repository secrets
   (`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). A
   backup of the private key and its password lives outside the repository.
-- You have the release notes ready. They become the GitHub release body and the
-  notes shown in the in-app update card.
+- The release notes are written in `CHANGELOG.md` under the version you are
+  about to tag. The release workflow copies that section to the GitHub release
+  body and to the notes shown in the in-app update card.
 
-## 1. Bump the version
+## 1. Bump the version and write the changelog
 
 The version lives in four places and they must agree:
 
@@ -26,6 +27,14 @@ grep -n '"version"' package.json src-tauri/tauri.conf.json
 grep -n -A1 '^name = "media_downloader"' src-tauri/Cargo.lock
 ```
 
+Add a matching `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`. The
+release fails before uploading metadata when the tag has no section, so the
+in-app notes can never silently go missing. Preview the body with:
+
+```bash
+pnpm release:notes --tag vX.Y.Z
+```
+
 ## 2. Check it locally
 
 ```bash
@@ -35,7 +44,9 @@ pnpm typecheck
 pnpm test
 pnpm test:scripts
 pnpm test:e2e
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked
 ```
 
 Network-dependent Rust tests are ignored by design, but a release that touches
@@ -52,17 +63,21 @@ That build is unsigned and has no updater artifacts; that is expected.
 ## 3. Tag and push
 
 ```bash
+TAG=v0.4.0
 git add -A
-git commit -m "Release 0.3.1"
+git commit -m "Release ${TAG#v}"
 git push origin master
-git tag v0.3.1
-git push origin v0.3.1
+git tag "$TAG"
+git push origin "$TAG"
 ```
 
-The tag starts `.github/workflows/release.yml`. It builds Windows, Linux,
+The tag starts `.github/workflows/release.yml`. Before any build starts, the
+reusable `checks.yml` workflow runs the full suite against the tagged commit,
+so a tag cannot ship unchecked. It then builds Windows, Linux,
 Apple Silicon, and Intel macOS in parallel, signs the update packages, attests
 the installers, merges `latest.json`, writes `SHA256SUMS.txt`, and creates a
-**draft** release.
+**draft** release. `finalize` also writes the release body and the manifest
+notes from `CHANGELOG.md`; do not hand-edit them before publishing.
 
 Watch it with:
 
@@ -81,7 +96,7 @@ the metadata current.
 Before publishing, check the draft with the same eyes a user would:
 
 ```bash
-gh release view v0.3.1 --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
+gh release view "$TAG" --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
 ```
 
 The draft must contain, for every platform, the installer, its `.sig`, and the
@@ -91,7 +106,7 @@ and `SHA256SUMS.txt`.
 ## 5. Publish
 
 ```bash
-gh release edit v0.3.1 --draft=false
+gh release edit "$TAG" --draft=false
 ```
 
 Publishing is what makes `/releases/latest/download/latest.json` resolve, and
@@ -101,7 +116,7 @@ their next check.
 ## 6. Verify the published release
 
 ```bash
-pnpm verify:release --tag v0.3.1
+pnpm verify:release --tag "$TAG"
 ```
 
 The script downloads the public manifest and checksum file and confirms:
@@ -119,8 +134,8 @@ The release pipeline proves that packages are signed; it does not prove that an
 installed app can replace itself. For releases that change the updater, install
 the previous version on each platform and update from **Settings -> Updates**:
 
-- Windows: install the 0.3.0 NSIS package, then update to 0.3.1.
-- macOS: install the 0.3.0 `.dmg`, move the app to `/Applications`, then update.
+- Windows: install the previous NSIS package, then update to the new tag.
+- macOS: install the previous `.dmg`, move the app to `/Applications`, then update.
 - Linux: use the AppImage, plus a `.deb` or `.rpm` if package installs changed.
 
 Check that the app restarts into the new version, the library and queue are

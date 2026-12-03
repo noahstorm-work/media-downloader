@@ -6,37 +6,21 @@ on:
   pull_request:
 
 jobs:
-  lint-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      # The version comes from package.json -> packageManager.
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm format:check
-      - run: pnpm test
-      - run: pnpm test:scripts
-      # Fail on high/critical advisories; low and moderate stay advisory.
-      - name: Audit dependencies
-        run: pnpm audit --audit-level high
+  checks:
+    uses: ./.github/workflows/checks.yml
 
   build-tauri:
+    needs: checks
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # The version comes from package.json -> packageManager.
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -49,16 +33,3 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libappindicator3-dev librsvg2-dev patchelf
       - run: pnpm install --frozen-lockfile
       - run: pnpm tauri build
-
-  audit-rust:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
-      # Fails on vulnerabilities. Unmaintained/unsound notices are warnings and
-      # do not fail the build; add a justified --ignore if an advisory has no fix.
-      - name: Audit Rust dependencies
-        run: cargo audit --file src-tauri/Cargo.lock

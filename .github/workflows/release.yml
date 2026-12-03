@@ -18,7 +18,14 @@ permissions:
   attestations: write
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+    with:
+      # Check the code being released, not whatever master points at today.
+      ref: ${{ inputs.tag || github.ref }}
+
   build:
+    needs: checks
     strategy:
       fail-fast: false
       matrix:
@@ -59,6 +66,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -100,22 +109,9 @@ jobs:
         with:
           tagName: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}
           releaseName: ${{ (inputs.tag != '' || startsWith(github.ref, 'refs/tags/')) && format('Media Downloader {0}', inputs.tag || github.ref_name) || '' }}
+          # finalize replaces this with the CHANGELOG.md section for the tag.
           releaseBody: |
-            Download the installer for your platform below.
-
-            - **Windows** — `.msi` or `.exe` (NSIS)
-            - **macOS** — `.dmg` (Apple Silicon and Intel)
-            - **Linux** — `.AppImage`, `.deb` or `.rpm`
-
-            Installs from this release and later can update themselves from
-            **Settings → Updates**. On Linux, package installs may ask for your
-            password. The build is unsigned, so the first launch shows a
-            SmartScreen or Gatekeeper prompt; see the install guide for the
-            one-time steps and for checking the SHA-256 sums.
-
-            **Before your first download**, install yt-dlp, ffmpeg and ffprobe and make sure
-            they are on your PATH (or drop them into the app's `bin` folder — Settings shows the
-            exact path). The app bundles its own Deno JS runtime, so nothing else is needed.
+            Release notes are generated from CHANGELOG.md when this release is finalized.
           releaseDraft: true
           prerelease: false
           # Point the generic windows-x86_64 entry at the recommended NSIS
@@ -162,6 +158,8 @@ jobs:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -176,6 +174,13 @@ jobs:
             --out latest.json \
             --expect-version "$(node -p 'require("./package.json").version')"
 
+      # One source for the release page and the in-app update card.
+      - name: Generate release notes from the changelog
+        run: |
+          node scripts/release-notes.mjs --tag "$TAG" \
+            --body release-body.md \
+            --update-manifest latest.json
+
       # The sums come from the digests GitHub computed at upload time, so the
       # names and bytes always match the files on the release page. Drafts only
       # appear in the releases list, not in the by-tag endpoint.
@@ -186,3 +191,6 @@ jobs:
 
       - name: Upload release metadata
         run: gh release upload "$TAG" latest.json SHA256SUMS.txt --clobber
+
+      - name: Update the release page notes
+        run: gh release edit "$TAG" --notes-file release-body.md

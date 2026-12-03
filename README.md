@@ -122,6 +122,7 @@ pnpm tauri build
 | `pnpm test`              | Unit tests (Vitest)                                |
 | `pnpm test:scripts`      | Release tooling tests (Node test runner)           |
 | `pnpm test:e2e`          | End-to-end tests (Playwright, mocked Tauri bridge) |
+| `pnpm release:notes`     | Preview the release notes for a tag                |
 | `cmd /c build-check.bat` | `cargo check` with the MSVC environment            |
 | `cmd /c test-check.bat`  | `cargo test` with the MSVC environment             |
 | `cmd /c smoke-check.bat` | Real download smoke tests (needs network)          |
