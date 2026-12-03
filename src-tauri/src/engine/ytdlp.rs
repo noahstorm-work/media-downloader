@@ -221,7 +221,7 @@ impl YtDlp {
             return Ok(MetadataResult::Playlist(parse_playlist(&value)));
         }
 
-        Ok(MetadataResult::Video(parse_video(&value)))
+        Ok(MetadataResult::Video(Box::new(parse_video(&value))))
     }
 
     pub fn build_args(
@@ -334,6 +334,9 @@ impl YtDlp {
         args
     }
 
+    // The event sink and cancellation token are part of the process contract;
+    // grouping them into a struct would only move the argument list.
+    #[allow(clippy::too_many_arguments)]
     pub async fn run(
         &self,
         id: &str,
@@ -439,7 +442,7 @@ impl YtDlp {
             bail!(detail);
         }
 
-        Ok(find_output(output_path)?)
+        find_output(output_path)
     }
 }
 

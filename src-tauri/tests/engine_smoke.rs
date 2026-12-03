@@ -98,10 +98,12 @@ async fn downloads_audio_with_progress_events() {
     std::fs::create_dir_all(&dir).unwrap();
     let output = dir.join("smoke.mp3");
 
-    let mut format = FormatSelection::default();
-    format.kind = MediaKind::Audio;
-    format.audio_format = Some("mp3".into());
-    format.embed_metadata = true;
+    let format = FormatSelection {
+        kind: MediaKind::Audio,
+        audio_format: Some("mp3".into()),
+        embed_metadata: true,
+        ..FormatSelection::default()
+    };
 
     let (tx, mut rx) = mpsc::unbounded_channel();
     let ytdlp = YtDlp::new(
@@ -180,10 +182,12 @@ async fn preserves_playlist_order_in_names_tags_and_m3u8() {
     let dir = std::env::temp_dir().join(format!("md-playlist-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
 
-    let mut format = FormatSelection::default();
-    format.kind = MediaKind::Audio;
-    format.audio_format = Some("mp3".into());
-    format.embed_metadata = true;
+    let format = FormatSelection {
+        kind: MediaKind::Audio,
+        audio_format: Some("mp3".into()),
+        embed_metadata: true,
+        ..FormatSelection::default()
+    };
 
     let ytdlp = YtDlp::new(
         yt_dlp,

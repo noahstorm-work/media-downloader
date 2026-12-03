@@ -153,7 +153,7 @@ mod tests {
     fn does_not_invent_a_missing_binary() {
         let dir = temp_dir();
         let exe = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
-        assert_eq!(find_in(&[dir.clone()], &exe), None);
+        assert_eq!(find_in(std::slice::from_ref(&dir), &exe), None);
         fs::remove_dir_all(dir).expect("remove temp dir");
     }
 

@@ -113,7 +113,7 @@ pub struct PlaylistInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MetadataResult {
-    Video(MediaInfo),
+    Video(Box<MediaInfo>),
     Playlist(PlaylistInfo),
 }
 
@@ -332,9 +332,11 @@ mod event_tests {
 
     #[test]
     fn migrates_only_untouched_default_patterns() {
-        let mut old = AppSettings::default();
-        old.filename_pattern = LEGACY_FILENAME_PATTERN.to_string();
-        old.playlist_filename_pattern = LEGACY_PLAYLIST_FILENAME_PATTERN.to_string();
+        let old = AppSettings {
+            filename_pattern: LEGACY_FILENAME_PATTERN.to_string(),
+            playlist_filename_pattern: LEGACY_PLAYLIST_FILENAME_PATTERN.to_string(),
+            ..AppSettings::default()
+        };
         let migrated = old.migrated();
         assert_eq!(migrated.filename_pattern, DEFAULT_FILENAME_PATTERN);
         assert_eq!(
@@ -342,8 +344,10 @@ mod event_tests {
             DEFAULT_PLAYLIST_FILENAME_PATTERN
         );
 
-        let mut custom = AppSettings::default();
-        custom.filename_pattern = "{uploader}/Custom/{title}".to_string();
+        let custom = AppSettings {
+            filename_pattern: "{uploader}/Custom/{title}".to_string(),
+            ..AppSettings::default()
+        };
         let migrated = custom.migrated();
         assert_eq!(migrated.filename_pattern, "{uploader}/Custom/{title}");
     }
