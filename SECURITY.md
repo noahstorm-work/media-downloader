@@ -45,6 +45,9 @@ already have control of your machine or your GitHub account.
   with GitHub build provenance; see [INSTALL.md](INSTALL.md#verifying-a-download).
 - **Local data.** The library and settings live in a local SQLite database. The
   app has no account system and sends no telemetry.
+- **Dependencies.** CI runs `pnpm audit` and `cargo audit` on every push.
+  High/critical npm advisories and Rust vulnerabilities fail the build; Rust
+  "unmaintained" and "unsound" notices are reviewed but do not fail it.
 
 ## Known limitation: unsigned installers
 

@@ -22,9 +22,8 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test
       - run: pnpm test:scripts
-      # Advisory while the tree is audited; never blocks a release.
+      # Fail on high/critical advisories; low and moderate stay advisory.
       - name: Audit dependencies
-        continue-on-error: true
         run: pnpm audit --audit-level high
 
   build-tauri:
@@ -59,7 +58,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
-      # Advisory: surfaces vulnerable crates without blocking a release.
+      # Fails on vulnerabilities. Unmaintained/unsound notices are warnings and
+      # do not fail the build; add a justified --ignore if an advisory has no fix.
       - name: Audit Rust dependencies
-        continue-on-error: true
         run: cargo audit --file src-tauri/Cargo.lock
