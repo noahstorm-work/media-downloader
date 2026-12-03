@@ -78,11 +78,12 @@ jobs:
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       # tauri.conf.json lists the Deno sidecar as an external binary, and the
       # Tauri build script refuses to compile without it.
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Download the Deno sidecar
-        run: node scripts/fetch-deno.mjs
+        run: pnpm fetch-deno
       - name: Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
       - name: Rust tests
