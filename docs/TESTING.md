@@ -142,6 +142,23 @@ WebView2's DevTools protocol. Do the same rehearsal by hand:
    - macOS: `~/Library/Application Support/io.github.noahstorm-work.media-downloader/media-downloader.db`
    - Linux: `~/.local/share/io.github.noahstorm-work.media-downloader/media-downloader.db`
 
+## Published-update checks
+
+The ignored test in `src-tauri/tests/update_signature.rs` downloads the
+published package for the current version, verifies it with the updater key
+compiled into the app, then flips one byte and expects the signature check to
+fail. Run it after publishing, as described in [RELEASING.md](RELEASING.md).
+
+Result recorded for 0.3.2 (Windows): the 34,464,818-byte NSIS package verified,
+and one flipped byte was rejected with `The signature verification failed`.
+
+The release-time update rehearsal is described in [RELEASING.md](RELEASING.md).
+
+Result recorded for 0.3.2 (Windows): installed 0.3.1, then used
+**Settings -> Updates** to download and install 0.3.2. The app restarted on its
+own, reported 0.3.2 with "You're on the latest version", and kept the library
+(2,513 completed files, 3,756 database rows) and settings unchanged.
+
 ## What stays manual
 
 CI does not download from YouTube, cannot install an update on macOS or Linux,
