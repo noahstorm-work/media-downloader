@@ -129,7 +129,8 @@ pnpm tauri build
 The smoke tests under `src-tauri/tests/` are ignored by default so CI stays offline.
 They exercise the real yt-dlp pipeline against a short Creative Commons clip, including
 playlist ordering: zero-padded file names, the `track` tag read back with `ffprobe`, and
-the generated M3U8 order.
+the generated M3U8 order. The full procedure, including the crash-and-resume rehearsal,
+is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Project structure
 
@@ -139,7 +140,7 @@ src/                     Frontend (React)
   features/              Home, Queue, Library, Settings
   stores/                Zustand stores (downloads, settings, theme)
   lib/                   Tauri bindings, types, helpers, i18n
-scripts/                 Release tooling (Deno fetch, checksums, update manifest)
+scripts/                 Release tooling and manual test harnesses
 src-tauri/               Rust backend
   src/commands/          Tauri commands
   src/engine/            yt-dlp wrapper, download manager, organizer

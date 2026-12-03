@@ -38,8 +38,10 @@ pnpm test:e2e
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-Network-dependent Rust tests are ignored by design. If you touched the updater
-or the release workflow, also run a local build:
+Network-dependent Rust tests are ignored by design, but a release that touches
+the download pipeline should run the real-engine suite and the crash-and-resume
+rehearsal in [TESTING.md](TESTING.md). If you touched the updater or the release
+workflow, also run a local build:
 
 ```bash
 pnpm tauri build

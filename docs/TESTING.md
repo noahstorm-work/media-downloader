@@ -1,0 +1,131 @@
+# Testing
+
+Three layers, from cheapest to most realistic. Run the fast layers on every
+change; run the real-engine layers before a release or after touching the
+download pipeline, resume handling or the organizer.
+
+## Fast checks
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm test:e2e
+pnpm test:scripts
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+`pnpm test:e2e` drives the real UI in a browser against a mocked Tauri bridge,
+so it never touches the network or the user's library. The Rust unit tests
+cover the database, organizer, update-signature verification helpers and the
+engine's argument building.
+
+On Windows the batch wrappers set up the MSVC environment:
+
+```bat
+cmd /c build-check.bat
+cmd /c test-check.bat
+```
+
+## Real download smoke tests
+
+`src-tauri/tests/engine_smoke.rs` is `#[ignore]`d so CI stays offline and fast.
+It uses the real yt-dlp and ffmpeg binaries and the real network:
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --test engine_smoke -- --ignored --nocapture --test-threads=1
+```
+
+The three tests prove:
+
+| Test                                                             | What it proves                                                                       |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `downloads_audio_with_progress_events`                           | yt-dlp runs, progress events are parsed, the audio file is converted and non-trivial |
+| `fetch_metadata_sees_a_single_video_without_expanding_playlists` | metadata lookup returns a single video instead of expanding a playlist               |
+| `preserves_playlist_order_in_names_tags_and_m3u8`                | zero-padded names, the `track` tag read back with ffprobe, and M3U8 ordering         |
+
+Requirements: `yt-dlp` and `ffmpeg` in the per-user engine folder
+(`%APPDATA%\media-downloader\bin` on Windows) or on `PATH`, plus a JavaScript
+runtime (`deno` next to the test binary, or `node` on `PATH`) so yt-dlp can
+solve YouTube's signature challenge. The suite took about 96 seconds on
+Windows with yt-dlp 2026.11.23 and ffmpeg 9.1.
+
+## Crash-and-resume rehearsal
+
+The smoke tests prove a download works. This rehearsal proves the part that
+only a process death can exercise: after a hard kill, the app re-queues the
+item and yt-dlp continues from the existing `.part` file instead of starting
+over.
+
+The driver is `scripts/dev/resume-check.mjs`. It launches the packaged app
+with WebView2 remote debugging, queues a URL through the real UI, waits for a
+scenario-defined number of bytes, kills the whole process tree, relaunches,
+and fails unless the finished row's log contains
+`Resuming download at byte N`.
+
+### Prepare an isolated run
+
+1. Close Media Downloader. Back up the database if you are using your real
+   profile (the file and its `-wal`/`-shm` companions).
+2. In Settings, point **Download folder** at a scratch directory.
+3. Set **Bandwidth** to something slow enough to interrupt, for example `200K`.
+4. Run the driver with the same scratch directory:
+
+```powershell
+$env:MD_APP_EXE = "C:\Users\me\AppData\Local\Media Downloader\media_downloader.exe"
+$env:MD_DB = "$env:APPDATA\io.github.noahstorm-work.media-downloader\media-downloader.db"
+$env:MD_DOWNLOAD_DIR = "C:\scratch\media-downloader-resume"
+$env:MD_KILL_BYTES = "800000"
+node scripts/dev/resume-check.mjs "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+```
+
+The script refuses to run when the configured download folder is not the one
+passed in, when the queue already has queued or running work, or when no
+bandwidth limit is set. It force-kills the process tree, so do not run it
+while a real download is in progress. On success it prints the row id, the
+partial size on disk, the resume line and the final size:
+
+```
+3/6 waiting for real progress before killing the process tree
+    row 5cccef5d-...: 1076782 bytes, 1 partial file(s), 1282171 bytes on disk
+4/6 force-killing the whole tree
+5/6 relaunching and letting it resume
+6/6 checking the evidence
+    final status: completed
+    final progress: 100
+    final size: 30765219/30765219
+    resume evidence: [download] Resuming download at byte 1282171
+
+RESUME REHEARSAL PASSED
+```
+
+Afterwards, play or probe the output to confirm it is a complete file, then
+restore the database backup and the original download folder.
+
+### Result recorded for 0.3.1 (Windows)
+
+- Killed with 1,076,782 bytes reported and a 1,282,171-byte `.part` on disk.
+- Restarted; yt-dlp reported `Resuming download at byte 1282171`.
+- Finished at 30,765,219 bytes with status `completed`.
+- ffprobe read the MP3 as 634.6 seconds of audio with embedded cover art.
+
+### macOS and Linux
+
+The automated driver is Windows-specific: it uses `tasklist`/`taskkill` and
+WebView2's DevTools protocol. Do the same rehearsal by hand:
+
+1. Throttle the download in Settings and point it at a scratch folder.
+2. Start the download, wait for a `.part` file to grow, then force-quit the
+   app (Activity Monitor on macOS, `kill -9` on Linux). Do not pause or
+   cancel from the UI; the point is to simulate a crash.
+3. Relaunch. The item should return to the queue and finish.
+4. Confirm the resume in the finished row's `raw_log`
+   (`Resuming download at byte ...`), using the app's database:
+   - macOS: `~/Library/Application Support/io.github.noahstorm-work.media-downloader/media-downloader.db`
+   - Linux: `~/.local/share/io.github.noahstorm-work.media-downloader/media-downloader.db`
+
+## What stays manual
+
+CI does not download from YouTube, cannot install an update on macOS or Linux,
+and cannot verify OS trust prompts. Those remain the release-time rehearsals in
+[RELEASING.md](RELEASING.md).
