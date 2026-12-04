@@ -186,6 +186,15 @@ platform entries signed by `1bf616b33a99454a` and 7 matching checksums; release
 run [47354316256](https://github.com/noahstorm-work/media-downloader/actions/runs/47354316256)
 completed successfully.
 
+Result recorded for 0.5.0 (Windows): release run
+[47389173044](https://github.com/noahstorm-work/media-downloader/actions/runs/47389173044)
+passed the reusable checks and all three builds. After publishing,
+`pnpm verify:release --tag v0.5.0` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums. The ignored published-package test
+verified the 57,909,848-byte Windows package and rejected a flipped byte. The
+installer and updater path is unchanged from 0.4.0, so this release re-ran the
+package and manifest checks rather than another install rehearsal.
+
 ## One-click engine setup
 
 The download path is not exercised by CI because it needs the network.
@@ -223,6 +232,12 @@ Run it by hand from the Actions tab with **Run workflow** after changing the
 pinned version or the test video. When the canary fails, bump the version in
 `scripts/fetch-ytdlp.mjs`, run `pnpm fetch-engines`, then the real-engine suite
 above, and release.
+
+Result recorded for 0.5.0: manual run
+[47383176767](https://github.com/noahstorm-work/media-downloader/actions/runs/47383176767)
+downloaded the pinned yt-dlp 2026.11.23, tried both commands, and correctly
+reported YouTube's cloud-IP login wall as inconclusive. No issue was filed, and
+the false positive from the first run was closed.
 
 ## What stays manual
 
