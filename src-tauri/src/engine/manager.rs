@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::db::Database;
 use crate::engine::organizer::{build_output_path, format_index, unique_path, with_extension};
-use crate::engine::ytdlp::{is_transient_error, YtDlp};
+use crate::engine::ytdlp::{is_engine_stale_error, is_transient_error, YtDlp};
 use crate::models::{
     AppSettings, DownloadEvent, DownloadItem, DownloadStatus, FormatSelection, MediaKind,
 };
@@ -601,6 +601,61 @@ impl DownloadManager {
                         cancel.clone(),
                     )
                     .await;
+            }
+        }
+
+        // A stale extractor fails with "Unable to extract ..." and retrying
+        // cannot fix it. Ask yt-dlp to update itself once, then retry only if
+        // the binary actually moved. That keeps a site-wide breakage from
+        // turning into an endless loop on every queued item.
+        let stale = result
+            .as_ref()
+            .err()
+            .is_some_and(|err| is_engine_stale_error(&err.to_string()));
+        if stale && !cancel.is_cancelled() {
+            let _ = tx.send(DownloadEvent::Log {
+                id: id.clone(),
+                line: "yt-dlp could not read this page; checking for an engine update..."
+                    .to_string(),
+            });
+            match self.ytdlp.self_update(false).await {
+                Ok(outcome) if outcome.changed => {
+                    let version = outcome
+                        .version
+                        .clone()
+                        .unwrap_or_else(|| "the new build".to_string());
+                    let _ = tx.send(DownloadEvent::Log {
+                        id: id.clone(),
+                        line: format!("yt-dlp updated to {version}, retrying..."),
+                    });
+                    if !cancel.is_cancelled() {
+                        result = self
+                            .ytdlp
+                            .run(
+                                &id,
+                                &url,
+                                &format,
+                                &output,
+                                track,
+                                limit_rate.as_deref(),
+                                &tx,
+                                cancel.clone(),
+                            )
+                            .await;
+                    }
+                }
+                Ok(_) => {
+                    let _ = tx.send(DownloadEvent::Log {
+                        id: id.clone(),
+                        line: "yt-dlp is already up to date.".to_string(),
+                    });
+                }
+                Err(err) => {
+                    let _ = tx.send(DownloadEvent::Log {
+                        id: id.clone(),
+                        line: format!("yt-dlp update failed: {err}"),
+                    });
+                }
             }
         }
 

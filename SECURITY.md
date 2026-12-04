@@ -48,8 +48,11 @@ already have control of your machine or your GitHub account.
   key is committed in `src-tauri/tauri.conf.json`. Installers are also attested
   with GitHub build provenance; see [INSTALL.md](INSTALL.md#verifying-a-download).
 - **Local data.** The library and settings live in a local SQLite database. The
-  app has no account system and sends no telemetry.
+  app has no account system and sends no telemetry. See [PRIVACY.md](PRIVACY.md)
+  for the complete list of local files and network requests.
 - **Dependencies.** CI runs `pnpm audit` and `cargo audit` on every push.
+  Bundled and on-demand engine licenses are listed in
+  [THIRD_PARTY.md](THIRD_PARTY.md).
   High/critical npm advisories and Rust vulnerabilities fail the build; Rust
   "unmaintained" and "unsound" notices are reviewed but do not fail it.
 

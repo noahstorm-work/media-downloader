@@ -68,7 +68,9 @@ it downloads pinned ffmpeg and ffprobe builds, verifies their SHA-256, and store
 them in the app's `bin` folder. You can still use your own copies from `PATH`.
 
 Once installed they show up in **Settings > Engine**, where you can also update
-yt-dlp and ffmpeg in one click.
+yt-dlp and ffmpeg in one click. If a download fails because the site changed,
+the app updates yt-dlp once and retries automatically; the queue log shows what
+happened.
 
 ## Tech stack
 
@@ -149,6 +151,14 @@ src-tauri/               Rust backend
   tests/                 Ignored end-to-end engine smoke tests
 tests/e2e/               Playwright UI tests with a mocked Tauri IPC bridge
 ```
+
+## Privacy
+
+The app has no accounts, telemetry or analytics. Your library and settings stay
+in a local SQLite database, and diagnostics are built locally and copied by you.
+[PRIVACY.md](PRIVACY.md) lists every network request and the data each one
+carries; [THIRD_PARTY.md](THIRD_PARTY.md) lists the bundled and on-demand engine
+licenses.
 
 ## Notes
 

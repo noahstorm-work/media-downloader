@@ -205,6 +205,20 @@ both pinned builds, verified their SHA-256 and ran each binary; both reported
 [47345170531](https://github.com/noahstorm-work/media-downloader/actions/runs/47345170531)
 passed the checks plus all three `build-tauri` jobs.
 
+## Nightly engine canary
+
+[.github/workflows/canary.yml](../.github/workflows/canary.yml) runs every day
+at 03:17 UTC. It downloads the pinned yt-dlp build, prints its version, and
+extracts a stable test video (`jNQXAC9IVRw`) with `--simulate`. If extraction
+fails, the workflow opens or updates an issue labelled `canary` with a link to
+the run. A warning (not a failure) appears when a newer yt-dlp release is
+available.
+
+Run it by hand from the Actions tab with **Run workflow** after changing the
+pinned version or the test video. When the canary fails, bump the version in
+`scripts/fetch-ytdlp.mjs`, run `pnpm fetch-engines`, then the real-engine suite
+above, and release.
+
 ## What stays manual
 
 CI does not download from YouTube, cannot install an update on macOS or Linux,

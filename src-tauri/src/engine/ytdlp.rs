@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 use regex::Regex;
@@ -23,6 +24,11 @@ pub struct YtDlp {
     pub proxy: parking_lot::RwLock<Option<String>>,
     cookies: parking_lot::RwLock<Option<String>>,
     cookies_browser: parking_lot::RwLock<Option<String>>,
+    /// Serializes `-U` so a burst of failed downloads checks once.
+    update_lock: tokio::sync::Mutex<()>,
+    /// When the updater last ran, whether it moved the version, and the
+    /// version it left behind.
+    last_update: parking_lot::Mutex<Option<(Instant, bool, Option<String>)>>,
 }
 
 /// Empty settings values mean "not configured", never a path.
@@ -110,6 +116,16 @@ fn parse_progress(line: &str) -> Option<Progress> {
     })
 }
 
+/// What a self-update did. The caller retries the download only when the
+/// binary actually moved, so an already-current engine does not cause a
+/// second identical failure.
+#[derive(Debug, Clone)]
+pub struct UpdateOutcome {
+    pub version: Option<String>,
+    pub message: String,
+    pub changed: bool,
+}
+
 impl YtDlp {
     pub fn new(
         binary: PathBuf,
@@ -126,6 +142,8 @@ impl YtDlp {
             proxy: parking_lot::RwLock::new(proxy),
             cookies: parking_lot::RwLock::new(normalize_path(cookies_file)),
             cookies_browser: parking_lot::RwLock::new(normalize_browser(cookies_browser)),
+            update_lock: tokio::sync::Mutex::new(()),
+            last_update: parking_lot::Mutex::new(None),
         }
     }
 
@@ -141,6 +159,86 @@ impl YtDlp {
     pub fn set_cookies(&self, cookies_file: Option<String>, cookies_browser: Option<String>) {
         *self.cookies.write() = normalize_path(cookies_file);
         *self.cookies_browser.write() = normalize_browser(cookies_browser);
+    }
+
+    /// Version reported by the binary, or `None` when it cannot be run.
+    pub async fn version(&self) -> Option<String> {
+        let mut cmd = Command::new(&self.binary);
+        cmd.arg("--version").env("NO_COLOR", "1");
+        hide_console(&mut cmd);
+        let output = cmd.output().await.ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        text.lines()
+            .next()
+            .map(|line| line.trim().to_string())
+            .filter(|line| !line.is_empty())
+    }
+
+    /// Ask the binary to update itself with `-U`.
+    ///
+    /// A burst of failures must not spawn a burst of updater processes, so
+    /// the first caller checks and the rest reuse that result for a short
+    /// window. Pass `force` for the manual Settings button, which should
+    /// always ask the network. On Windows the updater cannot replace an
+    /// executable another download is still using; that error is returned
+    /// to the caller, which keeps the original download failure.
+    pub async fn self_update(&self, force: bool) -> Result<UpdateOutcome> {
+        const REUSE_WINDOW: Duration = Duration::from_secs(600);
+
+        let _guard = self.update_lock.lock().await;
+        if !force {
+            if let Some((checked_at, changed, version)) = self.last_update.lock().clone() {
+                if checked_at.elapsed() < REUSE_WINDOW {
+                    return Ok(UpdateOutcome {
+                        version,
+                        message: "yt-dlp was checked recently.".to_string(),
+                        changed,
+                    });
+                }
+            }
+        }
+
+        let previous = self.version().await;
+        let mut cmd = Command::new(&self.binary);
+        cmd.arg("-U").env("NO_COLOR", "1");
+        hide_console(&mut cmd);
+        let output = cmd.output().await.context("could not run yt-dlp -U")?;
+
+        let mut message = String::new();
+        for stream in [&output.stdout, &output.stderr] {
+            let text = String::from_utf8_lossy(stream);
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                if !message.is_empty() {
+                    message.push('\n');
+                }
+                message.push_str(trimmed);
+            }
+        }
+
+        if !output.status.success() {
+            if message.is_empty() {
+                bail!("yt-dlp could not update itself. If you installed it with a package manager, update it there.");
+            }
+            bail!(message);
+        }
+
+        let version = self.version().await;
+        let changed = match (&previous, &version) {
+            (Some(before), Some(after)) => before != after,
+            // The updater succeeded but the version could not be read, so a
+            // retry is the only way to know whether the binary moved.
+            _ => true,
+        };
+        *self.last_update.lock() = Some((Instant::now(), changed, version.clone()));
+        Ok(UpdateOutcome {
+            version,
+            message,
+            changed,
+        })
     }
 
     fn base_command(&self) -> Command {
@@ -498,6 +596,26 @@ pub(crate) fn is_transient_error(message: &str) -> bool {
         "http error 50",
         "incompleteread",
         "giving up after",
+    ]
+    .iter()
+    .any(|needle| message.contains(needle))
+}
+
+/// Failures that usually mean the extractor is older than the site.
+///
+/// These are not retried blindly: the caller asks yt-dlp to update itself and
+/// retries only when the binary actually changed. Keep the list specific to
+/// extraction and player failures so a private or removed video does not
+/// trigger an update.
+pub(crate) fn is_engine_stale_error(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    [
+        "unable to extract",
+        "nsig extraction failed",
+        "failed to extract any player response",
+        "no video formats found",
+        "requested format is not available",
+        "sign in to confirm you're not a bot",
     ]
     .iter()
     .any(|needle| message.contains(needle))
@@ -991,6 +1109,33 @@ mod output_tests {
         assert!(!is_transient_error(
             "ERROR: Requested format is not available"
         ));
+    }
+
+    #[test]
+    fn classifies_stale_extractor_failures() {
+        use super::is_engine_stale_error;
+
+        assert!(is_engine_stale_error(
+            "ERROR: Unable to extract player response; please report this issue"
+        ));
+        assert!(is_engine_stale_error("ERROR: nsig extraction failed"));
+        assert!(is_engine_stale_error("ERROR: No video formats found"));
+        assert!(is_engine_stale_error(
+            "ERROR: Sign in to confirm you're not a bot"
+        ));
+        assert!(is_engine_stale_error(
+            "ERROR: Requested format is not available"
+        ));
+    }
+
+    #[test]
+    fn permanent_failures_do_not_trigger_an_engine_update() {
+        use super::is_engine_stale_error;
+
+        assert!(!is_engine_stale_error("ERROR: Private video"));
+        assert!(!is_engine_stale_error("ERROR: Video unavailable"));
+        assert!(!is_engine_stale_error("ERROR: HTTP Error 404: Not Found"));
+        assert!(!is_engine_stale_error("ERROR: Read timed out"));
     }
 
     #[test]

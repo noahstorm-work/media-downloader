@@ -1,0 +1,71 @@
+name: Engine canary
+
+# YouTube changes break older yt-dlp builds without warning. A nightly run
+# against a stable test video catches that before users do, and files one
+# issue so the fix does not depend on someone noticing a report.
+on:
+  schedule:
+    # 03:17 UTC daily, off the top of the hour to avoid the scheduler rush.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  ytdlp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Download the pinned yt-dlp
+        run: node scripts/fetch-ytdlp.mjs
+        env:
+          YTDLP_TARGET: x86_64-unknown-linux-gnu
+      - name: Check extraction against YouTube
+        run: |
+          binary=src-tauri/binaries/yt-dlp-x86_64-unknown-linux-gnu
+          chmod +x "$binary"
+          echo "yt-dlp $("$binary" --version)"
+          "$binary" --simulate --no-warnings --dump-single-json \
+            "https://www.youtube.com/watch?v=jNQXAC9IVRw" > /tmp/canary.json
+          jq -e '.formats | length > 0' /tmp/canary.json > /dev/null
+      - name: Note a newer yt-dlp release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pinned=$(sed -n 's/.*YTDLP_VERSION || "\([^"]*\)".*/\1/p' \
+            scripts/fetch-ytdlp.mjs | head -n1)
+          latest=$(gh api repos/yt-dlp/yt-dlp/releases/latest --jq .tag_name)
+          echo "pinned: $pinned, latest: $latest"
+          if [ "$pinned" != "$latest" ]; then
+            echo "::warning title=Newer yt-dlp available::Pinned $pinned, latest $latest"
+          fi
+      - name: File or update the canary issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create canary --color FBCA04 \
+            --description "Nightly engine canary failure" 2>/dev/null || true
+          title="Engine canary failed: pinned yt-dlp cannot read YouTube"
+          body=$(cat <<EOF
+          The nightly canary could not extract a stable YouTube test video with the pinned yt-dlp build.
+
+          Bump the version in scripts/fetch-ytdlp.mjs, run pnpm fetch-engines, then the real-engine suite in docs/TESTING.md.
+
+          Run: $RUN_URL
+          EOF
+          )
+          existing=$(gh issue list --label canary --state open \
+            --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --label canary --body "$body"
+          fi

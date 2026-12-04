@@ -8,6 +8,16 @@ update notes.
 
 ## [Unreleased]
 
+### Added
+
+- A download that fails because yt-dlp can no longer read the site now updates
+  yt-dlp once and retries automatically. The retry only happens when the update
+  actually changed the binary, so a private or removed video does not loop.
+- A nightly canary workflow checks the pinned yt-dlp against a stable YouTube
+  video and opens an issue when extraction breaks.
+- Privacy and third-party notices now document what stays local, which servers
+  the app contacts, and the licenses of the bundled and on-demand engines.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
