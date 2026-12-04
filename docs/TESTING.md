@@ -176,6 +176,16 @@ Result recorded for 0.3.2 (Windows): installed 0.3.1, then used
 own, reported 0.3.2 with "You're on the latest version", and kept the library
 (2,513 completed files, 3,756 database rows) and settings unchanged.
 
+Result recorded for 0.4.0 (Windows): the draft NSIS package matched its
+published SHA-256, installed over 0.3.2, and reported file version 0.4.0. The
+library kept its 3,756 rows and settings, and the first launch copied the
+bundled yt-dlp 2026.11.23 into `%APPDATA%\media-downloader\bin`. The ignored
+published-package test verified the 57,917,571-byte package and rejected a
+flipped byte. After publishing, `pnpm verify:release --tag v0.4.0` reported 11
+platform entries signed by `1bf616b33a99454a` and 7 matching checksums; release
+run [47354316256](https://github.com/noahstorm-work/media-downloader/actions/runs/47354316256)
+completed successfully.
+
 ## One-click engine setup
 
 The download path is not exercised by CI because it needs the network.
