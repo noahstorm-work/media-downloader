@@ -8,6 +8,8 @@ update notes.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
 ### Added
 
 - A download that fails because yt-dlp can no longer read the site now updates
@@ -18,6 +20,11 @@ update notes.
   cloud runner is reported as inconclusive instead of failing the canary.
 - Privacy and third-party notices now document what stays local, which servers
   the app contacts, and the licenses of the bundled and on-demand engines.
+
+### Changed
+
+- Release notes now point at the bundled yt-dlp and the one-click ffmpeg setup
+  instead of asking users to install both by hand.
 
 ## [0.4.0] - 2026-12-04
 

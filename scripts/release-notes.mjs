@@ -26,9 +26,9 @@ The builds are unsigned, so the first launch shows a SmartScreen or Gatekeeper
 prompt; [INSTALL.md](https://github.com/${REPO}/blob/master/INSTALL.md) covers
 the one-time steps and checksum verification.
 
-Before your first download, install \`yt-dlp\`, \`ffmpeg\` and \`ffprobe\` (PATH or
-the app's \`bin\` folder — Settings shows the path). The app bundles its own Deno
-JS runtime.`;
+yt-dlp and Deno ship with the app. If ffmpeg is missing, **Settings → Engine →
+Install ffmpeg** downloads and verifies it in one click; manual PATH or \`bin\`
+installs still work.`;
 
 /** Turn `v0.3.2` into `0.3.2` so tags and changelog headings agree. */
 export function normalizeVersion(tag) {
