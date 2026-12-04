@@ -21,11 +21,14 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          # The canary does not use pnpm; stop setup-node from looking for it.
+          package-manager-cache: false
       - name: Download the pinned yt-dlp
         run: node scripts/fetch-ytdlp.mjs
         env:
           YTDLP_TARGET: x86_64-unknown-linux-gnu
       - name: Check extraction against YouTube
+        id: canary
         run: |
           binary=src-tauri/binaries/yt-dlp-x86_64-unknown-linux-gnu
           chmod +x "$binary"
@@ -46,7 +49,7 @@ jobs:
             echo "::warning title=Newer yt-dlp available::Pinned $pinned, latest $latest"
           fi
       - name: File or update the canary issue
-        if: failure()
+        if: steps.canary.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
