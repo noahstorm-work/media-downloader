@@ -4,9 +4,9 @@
   "version": "0.3.2",
   "identifier": "io.github.noahstorm-work.media-downloader",
   "build": {
-    "beforeDevCommand": "pnpm fetch-deno && pnpm dev",
+    "beforeDevCommand": "pnpm fetch-engines && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm fetch-deno && pnpm build",
+    "beforeBuildCommand": "pnpm fetch-engines && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
