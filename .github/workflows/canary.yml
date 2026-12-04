@@ -33,9 +33,40 @@ jobs:
           binary=src-tauri/binaries/yt-dlp-x86_64-unknown-linux-gnu
           chmod +x "$binary"
           echo "yt-dlp $("$binary" --version)"
-          "$binary" --simulate --no-warnings --dump-single-json \
-            "https://www.youtube.com/watch?v=jNQXAC9IVRw" > /tmp/canary.json
-          jq -e '.formats | length > 0' /tmp/canary.json > /dev/null
+          url="https://www.youtube.com/watch?v=jNQXAC9IVRw"
+
+          # A JS runtime and browser impersonation make a cloud runner look
+          # more like a normal browser. Try the plain command first, then the
+          # stricter one, before deciding YouTube is actually broken.
+          : > /tmp/canary.err
+          attempt() {
+            "$binary" "$@" --simulate --no-warnings --dump-single-json "$url" \
+              > /tmp/canary.json 2>> /tmp/canary.err
+          }
+
+          ok=0
+          if attempt --js-runtimes node; then
+            ok=1
+          elif attempt --js-runtimes node --impersonate chrome; then
+            ok=1
+          fi
+
+          if [ "$ok" = 1 ] && jq -e '.formats | length > 0' /tmp/canary.json > /dev/null 2>&1; then
+            echo "result=ok" >> "$GITHUB_OUTPUT"
+            echo "Extraction succeeded."
+            exit 0
+          fi
+
+          cat /tmp/canary.err
+          if grep -qiE "sign in to confirm|not a bot|confirm you.re not a bot|authentication|cookies" /tmp/canary.err; then
+            echo "result=blocked" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Canary inconclusive::YouTube blocked this runner's IP; extraction was not verified."
+            exit 0
+          fi
+
+          echo "result=broken" >> "$GITHUB_OUTPUT"
+          echo "::error title=Canary failed::yt-dlp could not extract the test video."
+          exit 1
       - name: Note a newer yt-dlp release
         if: always()
         env:
@@ -49,7 +80,7 @@ jobs:
             echo "::warning title=Newer yt-dlp available::Pinned $pinned, latest $latest"
           fi
       - name: File or update the canary issue
-        if: steps.canary.outcome == 'failure'
+        if: steps.canary.outputs.result == 'broken'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -59,6 +90,8 @@ jobs:
           title="Engine canary failed: pinned yt-dlp cannot read YouTube"
           body=$(cat <<EOF
           The nightly canary could not extract a stable YouTube test video with the pinned yt-dlp build.
+          This is an extractor failure, not a login wall: the workflow already retries with a JS runtime
+          and browser impersonation, and reports a YouTube bot check as inconclusive instead of failing.
 
           Bump the version in scripts/fetch-ytdlp.mjs, run pnpm fetch-engines, then the real-engine suite in docs/TESTING.md.
 

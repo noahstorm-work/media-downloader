@@ -209,10 +209,15 @@ passed the checks plus all three `build-tauri` jobs.
 
 [.github/workflows/canary.yml](../.github/workflows/canary.yml) runs every day
 at 03:17 UTC. It downloads the pinned yt-dlp build, prints its version, and
-extracts a stable test video (`jNQXAC9IVRw`) with `--simulate`. If extraction
-fails, the workflow opens or updates an issue labelled `canary` with a link to
-the run. A warning (not a failure) appears when a newer yt-dlp release is
-available.
+extracts a stable test video (`jNQXAC9IVRw`) with `--simulate`. It first uses
+the runner's Node runtime, then retries with browser impersonation.
+
+YouTube often blocks cloud IP ranges with "Sign in to confirm you're not a bot".
+The canary reports that as an inconclusive warning, not a failure, because the
+engine may be fine and the runner is the problem. A genuine extractor error
+(an error that is not a login wall) opens or updates an issue labelled
+`canary` with a link to the run. A warning also appears when a newer yt-dlp
+release is available.
 
 Run it by hand from the Actions tab with **Run workflow** after changing the
 pinned version or the test video. When the canary fails, bump the version in
