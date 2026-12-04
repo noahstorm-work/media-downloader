@@ -235,7 +235,7 @@ export async function installTauriMock(
           ).__lastSavedSettings = args?.value;
           return null;
         },
-        diagnostics: () => "# Media Downloader diagnostics\n\n- App: 0.3.2\n",
+        diagnostics: () => "# Media Downloader diagnostics\n\n- App: 0.4.0\n",
         engine_status: () => {
           const state = window as unknown as { __mockNoFfmpeg?: boolean };
           return {

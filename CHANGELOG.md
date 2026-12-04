@@ -8,6 +8,8 @@ update notes.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
 ### Added
 
 - yt-dlp now ships with the app, so a new install can download without a

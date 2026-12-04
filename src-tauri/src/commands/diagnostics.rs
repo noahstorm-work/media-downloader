@@ -393,7 +393,7 @@ mod tests {
             raw_log: "ERROR: unable to download".to_string(),
         }];
         let report = render_report(&ReportInput {
-            app_version: "0.3.2",
+            app_version: "0.4.0",
             os: "windows",
             arch: "x86_64",
             settings: &settings,

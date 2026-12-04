@@ -189,6 +189,12 @@ The download path is not exercised by CI because it needs the network.
 5. Disconnect the network and click **Update ffmpeg**. The download should fail
    with an error, and the existing pair should still be listed.
 
+Result recorded for 0.4.0 (Windows): the ignored installer test downloaded
+both pinned builds, verified their SHA-256 and ran each binary; both reported
+6.1.1. The full local gate list passed, and CI run
+[47345170531](https://github.com/noahstorm-work/media-downloader/actions/runs/47345170531)
+passed the checks plus all three `build-tauri` jobs.
+
 ## What stays manual
 
 CI does not download from YouTube, cannot install an update on macOS or Linux,

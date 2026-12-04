@@ -49,8 +49,8 @@ you can inspect exactly what went into it (see the provenance check below).
 **AppImage**
 
 ```bash
-chmod +x Media.Downloader_0.3.0_amd64.AppImage
-./Media.Downloader_0.3.0_amd64.AppImage
+chmod +x Media.Downloader_0.4.0_amd64.AppImage
+./Media.Downloader_0.4.0_amd64.AppImage
 ```
 
 If your distribution does not have FUSE 2 installed, run it with
@@ -59,13 +59,13 @@ If your distribution does not have FUSE 2 installed, run it with
 **Debian / Ubuntu**
 
 ```bash
-sudo apt install ./Media.Downloader_0.3.0_amd64.deb
+sudo apt install ./Media.Downloader_0.4.0_amd64.deb
 ```
 
 **Fedora / openSUSE**
 
 ```bash
-sudo rpm -i Media.Downloader-0.3.0-1.x86_64.rpm
+sudo rpm -i Media.Downloader-0.4.0-1.x86_64.rpm
 ```
 
 ## Engines
@@ -91,13 +91,13 @@ installer has a signed build provenance record.
 Windows PowerShell:
 
 ```powershell
-Get-FileHash .\Media.Downloader_0.3.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Media.Downloader_0.4.0_x64-setup.exe -Algorithm SHA256
 ```
 
 macOS:
 
 ```bash
-shasum -a 256 ~/Downloads/Media.Downloader_0.3.0_aarch64.dmg
+shasum -a 256 ~/Downloads/Media.Downloader_0.4.0_aarch64.dmg
 ```
 
 Linux (checks every file you downloaded):
@@ -114,7 +114,7 @@ differ, delete the file and download it again.
 With the [GitHub CLI](https://cli.github.com/) installed:
 
 ```bash
-gh attestation verify Media.Downloader_0.3.0_x64-setup.exe \
+gh attestation verify Media.Downloader_0.4.0_x64-setup.exe \
   --repo noahstorm-work/media-downloader
 ```
 
