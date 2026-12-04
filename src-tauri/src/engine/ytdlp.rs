@@ -18,7 +18,7 @@ use crate::models::{
 
 pub struct YtDlp {
     pub binary: PathBuf,
-    pub ffmpeg: Option<PathBuf>,
+    ffmpeg: parking_lot::RwLock<Option<PathBuf>>,
     pub js_runtime: Option<(String, PathBuf)>,
     pub proxy: parking_lot::RwLock<Option<String>>,
     cookies: parking_lot::RwLock<Option<String>>,
@@ -121,12 +121,17 @@ impl YtDlp {
     ) -> Self {
         Self {
             binary,
-            ffmpeg,
+            ffmpeg: parking_lot::RwLock::new(ffmpeg),
             js_runtime,
             proxy: parking_lot::RwLock::new(proxy),
             cookies: parking_lot::RwLock::new(normalize_path(cookies_file)),
             cookies_browser: parking_lot::RwLock::new(normalize_browser(cookies_browser)),
         }
+    }
+
+    /// Point yt-dlp at ffmpeg after a one-click install, without a restart.
+    pub fn set_ffmpeg(&self, ffmpeg: Option<PathBuf>) {
+        *self.ffmpeg.write() = ffmpeg;
     }
 
     pub fn set_proxy(&self, proxy: Option<String>) {
@@ -152,7 +157,7 @@ impl YtDlp {
         cmd.env("PYTHONUTF8", "1");
         cmd.env("PYTHONIOENCODING", "utf-8");
         cmd.arg("--encoding").arg("utf-8");
-        if let Some(ffmpeg) = &self.ffmpeg {
+        if let Some(ffmpeg) = self.ffmpeg.read().as_ref() {
             cmd.arg("--ffmpeg-location").arg(ffmpeg);
         }
         // A file the user picked is more explicit than "whatever the browser

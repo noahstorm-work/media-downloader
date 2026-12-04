@@ -26,7 +26,16 @@ so it never touches the network or the user's library. The Rust unit tests
 cover the database, organizer, update-signature verification helpers and the
 engine's argument building. The settings E2E spec also proves the diagnostics
 report is generated, previewed and copied, while the Rust tests cover its
-redaction and the database queries that feed it.
+redaction and the database queries that feed it. The engine installer tests
+cover the per-platform checksum manifest, reject unknown platforms, and check
+the bundled yt-dlp copy is only written once.
+
+On Windows, use `pnpm test:rust` instead of the raw `cargo test`
+command. The lib unit-test harness is not given the app manifest that
+`tauri-build` embeds in the binaries, so the dialog plugin's `comctl32`
+imports cannot resolve and the harness exits before running a test. The
+runner passes the manifest only to the lib test build; binaries and
+integration tests keep the resource library `tauri-build` generates.
 
 On Windows the batch wrappers set up the MSVC environment:
 
@@ -166,6 +175,19 @@ Result recorded for 0.3.2 (Windows): installed 0.3.1, then used
 **Settings -> Updates** to download and install 0.3.2. The app restarted on its
 own, reported 0.3.2 with "You're on the latest version", and kept the library
 (2,513 completed files, 3,756 database rows) and settings unchanged.
+
+## One-click engine setup
+
+The download path is not exercised by CI because it needs the network.
+
+1. Move `ffmpeg` and `ffprobe` out of the app's `bin` folder and off `PATH`.
+2. Open **Settings > Engine**. Both should read "Not found" and the button
+   should say **Install ffmpeg**.
+3. Click it. The progress line should advance through ffmpeg and ffprobe, then
+   the toast should say "ffmpeg is ready."
+4. Confirm both rows show 6.1.1 and that a 1080p MP4 download finishes.
+5. Disconnect the network and click **Update ffmpeg**. The download should fail
+   with an error, and the existing pair should still be listed.
 
 ## What stays manual
 

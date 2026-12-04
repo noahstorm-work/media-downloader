@@ -208,3 +208,9 @@ export interface EngineStatus {
   ffmpegVersion?: string;
   jsRuntimeVersion?: string;
 }
+
+export interface EngineInstallProgress {
+  engine: string;
+  downloaded: number;
+  total?: number;
+}

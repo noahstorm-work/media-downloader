@@ -34,12 +34,14 @@ jobs:
             platform: windows-latest
             args: "--config src-tauri/tauri.updater.conf.json"
             deno_target: ""
+            ytdlp_target: ""
             rust_targets: ""
             bundle_dir: src-tauri/target/release/bundle
           - key: macos-arm
             platform: macos-latest
             args: "--target aarch64-apple-darwin --config src-tauri/tauri.updater.conf.json"
             deno_target: "aarch64-apple-darwin"
+            ytdlp_target: "aarch64-apple-darwin"
             rust_targets: "aarch64-apple-darwin"
             bundle_dir: src-tauri/target/aarch64-apple-darwin/release/bundle
           # macos-latest is Apple Silicon. Build Intel natively on the x64
@@ -48,12 +50,14 @@ jobs:
             platform: macos-15-intel
             args: "--config src-tauri/tauri.updater.conf.json"
             deno_target: ""
+            ytdlp_target: ""
             rust_targets: ""
             bundle_dir: src-tauri/target/release/bundle
           - key: linux
             platform: ubuntu-22.04
             args: "--config src-tauri/tauri.updater.conf.json"
             deno_target: ""
+            ytdlp_target: ""
             rust_targets: ""
             bundle_dir: src-tauri/target/release/bundle
 
@@ -63,6 +67,7 @@ jobs:
     # target triple, not the runner's architecture.
     env:
       DENO_TARGET: ${{ matrix.deno_target }}
+      YTDLP_TARGET: ${{ matrix.ytdlp_target }}
 
     steps:
       - uses: actions/checkout@v5
@@ -95,8 +100,8 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Download the Deno sidecar
-        run: pnpm fetch-deno
+      - name: Download the bundled engines
+        run: pnpm fetch-engines
 
       # tauri.updater.conf.json turns on updater artifacts, so this step also
       # produces the .sig files and latest.json the updater consumes.

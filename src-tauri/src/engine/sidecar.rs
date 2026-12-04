@@ -103,6 +103,49 @@ pub fn find_binary(app: &AppHandle, name: &str) -> Option<PathBuf> {
     find_in(&search_dirs(), &exe)
 }
 
+/// Copy a bundled engine into the writable per-user folder.
+///
+/// yt-dlp updates itself in place with `-U`, which fails inside a read-only
+/// app bundle. Seed the per-user copy on first launch; later launches reuse
+/// whatever version the updater left there.
+pub fn ensure_managed_binary(app: &AppHandle, name: &str) -> std::io::Result<Option<PathBuf>> {
+    let Some(dir) = bin_dir() else {
+        return Ok(None);
+    };
+    let exe = format!("{}{}", name, std::env::consts::EXE_SUFFIX);
+    let destination = dir.join(&exe);
+    if destination.is_file() {
+        return Ok(Some(destination));
+    }
+
+    let bundled = [
+        resource_bin_dir(app).map(|d| d.join(&exe)),
+        exe_dir().map(|d| d.join(&exe)),
+    ];
+    let Some(source) = bundled.into_iter().flatten().find(|path| path.is_file()) else {
+        return Ok(None);
+    };
+
+    copy_if_missing(&source, &destination)?;
+    Ok(Some(destination))
+}
+
+fn copy_if_missing(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    if destination.is_file() {
+        return Ok(false);
+    }
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::copy(source, destination)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(destination, std::fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(true)
+}
+
 /// Prefer Deno for yt-dlp's signature solving, but fall back to Node.js.
 ///
 /// The app ships a Deno sidecar, so this normally resolves without the user
@@ -172,5 +215,18 @@ mod tests {
         }
         #[cfg(target_os = "linux")]
         assert!(dirs.contains(&PathBuf::from("/snap/bin")));
+    }
+    #[test]
+    fn copies_a_missing_binary_only_once() {
+        let dir = temp_dir();
+        let source = dir.join("source");
+        let destination = dir.join("nested").join("destination");
+        fs::write(&source, b"engine").unwrap();
+
+        assert!(copy_if_missing(&source, &destination).unwrap());
+        assert_eq!(fs::read(&destination).unwrap(), b"engine");
+        assert!(!copy_if_missing(&source, &destination).unwrap());
+
+        fs::remove_dir_all(dir).ok();
     }
 }

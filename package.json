@@ -25,7 +25,10 @@
     "prepare": "husky",
     "test:scripts": "node --test \"tests/scripts/**/*.test.mjs\"",
     "verify:release": "node scripts/verify-release.mjs",
-    "release:notes": "node scripts/release-notes.mjs"
+    "release:notes": "node scripts/release-notes.mjs",
+    "fetch-ytdlp": "node scripts/fetch-ytdlp.mjs",
+    "fetch-engines": "node scripts/fetch-deno.mjs && node scripts/fetch-ytdlp.mjs",
+    "test:rust": "node scripts/test-rust.mjs"
   },
   "lint-staged": {
     "*.{ts,tsx}": [

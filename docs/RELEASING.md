@@ -47,6 +47,7 @@ pnpm test:e2e
 cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --locked
+# Windows: pnpm test:rust
 ```
 
 Network-dependent Rust tests are ignored by design, but a release that touches

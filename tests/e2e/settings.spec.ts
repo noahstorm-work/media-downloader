@@ -24,6 +24,21 @@ test("updates yt-dlp from the engine section", async ({ page }) => {
   await expect(page.getByText("2026.11.27", { exact: true })).toBeVisible();
 });
 
+test("installs ffmpeg from the engine section", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __mockNoFfmpeg?: boolean }).__mockNoFfmpeg = true;
+  });
+  await page.goto("/settings");
+
+  await expect(page.getByText("Not found")).toBeVisible();
+  await page.getByRole("button", { name: "Install ffmpeg" }).click();
+
+  await expect(page.getByText("ffmpeg is ready.")).toBeVisible();
+  await expect(
+    page.locator("dl").getByText("6.1.1", { exact: true }),
+  ).toBeVisible();
+});
+
 test("warns about unsaved changes and saves with Ctrl+S", async ({ page }) => {
   await page.goto("/settings");
 

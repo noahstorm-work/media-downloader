@@ -1,9 +1,12 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, State};
 
+use crate::engine::installer;
 use crate::engine::process::hide_console;
 use crate::engine::sidecar::{find_binary, find_js_runtime, EngineStatus};
+use crate::engine::ytdlp::YtDlp;
 
 #[tauri::command]
 pub async fn engine_status(app: AppHandle) -> EngineStatus {
@@ -78,4 +81,19 @@ async fn version_of(path: Option<&PathBuf>, flag: &str) -> Option<String> {
     let output = cmd.output().await.ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
     text.lines().next().map(|line| line.trim().to_string())
+}
+
+/// Download ffmpeg and ffprobe into the writable engine folder.
+///
+/// This is the one-click alternative to finding builds and editing PATH.
+/// Pass `force` to replace an existing pair.
+#[tauri::command]
+pub async fn install_ffmpeg(
+    app: AppHandle,
+    ytdlp: State<'_, Arc<YtDlp>>,
+    force: bool,
+) -> Result<EngineStatus, String> {
+    let paths = installer::install(&app, force).await?;
+    ytdlp.set_ffmpeg(paths.first().cloned());
+    Ok(engine_status(app).await)
 }

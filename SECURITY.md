@@ -36,6 +36,10 @@ already have control of your machine or your GitHub account.
   logged, and never sent anywhere except to yt-dlp on your machine.
 - **Downloads.** yt-dlp runs without a console window and with the app's own
   argument list; no shell string is built from a URL or a title.
+- **Engine downloads.** yt-dlp and Deno are bundled and covered by the installer
+  checksum and provenance. The optional one-click ffmpeg setup downloads from
+  `github.com/eugeneware/ffmpeg-static` over HTTPS and verifies a pinned
+  SHA-256 before the binaries are used.
 - **Webview.** The frontend runs under a strict Content Security Policy: no
   remote scripts, no inline scripts, no frames, and network access limited to
   the app's own IPC bridge. See `src-tauri/tauri.conf.json`.

@@ -1,3 +1,4 @@
+pub mod installer;
 pub mod manager;
 pub mod organizer;
 pub mod process;

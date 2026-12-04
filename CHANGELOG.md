@@ -10,6 +10,11 @@ update notes.
 
 ### Added
 
+- yt-dlp now ships with the app, so a new install can download without a
+  manual engine setup. The per-user copy still updates itself in place.
+- Settings > Engine now has a one-click **Install ffmpeg** action. It downloads
+  pinned ffmpeg and ffprobe builds, verifies their SHA-256, and uses them for the
+  next download without a restart. Manual `PATH` installs still work.
 - Settings now has a **Copy diagnostics** action. It builds a local, redacted
   report with the app version, platform, engine versions, selected settings,
   library counts and the five most recent failures, then copies it for a bug
@@ -18,6 +23,8 @@ update notes.
 
 ### Changed
 
+- Installers are larger because they include yt-dlp. ffmpeg stays an on-demand
+  download so the installer does not grow by another 165 MB.
 - CI and the release workflow now run the Playwright suite, `cargo test`,
   `cargo fmt --check` and clippy with `-D warnings`. A release tag cannot build
   until those checks pass on the tagged commit.

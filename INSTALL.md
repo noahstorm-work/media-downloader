@@ -68,6 +68,19 @@ sudo apt install ./Media.Downloader_0.3.0_amd64.deb
 sudo rpm -i Media.Downloader-0.3.0-1.x86_64.rpm
 ```
 
+## Engines
+
+yt-dlp and the Deno JS runtime ship with the app, so there is nothing to install
+before the first download. ffmpeg is too large to bundle; **Settings > Engine**
+has a one-click **Install ffmpeg** button that downloads the pinned ffmpeg and
+ffprobe builds, checks their SHA-256, and stores them in the app's data folder.
+The download is about 165 MB. If one-click setup is unavailable for your
+platform, install ffmpeg yourself and put it on your `PATH`.
+
+The app only downloads ffmpeg from
+[github.com/eugeneware/ffmpeg-static](https://github.com/eugeneware/ffmpeg-static)
+and refuses a file whose checksum does not match the pinned value.
+
 ## Verifying a download
 
 Every release publishes `SHA256SUMS.txt` next to the installers, and every

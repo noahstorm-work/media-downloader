@@ -6,6 +6,7 @@ import {
   ArrowUpCircle,
   ChevronRight,
   ClipboardCopy,
+  Download,
   ExternalLink,
   FolderOpen,
   RefreshCw,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/tauri";
+import { api, onEngineInstallProgress } from "@/lib/tauri";
 import i18n from "@/lib/i18n";
 import { useTheme } from "@/hooks/useTheme";
 import { copyText } from "@/lib/clipboard";
@@ -26,7 +27,7 @@ import {
 } from "@/lib/paths";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { Theme } from "@/stores/themeStore";
-import type { EngineStatus } from "@/lib/types";
+import type { EngineInstallProgress, EngineStatus } from "@/lib/types";
 import { UpdatesSection } from "./UpdatesSection";
 
 const COOKIE_BROWSERS = [
@@ -84,6 +85,9 @@ export function SettingsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [updateOutput, setUpdateOutput] = useState("");
+  const [installingFfmpeg, setInstallingFfmpeg] = useState(false);
+  const [installProgress, setInstallProgress] =
+    useState<EngineInstallProgress | null>(null);
   const [collectingDiagnostics, setCollectingDiagnostics] = useState(false);
   const [diagnosticsReport, setDiagnosticsReport] = useState("");
   const { theme, setTheme } = useTheme();
@@ -128,6 +132,25 @@ export function SettingsPage() {
     }
   };
 
+  const installFfmpeg = async () => {
+    setInstallingFfmpeg(true);
+    setInstallProgress(null);
+    try {
+      const status = await api.installFfmpeg(Boolean(engine?.ffmpeg));
+      setEngine(status);
+      toast.success(t("settings.toasts.ffmpegInstalled"), {
+        description: status.ffmpegVersion,
+      });
+    } catch (error) {
+      toast.error(t("settings.toasts.ffmpegInstallFailed"), {
+        description: String(error),
+      });
+    } finally {
+      setInstallingFfmpeg(false);
+      setInstallProgress(null);
+    }
+  };
+
   const copyDiagnostics = async () => {
     setCollectingDiagnostics(true);
     try {
@@ -149,6 +172,14 @@ export function SettingsPage() {
       .then(setEngine)
       .catch(() => toast.error(t("settings.toasts.engineFailed")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void onEngineInstallProgress(setInstallProgress).then((stop) => {
+      unlisten = stop;
+    });
+    return () => unlisten?.();
   }, []);
 
   useEffect(() => {
@@ -605,7 +636,7 @@ export function SettingsPage() {
               variant="outline"
               size="sm"
               onClick={() => void updateEngine()}
-              disabled={updating || refreshing}
+              disabled={updating || refreshing || installingFfmpeg}
             >
               <ArrowUpCircle
                 className={updating ? "animate-pulse" : undefined}
@@ -613,6 +644,22 @@ export function SettingsPage() {
               {updating
                 ? t("settings.updatingEngine")
                 : t("settings.updateEngine")}
+            </Button>
+            <Button
+              type="button"
+              variant={engine?.ffmpeg ? "outline" : "default"}
+              size="sm"
+              onClick={() => void installFfmpeg()}
+              disabled={installingFfmpeg || updating || refreshing}
+            >
+              <Download
+                className={installingFfmpeg ? "animate-bounce" : undefined}
+              />
+              {installingFfmpeg
+                ? t("settings.installingFfmpeg")
+                : engine?.ffmpeg
+                  ? t("settings.updateFfmpeg")
+                  : t("settings.installFfmpeg")}
             </Button>
           </div>
         </div>
@@ -638,6 +685,18 @@ export function SettingsPage() {
             fallback={t("settings.found")}
           />
         </dl>
+        {installingFfmpeg && installProgress && (
+          <p className="text-muted-foreground text-xs">
+            {t("settings.ffmpegDownloading", {
+              engine: installProgress.engine,
+              percent: installProgress.total
+                ? Math.round(
+                    (installProgress.downloaded / installProgress.total) * 100,
+                  )
+                : 0,
+            })}
+          </p>
+        )}
         {updateOutput && (
           <pre className="border-border bg-muted/40 text-muted-foreground max-h-40 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">
             {updateOutput}
@@ -645,6 +704,9 @@ export function SettingsPage() {
         )}
         <p className="text-muted-foreground text-xs">
           {t("settings.engineHint")}
+        </p>
+        <p className="text-muted-foreground text-xs">
+          {t("settings.ffmpegHint")}
         </p>
         <p className="text-muted-foreground text-xs">
           {t("settings.engineUpdateHint")}

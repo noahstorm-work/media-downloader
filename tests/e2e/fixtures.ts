@@ -236,18 +236,30 @@ export async function installTauriMock(
           return null;
         },
         diagnostics: () => "# Media Downloader diagnostics\n\n- App: 0.3.2\n",
-        engine_status: () => ({
+        engine_status: () => {
+          const state = window as unknown as { __mockNoFfmpeg?: boolean };
+          return {
+            ytDlp: "C:\\bin\\yt-dlp.exe",
+            ffmpeg: state.__mockNoFfmpeg ? undefined : "C:\\bin\\ffmpeg.exe",
+            jsRuntime: "C:\\Program Files\\nodejs\\node.exe",
+            jsRuntimeName: "node",
+            ytDlpVersion: "2026.10.26",
+            ffmpegVersion: state.__mockNoFfmpeg ? undefined : "9.1",
+            jsRuntimeVersion: "v24.0.0",
+          };
+        },
+        update_ytdlp: () => ({
+          version: "2026.11.27",
+          message: "yt-dlp is up to date (2026.11.27)",
+        }),
+        install_ffmpeg: () => ({
           ytDlp: "C:\\bin\\yt-dlp.exe",
           ffmpeg: "C:\\bin\\ffmpeg.exe",
           jsRuntime: "C:\\Program Files\\nodejs\\node.exe",
           jsRuntimeName: "node",
           ytDlpVersion: "2026.10.26",
-          ffmpegVersion: "9.1",
+          ffmpegVersion: "6.1.1",
           jsRuntimeVersion: "v24.0.0",
-        }),
-        update_ytdlp: () => ({
-          version: "2026.11.27",
-          message: "yt-dlp is up to date (2026.11.27)",
         }),
         // Updates are opt-in in tests: a spec sets window.__mockUpdate before
         // the app loads to make a release available.

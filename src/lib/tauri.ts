@@ -4,6 +4,7 @@ import type {
   AppSettings,
   DownloadEvent,
   DownloadItem,
+  EngineInstallProgress,
   EngineStatus,
   EngineUpdate,
   MetadataResult,
@@ -55,12 +56,23 @@ export const api = {
   diagnostics: () => invoke<string>("diagnostics"),
 
   updateYtDlp: () => invoke<EngineUpdate>("update_ytdlp"),
+
+  installFfmpeg: (force: boolean) =>
+    invoke<EngineStatus>("install_ffmpeg", { force }),
 };
 
 export async function onDownloadEvent(
   callback: (event: DownloadEvent) => void,
 ): Promise<UnlistenFn> {
   return listen<DownloadEvent>("download:event", (event) => {
+    callback(event.payload);
+  });
+}
+
+export async function onEngineInstallProgress(
+  callback: (event: EngineInstallProgress) => void,
+): Promise<UnlistenFn> {
+  return listen<EngineInstallProgress>("engine:install-progress", (event) => {
     callback(event.payload);
   });
 }

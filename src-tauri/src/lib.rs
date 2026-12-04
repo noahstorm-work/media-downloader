@@ -14,7 +14,7 @@ use tauri::{Manager, WindowEvent};
 
 use crate::db::Database;
 use crate::engine::manager::DownloadManager;
-use crate::engine::sidecar::{find_binary, find_js_runtime};
+use crate::engine::sidecar::{ensure_managed_binary, find_binary, find_js_runtime};
 use crate::engine::ytdlp::YtDlp;
 use crate::models::AppSettings;
 
@@ -35,6 +35,12 @@ pub fn run() {
                 .join("media-downloader.db");
             let database = Arc::new(Database::open(&db_path).expect("failed to open database"));
             let settings = Arc::new(RwLock::new(database.get_settings().unwrap_or_default()));
+
+            // Seed the writable engine folder before discovery, so a bundled
+            // yt-dlp can update itself even when the app bundle is read-only.
+            if let Err(err) = ensure_managed_binary(app.handle(), "yt-dlp") {
+                eprintln!("could not prepare yt-dlp: {err}");
+            }
 
             let yt_dlp = find_binary(app.handle(), "yt-dlp");
             let ffmpeg = find_binary(app.handle(), "ffmpeg");
@@ -112,6 +118,7 @@ pub fn run() {
             commands::save_settings,
             commands::engine_status,
             commands::update_ytdlp,
+            commands::install_ffmpeg,
             commands::clear_finished,
             commands::diagnostics,
         ])

@@ -37,7 +37,8 @@
     "active": true,
     "targets": "all",
     "externalBin": [
-      "binaries/deno"
+      "binaries/deno",
+      "binaries/yt-dlp"
     ],
     "icon": [
       "icons/32x32.png",

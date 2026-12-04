@@ -191,7 +191,7 @@
     "notFound": "Not found",
     "found": "Found",
     "jsRuntime": "JS runtime",
-    "engineHint": "yt-dlp and ffmpeg are found automatically in the app's bin folder or on your PATH. The Deno runtime that solves YouTube's signature challenge ships with the app.",
+    "engineHint": "yt-dlp and the Deno JS runtime ship with the app. ffmpeg is installed on demand and found automatically in the app's bin folder or on your PATH.",
     "save": "Save settings",
     "saving": "Saving...",
     "toasts": {
@@ -206,7 +206,9 @@
       "engineUpdated": "yt-dlp is ready.",
       "engineUpdateFailed": "Could not update yt-dlp.",
       "diagnosticsCopied": "Diagnostics copied. Review before sharing.",
-      "diagnosticsFailed": "Could not collect diagnostics."
+      "diagnosticsFailed": "Could not collect diagnostics.",
+      "ffmpegInstalled": "ffmpeg is ready.",
+      "ffmpegInstallFailed": "Could not install ffmpeg."
     },
     "languageSystem": "System",
     "preview": "Folder preview",
@@ -244,7 +246,12 @@
     "collectingDiagnostics": "Collecting...",
     "copyDiagnostics": "Copy diagnostics",
     "diagnosticsPreview": "Diagnostics report",
-    "diagnosticsHint": "Copy a report with app, engine, settings and recent error details. Review it before pasting into a public issue."
+    "diagnosticsHint": "Copy a report with app, engine, settings and recent error details. Review it before pasting into a public issue.",
+    "installFfmpeg": "Install ffmpeg",
+    "updateFfmpeg": "Update ffmpeg",
+    "installingFfmpeg": "Installing ffmpeg...",
+    "ffmpegDownloading": "Downloading {{engine}}... {{percent}}%",
+    "ffmpegHint": "One-click setup downloads ffmpeg 6.1.1 from github.com/eugeneware/ffmpeg-static and checks its SHA-256 before use."
   },
   "doctor": {
     "forbidden": {

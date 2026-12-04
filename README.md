@@ -61,15 +61,14 @@ ask you to confirm the first launch. [INSTALL.md](INSTALL.md) walks through that
 shows how to verify the SHA-256 checksum and GitHub build provenance, and covers updating
 and uninstalling. From 0.3.0 on, the app can update itself from **Settings → Updates**.
 
-The app bundles its own Deno JS runtime but does **not** ship yt-dlp or ffmpeg. Install them
-and put them on your `PATH`, or drop the executables into the app's `bin` folder (Settings
-shows the exact path for your platform):
+The app bundles yt-dlp and its own Deno JS runtime, so a fresh install can
+download without installing anything else. ffmpeg is too large to put in every
+installer, so **Settings > Engine** offers a one-click **Install ffmpeg** button:
+it downloads pinned ffmpeg and ffprobe builds, verifies their SHA-256, and stores
+them in the app's `bin` folder. You can still use your own copies from `PATH`.
 
-- `yt-dlp` — [releases](https://github.com/yt-dlp/yt-dlp/releases)
-- `ffmpeg` and `ffprobe` — [ffmpeg.org](https://ffmpeg.org/download.html)
-
-Once installed they show up in **Settings → Engine**, where you can also update yt-dlp in
-one click.
+Once installed they show up in **Settings > Engine**, where you can also update
+yt-dlp and ffmpeg in one click.
 
 ## Tech stack
 
@@ -88,13 +87,12 @@ one click.
 - On Windows: Visual Studio C++ Build Tools
 - On Linux: `libwebkit2gtk-4.1-dev libgtk-3-dev libappindicator3-dev librsvg2-dev patchelf`
 - On macOS: Xcode Command Line Tools
-- Engine binaries: drop `yt-dlp`, `ffmpeg` and `ffprobe` into
-  `%APPDATA%\media-downloader\bin` (Windows) or `~/.local/share/media-downloader/bin`
-  (Linux/macOS). They are also picked up from your `PATH`.
-- Deno is bundled: `pnpm fetch-deno` downloads the pinned release into
-  `src-tauri/binaries/` (gitignored) and Tauri ships it as a sidecar, so users do not
-  need Node.js or Deno installed. `tauri dev` and `tauri build` run it automatically;
-  a system Deno or Node.js is only a fallback.
+- Engine binaries: `pnpm fetch-engines` downloads the pinned yt-dlp and Deno
+  releases into `src-tauri/binaries/` (gitignored) and Tauri ships them as
+  sidecars, so users do not need Node.js or Deno installed. `tauri dev` and
+  `tauri build` need them present. ffmpeg is installed on demand from
+  **Settings > Engine**, or can come from your `PATH`; for development you can
+  also drop `ffmpeg` and `ffprobe` into the app's `bin` folder.
 
 ## Getting started
 
