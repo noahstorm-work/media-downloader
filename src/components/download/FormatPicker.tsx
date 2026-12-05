@@ -2,14 +2,43 @@ import type { ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AUDIO_BITRATES,
+  AUDIO_CHANNELS,
   AUDIO_FORMATS,
+  AUDIO_SAMPLE_RATES,
+  SPONSORBLOCK_CATEGORIES,
+  SUBTITLE_FORMATS,
+  VIDEO_CODECS,
   VIDEO_CONTAINERS,
+  VIDEO_FRAME_RATES,
 } from "@/lib/formatPreference";
 import { MediaKind, type FormatSelection, type MediaInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const VIDEO_QUALITIES = ["best", "2160", "1440", "1080", "720", "480", "360"];
-const LOSSLESS_AUDIO_FORMATS = new Set(["flac", "wav"]);
+const VIDEO_QUALITIES = [
+  "best",
+  "4320",
+  "2160",
+  "1440",
+  "1080",
+  "720",
+  "480",
+  "360",
+  "240",
+  "144",
+];
+const LOSSLESS_AUDIO_FORMATS = new Set(["flac", "wav", "alac"]);
+const EMBEDDED_SUBTITLE_CONTAINERS = new Set(["mp4", "mkv", "mov"]);
+
+const CATEGORY_LABELS: Record<string, string> = {
+  sponsor: "format.categories.sponsor",
+  selfpromo: "format.categories.selfpromo",
+  interaction: "format.categories.interaction",
+  intro: "format.categories.intro",
+  outro: "format.categories.outro",
+  preview: "format.categories.preview",
+  music_offtopic: "format.categories.musicOfftopic",
+  filler: "format.categories.filler",
+};
 
 interface FormatPickerProps {
   value: FormatSelection;
@@ -23,20 +52,23 @@ function Select({
   options,
   onChange,
   formatOption,
+  disabled,
 }: {
   label: string;
   value: string;
   options: readonly string[];
   onChange: (value: string) => void;
   formatOption?: (option: string) => string;
+  disabled?: boolean;
 }) {
   return (
     <label className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
       {label}
       <select
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-2 text-sm shadow-sm outline-none focus-visible:ring-2"
+        className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-2 text-sm shadow-sm outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {options.map((option) => (
           <option key={option} value={option}>
@@ -91,7 +123,20 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
     : VIDEO_QUALITIES;
 
   const audioFormat = value.audioFormat ?? "mp3";
+  const originalAudio = audioFormat === "best";
   const lossless = LOSSLESS_AUDIO_FORMATS.has(audioFormat);
+  const bitrateIgnored = originalAudio || lossless;
+  const container = value.container ?? "mp4";
+  const canEmbedSubtitles =
+    value.kind === "video" && EMBEDDED_SUBTITLE_CONTAINERS.has(container);
+  const categories = value.sponsorblockCategories ?? ["sponsor"];
+
+  const toggleCategory = (category: string) => {
+    const next = categories.includes(category)
+      ? categories.filter((item) => item !== category)
+      : [...categories, category];
+    set("sponsorblockCategories", next);
+  };
 
   return (
     <div className="border-border bg-card flex flex-col gap-4 rounded-lg border p-4">
@@ -118,9 +163,9 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {value.kind === "video" ? (
-          <>
+      {value.kind === "video" ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Select
               label={t("format.quality")}
               value={value.quality}
@@ -129,7 +174,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
               formatOption={(quality) =>
                 quality === "best"
                   ? t(
-                      value.container === "mp4"
+                      ["mp4", "mov", "avi"].includes(container)
                         ? "format.bestCompatible"
                         : "format.bestQuality",
                     )
@@ -138,26 +183,66 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
             />
             <Select
               label={t("format.container")}
-              value={value.container ?? "mp4"}
+              value={container}
               options={VIDEO_CONTAINERS}
               onChange={(container) => set("container", container)}
               formatOption={(container) => container.toUpperCase()}
             />
-          </>
-        ) : (
-          <>
+            <Select
+              label={t("format.videoCodec")}
+              value={value.videoCodec ?? "auto"}
+              options={VIDEO_CODECS}
+              onChange={(videoCodec) => set("videoCodec", videoCodec)}
+              formatOption={(codec) => {
+                switch (codec) {
+                  case "h264":
+                    return "H.264";
+                  case "h265":
+                    return "H.265 / HEVC";
+                  case "vp9":
+                    return "VP9";
+                  case "av1":
+                    return "AV1";
+                  default:
+                    return t("format.autoBest");
+                }
+              }}
+            />
+            <Select
+              label={t("format.frameRate")}
+              value={value.videoFps ?? "auto"}
+              options={VIDEO_FRAME_RATES}
+              onChange={(videoFps) => set("videoFps", videoFps)}
+              formatOption={(fps) =>
+                fps === "auto" ? t("format.auto") : `${fps} fps`
+              }
+            />
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {t("format.codecHint")}
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Select
               label={t("format.format")}
               value={audioFormat}
               options={AUDIO_FORMATS}
               onChange={(audioFormat) => set("audioFormat", audioFormat)}
-              formatOption={(audioFormat) => audioFormat.toUpperCase()}
+              formatOption={(format) =>
+                format === "best"
+                  ? t("format.originalAudio")
+                  : format.toUpperCase()
+              }
             />
-            {lossless ? (
+            {bitrateIgnored ? (
               <div className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
                 {t("format.bitrate")}
                 <div className="border-input bg-muted text-muted-foreground flex h-9 items-center rounded-md border px-2 text-sm">
-                  {t("format.lossless")}
+                  {originalAudio
+                    ? t("format.originalBitrate")
+                    : t("format.lossless")}
                 </div>
               </div>
             ) : (
@@ -171,17 +256,39 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                 }
               />
             )}
-          </>
-        )}
-      </div>
-
-      {value.kind === "video" && (
-        <p className="text-muted-foreground text-xs">{t("format.codecHint")}</p>
-      )}
-      {value.kind === "audio" && !lossless && (
-        <p className="text-muted-foreground text-xs">
-          {t("format.bitrateHint")}
-        </p>
+            <Select
+              label={t("format.sampleRate")}
+              value={value.audioSampleRate ?? "auto"}
+              options={AUDIO_SAMPLE_RATES}
+              onChange={(audioSampleRate) =>
+                set("audioSampleRate", audioSampleRate)
+              }
+              formatOption={(rate) =>
+                rate === "auto"
+                  ? t("format.auto")
+                  : `${Number(rate) / 1000} kHz`
+              }
+              disabled={originalAudio}
+            />
+            <Select
+              label={t("format.channels")}
+              value={value.audioChannels ?? "auto"}
+              options={AUDIO_CHANNELS}
+              onChange={(audioChannels) => set("audioChannels", audioChannels)}
+              formatOption={(channels) => {
+                if (channels === "stereo") return t("format.stereo");
+                if (channels === "mono") return t("format.mono");
+                return t("format.auto");
+              }}
+              disabled={originalAudio}
+            />
+          </div>
+          {!bitrateIgnored && (
+            <p className="text-muted-foreground text-xs">
+              {t("format.bitrateHint")}
+            </p>
+          )}
+        </>
       )}
 
       <details className="group">
@@ -194,38 +301,89 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
             checked={value.embedMetadata}
             onChange={(embedMetadata) => set("embedMetadata", embedMetadata)}
           />
-          <Toggle
-            label={t("format.subtitles")}
-            checked={value.writeSubtitles}
-            onChange={(writeSubtitles) => set("writeSubtitles", writeSubtitles)}
-          />
-          {value.writeSubtitles && (
-            <input
-              value={value.subtitleLangs.join(",")}
-              onChange={(event) =>
-                set(
-                  "subtitleLangs",
-                  event.target.value
-                    .split(",")
-                    .map((lang) => lang.trim())
-                    .filter(Boolean),
-                )
-              }
-              aria-label={t("format.subtitleLanguages")}
-              placeholder={t("format.subtitlePlaceholder")}
-              className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
+          {value.kind === "video" && (
+            <Toggle
+              label={t("format.embedChapters")}
+              checked={value.embedChapters ?? true}
+              onChange={(embedChapters) => set("embedChapters", embedChapters)}
             />
           )}
+          <Toggle
+            label={t("format.embedThumbnail")}
+            checked={value.embedThumbnail ?? true}
+            onChange={(embedThumbnail) => set("embedThumbnail", embedThumbnail)}
+          />
           <Toggle
             label={t("format.thumbnail")}
             checked={value.writeThumbnail}
             onChange={(writeThumbnail) => set("writeThumbnail", writeThumbnail)}
           />
           <Toggle
+            label={t("format.subtitles")}
+            checked={value.writeSubtitles}
+            onChange={(writeSubtitles) => set("writeSubtitles", writeSubtitles)}
+          />
+          {value.writeSubtitles && (
+            <>
+              <input
+                value={value.subtitleLangs.join(",")}
+                onChange={(event) =>
+                  set(
+                    "subtitleLangs",
+                    event.target.value
+                      .split(",")
+                      .map((lang) => lang.trim())
+                      .filter(Boolean),
+                  )
+                }
+                aria-label={t("format.subtitleLanguages")}
+                placeholder={t("format.subtitlePlaceholder")}
+                className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <Select
+                  label={t("format.subtitleFormat")}
+                  value={value.subtitleFormat ?? "srt"}
+                  options={SUBTITLE_FORMATS}
+                  onChange={(subtitleFormat) =>
+                    set("subtitleFormat", subtitleFormat)
+                  }
+                  formatOption={(format) => format.toUpperCase()}
+                />
+              </div>
+              {canEmbedSubtitles && (
+                <Toggle
+                  label={t("format.embedSubtitles")}
+                  checked={value.embedSubtitles ?? false}
+                  onChange={(embedSubtitles) =>
+                    set("embedSubtitles", embedSubtitles)
+                  }
+                />
+              )}
+            </>
+          )}
+          <Toggle
             label={t("format.sponsorblock")}
             checked={value.sponsorblock}
             onChange={(sponsorblock) => set("sponsorblock", sponsorblock)}
           />
+          {value.sponsorblock && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="text-muted-foreground mb-1 text-xs font-medium">
+                {t("format.sponsorblockCategories")}
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {SPONSORBLOCK_CATEGORIES.map((category) => (
+                  <Toggle
+                    key={category}
+                    label={t(CATEGORY_LABELS[category])}
+                    checked={categories.includes(category)}
+                    onChange={() => toggleCategory(category)}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <label className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
               {t("format.clipStart")}

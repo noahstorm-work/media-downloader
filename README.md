@@ -10,12 +10,18 @@ powered by **yt-dlp**.
   Paste a link, drag one onto the window, or pick it from the clipboard with one click.
 - A tidy library by default: everything lands under `Media Downloader/Video|Audio/Single|Playlist/...`,
   so single videos, playlists, video and audio never mix. Every token in the pattern is editable in Settings.
-- Video formats: **MP4 / MKV / WebM** (360p up to 4K/8K, or best). MP4 prefers
-  H.264/AAC so the file plays everywhere, while MKV/WebM keep AV1/VP9 + Opus for the
-  highest quality.
-- Audio-only extraction: **MP3 / M4A / AAC / OPUS / FLAC / WAV** with the common
-  bitrates (320, 256, 192, 160, 128, 96, 64, 48 kbps) or best; FLAC/WAV stay lossless.
-  Your last format and bitrate are remembered for the next download.
+- Video formats: **MP4 / MKV / WebM / MOV / AVI** (144p up to 8K, or best), with an
+  optional codec preference (H.264, H.265, VP9 or AV1) and a 24/30/60 fps cap. MP4,
+  MOV and AVI prefer H.264/AAC so the file plays everywhere, while MKV/WebM keep
+  AV1/VP9 + Opus for the highest quality.
+- Audio-only extraction: **original stream / MP3 / M4A / AAC / OPUS / Vorbis / FLAC /
+  WAV / ALAC** with the common bitrates (320 down to 48 kbps), sample rates (96, 48,
+  44.1 or 22.05 kHz) and mono/stereo output. FLAC/WAV/ALAC stay lossless, and
+  "Original (best)" extracts without re-encoding. Your last choices are remembered
+  for the next download.
+- Subtitle tools: SRT/VTT/ASS/LRC sidecars, language filters, and optional embedding
+  into MP4/MKV/MOV. Metadata, chapters, cover art and SponsorBlock categories are
+  independent toggles.
 - Playlist order is preserved three ways: zero-padded filenames (`01 - Title.mp4`), a
   `track` tag in the media metadata, and an optional `<playlist>.m3u8` written next to the files.
 - Queue with pause / resume / cancel, plus **bulk actions**: select any rows (or select all)

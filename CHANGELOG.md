@@ -8,6 +8,16 @@ update notes.
 
 ## [Unreleased]
 
+### Added
+
+- Video downloads now offer MP4, MKV, WebM, MOV and AVI containers, a codec
+  preference (H.264, H.265, VP9 or AV1), and a 24/30/60 fps cap.
+- Audio downloads add original-stream passthrough, Vorbis and ALAC, sample-rate
+  and mono/stereo controls, and clearer lossless handling.
+- Subtitles can be written as SRT, VTT, ASS or LRC and embedded in MP4/MKV/MOV.
+- Metadata, chapter and cover-art embedding are separate toggles, and
+  SponsorBlock can remove individual categories.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added

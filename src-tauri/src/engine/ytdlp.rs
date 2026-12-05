@@ -346,7 +346,12 @@ impl YtDlp {
             match format.kind {
                 MediaKind::Video => {
                     args.push("-f".into());
-                    args.push(video_selector(&format.quality, format.container.as_deref()));
+                    args.push(video_selector(
+                        &format.quality,
+                        format.container.as_deref(),
+                        format.video_codec.as_deref(),
+                        format.video_fps.as_deref(),
+                    ));
                     if let Some(container) = &format.container {
                         args.push("--merge-output-format".into());
                         args.push(container.clone());
@@ -361,6 +366,12 @@ impl YtDlp {
                         .unwrap_or_else(|| "mp3".to_string());
                     args.push(audio_format.clone());
 
+                    // Build one ExtractAudio argument so bitrate, sample rate
+                    // and channel layout reach the same postprocessor.
+                    let lossless = matches!(audio_format.as_str(), "flac" | "wav" | "alac");
+                    let original = audio_format == "best";
+                    let mut postprocessor: Vec<String> = Vec::new();
+
                     // Only accept a plain kbps number from the UI. Anything else
                     // ("best", empty, junk) means "let yt-dlp/ffmpeg decide".
                     let kbps = format
@@ -368,10 +379,29 @@ impl YtDlp {
                         .as_deref()
                         .and_then(|quality| quality.trim().parse::<u32>().ok())
                         .filter(|kbps| (32..=512).contains(kbps));
-                    let lossless = matches!(audio_format.as_str(), "flac" | "wav");
-                    if let Some(kbps) = kbps.filter(|_| !lossless) {
+                    if let Some(kbps) = kbps.filter(|_| !lossless && !original) {
+                        postprocessor.push(format!("-b:a {kbps}k"));
+                    }
+                    // "Original" copies the source stream, so changing the
+                    // sample rate or channel layout would force a re-encode.
+                    if !original {
+                        if let Some(rate) = format
+                            .audio_sample_rate
+                            .as_deref()
+                            .and_then(|rate| rate.trim().parse::<u32>().ok())
+                            .filter(|rate| (8000..=192000).contains(rate))
+                        {
+                            postprocessor.push(format!("-ar {rate}"));
+                        }
+                        match format.audio_channels.as_deref() {
+                            Some("mono") => postprocessor.push("-ac 1".into()),
+                            Some("stereo") => postprocessor.push("-ac 2".into()),
+                            _ => {}
+                        }
+                    }
+                    if !postprocessor.is_empty() {
                         args.push("--postprocessor-args".into());
-                        args.push(format!("ExtractAudio:-b:a {kbps}k"));
+                        args.push(format!("ExtractAudio:{}", postprocessor.join(" ")));
                     }
                 }
             }
@@ -396,23 +426,45 @@ impl YtDlp {
                 args.push(format.subtitle_langs.join(","));
             }
             args.push("--convert-subs".into());
-            args.push("srt".into());
+            args.push(
+                format
+                    .subtitle_format
+                    .clone()
+                    .unwrap_or_else(|| "srt".to_string()),
+            );
+            if format.embed_subtitles.unwrap_or(false) && supports_embedded_subtitles(format) {
+                args.push("--embed-subs".into());
+            }
         }
         if format.write_thumbnail {
             args.push("--write-thumbnail".into());
         }
         if format.embed_metadata {
             args.push("--embed-metadata".into());
+        }
+        if format.embed_chapters.unwrap_or(true) {
             args.push("--embed-chapters".into());
-            // Cover art is only supported by some containers. Asking for it on
-            // WAV/WebM/Opus can make an otherwise fine download fail.
-            if supports_embedded_thumbnail(format) {
-                args.push("--embed-thumbnail".into());
-            }
+        }
+        // Cover art is only supported by some containers. Asking for it on
+        // WAV/WebM/Opus can make an otherwise fine download fail.
+        if format.embed_thumbnail.unwrap_or(true) && supports_embedded_thumbnail(format) {
+            args.push("--embed-thumbnail".into());
         }
         if format.sponsorblock {
+            let categories: Vec<&str> = format
+                .sponsorblock_categories
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .map(String::as_str)
+                .filter(|category| SPONSORBLOCK_CATEGORIES.contains(category))
+                .collect();
             args.push("--sponsorblock-remove".into());
-            args.push("sponsor".into());
+            if categories.is_empty() {
+                args.push("sponsor".into());
+            } else {
+                args.push(categories.join(","));
+            }
         }
         if let (Some(start), Some(end)) = (&format.clip_start, &format.clip_end) {
             args.push("--download-sections".into());
@@ -629,6 +681,32 @@ fn last_non_empty_line(text: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+const SPONSORBLOCK_CATEGORIES: [&str; 8] = [
+    "sponsor",
+    "selfpromo",
+    "interaction",
+    "intro",
+    "outro",
+    "preview",
+    "music_offtopic",
+    "filler",
+];
+
+fn supports_embedded_subtitles(format: &FormatSelection) -> bool {
+    if format
+        .custom_format
+        .as_ref()
+        .is_some_and(|value| !value.trim().is_empty())
+    {
+        return false;
+    }
+    format.kind == MediaKind::Video
+        && matches!(
+            format.container.as_deref(),
+            Some("mp4") | Some("mkv") | Some("mov")
+        )
+}
+
 fn supports_embedded_thumbnail(format: &FormatSelection) -> bool {
     if format
         .custom_format
@@ -640,25 +718,60 @@ fn supports_embedded_thumbnail(format: &FormatSelection) -> bool {
     match format.kind {
         MediaKind::Audio => matches!(
             format.audio_format.as_deref(),
-            Some("mp3") | Some("m4a") | Some("flac")
+            Some("mp3") | Some("m4a") | Some("flac") | Some("opus") | Some("vorbis")
         ),
-        MediaKind::Video => matches!(format.container.as_deref(), Some("mp4") | Some("mkv")),
+        MediaKind::Video => matches!(
+            format.container.as_deref(),
+            Some("mp4") | Some("mkv") | Some("mov")
+        ),
     }
 }
 
-fn video_selector(quality: &str, container: Option<&str>) -> String {
-    // MP4 is the compatibility container: prefer H.264 video and AAC audio,
-    // which play on virtually every device. MKV/WebM keep whatever YouTube
-    // offers (AV1/VP9 + Opus), and the trailing /b fallbacks still download
-    // when a compatible stream does not exist.
-    let compatible = matches!(container, Some("mp4"));
-    match (quality, compatible) {
-        ("best", true) => "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/b".to_string(),
-        ("best", false) => "bv*+ba/b".to_string(),
-        (q, true) => format!(
-            "bv*[vcodec^=avc1][height<={q}]+ba[acodec^=mp4a]/bv*[height<={q}]+ba/b[height<={q}]"
-        ),
-        (q, false) => format!("bv*[height<={q}]+ba/b[height<={q}]"),
+fn video_selector(
+    quality: &str,
+    container: Option<&str>,
+    codec: Option<&str>,
+    fps: Option<&str>,
+) -> String {
+    // MP4/MOV are the compatibility containers: prefer H.264 video and AAC
+    // audio, which play on virtually every device. Other containers keep
+    // whatever YouTube offers (AV1/VP9 + Opus). The trailing /b fallbacks
+    // still download when the requested stream does not exist.
+    let compatible = matches!(container, Some("mp4") | Some("mov") | Some("avi"));
+    // Not every codec fits every container. Fall back to Auto rather than let
+    // the merge fail: WebM is VP8/VP9/AV1, MOV is H.264/H.265, AVI is H.264.
+    let codec = match (container, codec.unwrap_or("auto")) {
+        (Some("webm"), "h264" | "h265") => "auto",
+        (Some("mov"), "vp9" | "av1") => "auto",
+        (Some("avi"), "h265" | "vp9" | "av1") => "auto",
+        (_, codec) => codec,
+    };
+    let codec_filter = match codec {
+        "h264" => "[vcodec^=avc1]",
+        "h265" => "[vcodec~='^(hev1|hvc1)']",
+        "vp9" => "[vcodec~='^vp0?9']",
+        "av1" => "[vcodec^=av01]",
+        _ if compatible => "[vcodec^=avc1]",
+        _ => "",
+    };
+    let audio_filter = if compatible { "[acodec^=mp4a]" } else { "" };
+    let height = if quality == "best" {
+        String::new()
+    } else {
+        format!("[height<={quality}]")
+    };
+    let frame_rate = match fps {
+        Some(fps) if fps != "auto" && !fps.is_empty() => format!("[fps<={fps}]"),
+        _ => String::new(),
+    };
+
+    let video = format!("bv*{codec_filter}{height}{frame_rate}");
+    let audio = format!("ba{audio_filter}");
+    let fallback = format!("b{height}");
+    if codec == "auto" && compatible {
+        format!("{video}+{audio}/bv*{height}{frame_rate}+ba/{fallback}")
+    } else {
+        format!("{video}+{audio}/{fallback}")
     }
 }
 
@@ -1061,6 +1174,126 @@ mod tests {
             .windows(2)
             .any(|w| w[0] == "--audio-format" && w[1] == "flac"));
         assert!(!args.iter().any(|a| a == "--postprocessor-args"));
+    }
+
+    #[test]
+    fn video_codec_and_frame_rate_filters() {
+        let mut format = video_format();
+        format.container = Some("mkv".into());
+        format.quality = "1080".into();
+        format.video_codec = Some("av1".into());
+        format.video_fps = Some("60".into());
+        let args = ytdlp().build_args("u", &format, Path::new("out.mkv"), None, None);
+        let selector = args
+            .windows(2)
+            .find(|w| w[0] == "-f")
+            .map(|w| w[1].clone())
+            .expect("format selector");
+        assert_eq!(
+            selector,
+            "bv*[vcodec^=av01][height<=1080][fps<=60]+ba/b[height<=1080]"
+        );
+    }
+
+    #[test]
+    fn a_specific_codec_still_prefers_mp4_audio() {
+        let mut format = video_format();
+        format.video_codec = Some("h265".into());
+        let args = ytdlp().build_args("u", &format, Path::new("out.mp4"), None, None);
+        let selector = args
+            .windows(2)
+            .find(|w| w[0] == "-f")
+            .map(|w| w[1].clone())
+            .expect("format selector");
+        assert_eq!(selector, "bv*[vcodec~='^(hev1|hvc1)']+ba[acodec^=mp4a]/b");
+    }
+
+    #[test]
+    fn webm_falls_back_from_an_incompatible_codec() {
+        let mut format = video_format();
+        format.container = Some("webm".into());
+        format.video_codec = Some("h264".into());
+        let args = ytdlp().build_args("u", &format, Path::new("out.webm"), None, None);
+        let selector = args
+            .windows(2)
+            .find(|w| w[0] == "-f")
+            .map(|w| w[1].clone())
+            .expect("format selector");
+        assert_eq!(selector, "bv*+ba/b");
+    }
+
+    #[test]
+    fn audio_postprocessor_combines_all_quality_options() {
+        let mut format = video_format();
+        format.kind = MediaKind::Audio;
+        format.audio_format = Some("opus".into());
+        format.audio_quality = Some("160".into());
+        format.audio_sample_rate = Some("48000".into());
+        format.audio_channels = Some("stereo".into());
+        let args = ytdlp().build_args("u", &format, Path::new("out.opus"), None, None);
+        assert!(args.windows(2).any(|w| {
+            w[0] == "--postprocessor-args" && w[1] == "ExtractAudio:-b:a 160k -ar 48000 -ac 2"
+        }));
+    }
+
+    #[test]
+    fn original_audio_is_extracted_without_a_bitrate() {
+        let mut format = video_format();
+        format.kind = MediaKind::Audio;
+        format.audio_format = Some("best".into());
+        format.audio_quality = Some("320".into());
+        format.audio_sample_rate = Some("48000".into());
+        format.audio_channels = Some("mono".into());
+        let args = ytdlp().build_args("u", &format, Path::new("out.m4a"), None, None);
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--audio-format" && w[1] == "best"));
+        assert!(!args.iter().any(|arg| arg == "--postprocessor-args"));
+    }
+
+    #[test]
+    fn subtitles_use_the_selected_format_and_can_be_embedded() {
+        let mut format = video_format();
+        format.write_subtitles = true;
+        format.subtitle_langs = vec!["en".into()];
+        format.subtitle_format = Some("vtt".into());
+        format.embed_subtitles = Some(true);
+        let args = ytdlp().build_args("u", &format, Path::new("out.mp4"), None, None);
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--convert-subs" && w[1] == "vtt"));
+        assert!(args.iter().any(|arg| arg == "--embed-subs"));
+
+        format.container = Some("webm".into());
+        let args = ytdlp().build_args("u", &format, Path::new("out.webm"), None, None);
+        assert!(!args.iter().any(|arg| arg == "--embed-subs"));
+    }
+
+    #[test]
+    fn sponsorblock_removes_only_known_categories() {
+        let mut format = video_format();
+        format.sponsorblock = true;
+        format.sponsorblock_categories = Some(vec![
+            "sponsor".into(),
+            "selfpromo".into(),
+            "not-a-category".into(),
+        ]);
+        let args = ytdlp().build_args("u", &format, Path::new("out.mp4"), None, None);
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "--sponsorblock-remove" && w[1] == "sponsor,selfpromo"));
+    }
+
+    #[test]
+    fn metadata_chapters_and_thumbnail_toggles_are_independent() {
+        let mut format = video_format();
+        format.embed_metadata = false;
+        format.embed_chapters = Some(true);
+        format.embed_thumbnail = Some(false);
+        let args = ytdlp().build_args("u", &format, Path::new("out.mp4"), None, None);
+        assert!(!args.iter().any(|arg| arg == "--embed-metadata"));
+        assert!(args.iter().any(|arg| arg == "--embed-chapters"));
+        assert!(!args.iter().any(|arg| arg == "--embed-thumbnail"));
     }
 
     #[test]

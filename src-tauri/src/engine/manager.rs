@@ -808,10 +808,13 @@ fn append_log(log: &mut String, line: &str) {
 
 fn predicted_ext(format: &FormatSelection) -> String {
     match format.kind {
-        MediaKind::Audio => format
-            .audio_format
-            .clone()
-            .unwrap_or_else(|| "mp3".to_string()),
+        MediaKind::Audio => match format.audio_format.as_deref() {
+            // yt-dlp writes these into an MP4/M4A container.
+            Some("aac") | Some("alac") | Some("best") => "m4a".to_string(),
+            Some("vorbis") => "ogg".to_string(),
+            Some(other) => other.to_string(),
+            None => "mp3".to_string(),
+        },
         MediaKind::Video => format
             .container
             .clone()

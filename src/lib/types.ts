@@ -74,6 +74,24 @@ export interface FormatSelection {
   container?: string;
   audioFormat?: string;
   audioQuality?: string;
+  /** Preferred video codec: auto, h264, h265, vp9 or av1. */
+  videoCodec?: string;
+  /** Maximum frame rate: auto, 60, 30 or 24. */
+  videoFps?: string;
+  /** Audio sample rate in Hz, or auto. */
+  audioSampleRate?: string;
+  /** Audio channels: auto, stereo or mono. */
+  audioChannels?: string;
+  /** Subtitle sidecar format when subtitles are written. */
+  subtitleFormat?: string;
+  /** Mux subtitles into the video container. */
+  embedSubtitles?: boolean;
+  /** Embed cover art in the media file. */
+  embedThumbnail?: boolean;
+  /** Embed chapter markers in the media file. */
+  embedChapters?: boolean;
+  /** SponsorBlock categories to remove when sponsorblock is on. */
+  sponsorblockCategories?: string[];
   customFormat?: string;
   writeSubtitles: boolean;
   subtitleLangs: string[];
@@ -90,6 +108,15 @@ export const DEFAULT_FORMAT: FormatSelection = {
   container: "mp4",
   audioFormat: "mp3",
   audioQuality: "best",
+  videoCodec: "auto",
+  videoFps: "auto",
+  audioSampleRate: "auto",
+  audioChannels: "auto",
+  subtitleFormat: "srt",
+  embedSubtitles: false,
+  embedThumbnail: true,
+  embedChapters: true,
+  sponsorblockCategories: ["sponsor"],
   customFormat: undefined,
   writeSubtitles: false,
   subtitleLangs: [],

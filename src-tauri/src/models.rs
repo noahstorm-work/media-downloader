@@ -125,6 +125,33 @@ pub struct FormatSelection {
     pub container: Option<String>,
     pub audio_format: Option<String>,
     pub audio_quality: Option<String>,
+    /// Preferred video codec: auto, h264, h265, vp9 or av1.
+    #[serde(default)]
+    pub video_codec: Option<String>,
+    /// Maximum frame rate: auto, 60, 30 or 24.
+    #[serde(default)]
+    pub video_fps: Option<String>,
+    /// Audio sample rate in Hz, or auto.
+    #[serde(default)]
+    pub audio_sample_rate: Option<String>,
+    /// Audio channels: auto, stereo or mono.
+    #[serde(default)]
+    pub audio_channels: Option<String>,
+    /// Subtitle sidecar format when subtitles are written.
+    #[serde(default)]
+    pub subtitle_format: Option<String>,
+    /// Mux subtitles into the video container.
+    #[serde(default)]
+    pub embed_subtitles: Option<bool>,
+    /// Embed cover art in the media file.
+    #[serde(default)]
+    pub embed_thumbnail: Option<bool>,
+    /// Embed chapter markers in the media file.
+    #[serde(default)]
+    pub embed_chapters: Option<bool>,
+    /// SponsorBlock categories to remove when sponsorblock is on.
+    #[serde(default)]
+    pub sponsorblock_categories: Option<Vec<String>>,
     pub custom_format: Option<String>,
     pub write_subtitles: bool,
     pub subtitle_langs: Vec<String>,
@@ -143,6 +170,15 @@ impl Default for FormatSelection {
             container: Some("mp4".to_string()),
             audio_format: Some("mp3".to_string()),
             audio_quality: Some("best".to_string()),
+            video_codec: Some("auto".to_string()),
+            video_fps: Some("auto".to_string()),
+            audio_sample_rate: Some("auto".to_string()),
+            audio_channels: Some("auto".to_string()),
+            subtitle_format: Some("srt".to_string()),
+            embed_subtitles: Some(false),
+            embed_thumbnail: Some(true),
+            embed_chapters: Some(true),
+            sponsorblock_categories: Some(vec!["sponsor".to_string()]),
             custom_format: None,
             write_subtitles: false,
             subtitle_langs: Vec::new(),

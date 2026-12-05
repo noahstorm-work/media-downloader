@@ -16,6 +16,10 @@ describe("format preference", () => {
       container: DEFAULT_FORMAT.container,
       audioFormat: DEFAULT_FORMAT.audioFormat,
       audioQuality: DEFAULT_FORMAT.audioQuality,
+      videoCodec: DEFAULT_FORMAT.videoCodec,
+      videoFps: DEFAULT_FORMAT.videoFps,
+      audioSampleRate: DEFAULT_FORMAT.audioSampleRate,
+      audioChannels: DEFAULT_FORMAT.audioChannels,
     });
   });
 
@@ -23,18 +27,39 @@ describe("format preference", () => {
     saveFormatPreference({
       ...DEFAULT_FORMAT,
       kind: "audio",
-      audioFormat: "opus",
+      audioFormat: "vorbis",
       audioQuality: "192",
+      audioSampleRate: "48000",
+      audioChannels: "mono",
       quality: "1080",
       container: "mkv",
+      videoCodec: "av1",
+      videoFps: "60",
     });
 
     expect(loadFormatPreference()).toMatchObject({
       kind: "audio",
-      audioFormat: "opus",
+      audioFormat: "vorbis",
       audioQuality: "192",
+      audioSampleRate: "48000",
+      audioChannels: "mono",
       quality: "1080",
       container: "mkv",
+      videoCodec: "av1",
+      videoFps: "60",
+    });
+  });
+
+  it("accepts the expanded containers and formats", () => {
+    saveFormatPreference({
+      ...DEFAULT_FORMAT,
+      container: "avi",
+      videoCodec: "h265",
+    });
+
+    expect(loadFormatPreference()).toMatchObject({
+      container: "avi",
+      videoCodec: "h265",
     });
   });
 
@@ -44,9 +69,13 @@ describe("format preference", () => {
       JSON.stringify({
         kind: "video",
         quality: "9999",
-        container: "avi",
+        container: "exe",
         audioFormat: "exe",
         audioQuality: "320",
+        videoCodec: "theora",
+        videoFps: "144",
+        audioSampleRate: "1234",
+        audioChannels: "5.1",
         customFormat: "bestvideo",
         clipStart: "00:10",
       }),
@@ -58,6 +87,10 @@ describe("format preference", () => {
       container: DEFAULT_FORMAT.container,
       audioFormat: DEFAULT_FORMAT.audioFormat,
       audioQuality: "320",
+      videoCodec: DEFAULT_FORMAT.videoCodec,
+      videoFps: DEFAULT_FORMAT.videoFps,
+      audioSampleRate: DEFAULT_FORMAT.audioSampleRate,
+      audioChannels: DEFAULT_FORMAT.audioChannels,
     });
   });
 
