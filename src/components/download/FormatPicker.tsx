@@ -11,7 +11,12 @@ import {
   VIDEO_CONTAINERS,
   VIDEO_FRAME_RATES,
 } from "@/lib/formatPreference";
-import { MediaKind, type FormatSelection, type MediaInfo } from "@/lib/types";
+import {
+  MediaKind,
+  hasVideoFormats,
+  type FormatSelection,
+  type MediaInfo,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const VIDEO_QUALITIES = [
@@ -122,13 +127,18 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
     ? ["best", ...availableHeights.map((height) => String(height))]
     : VIDEO_QUALITIES;
 
+  // Audio-only sources (SoundCloud tracks, podcast feeds) have no video
+  // stream to request. Show the audio controls and hide the video tab so the
+  // queue cannot ask for a stream that does not exist.
+  const hasVideo = hasVideoFormats(media);
+  const kind = hasVideo ? value.kind : "audio";
   const audioFormat = value.audioFormat ?? "mp3";
   const originalAudio = audioFormat === "best";
   const lossless = LOSSLESS_AUDIO_FORMATS.has(audioFormat);
   const bitrateIgnored = originalAudio || lossless;
   const container = value.container ?? "mp4";
   const canEmbedSubtitles =
-    value.kind === "video" && EMBEDDED_SUBTITLE_CONTAINERS.has(container);
+    kind === "video" && EMBEDDED_SUBTITLE_CONTAINERS.has(container);
   const categories = value.sponsorblockCategories ?? ["sponsor"];
 
   const toggleCategory = (category: string) => {
@@ -145,25 +155,32 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
         aria-label={t("format.kindLabel")}
         className="bg-muted inline-flex w-full rounded-md p-1"
       >
-        {(["video", "audio"] as MediaKind[]).map((kind) => (
+        {(["video", "audio"] as MediaKind[]).map((option) => (
           <button
-            key={kind}
+            key={option}
             type="button"
-            onClick={() => set("kind", kind)}
-            aria-pressed={value.kind === kind}
+            onClick={() => set("kind", option)}
+            aria-pressed={kind === option}
+            disabled={option === "video" && !hasVideo}
             className={cn(
-              "focus-visible:ring-ring flex-1 rounded-sm px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
-              value.kind === kind
+              "focus-visible:ring-ring flex-1 rounded-sm px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40",
+              kind === option
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {kind === "video" ? t("format.video") : t("format.audioOnly")}
+            {option === "video" ? t("format.video") : t("format.audioOnly")}
           </button>
         ))}
       </div>
 
-      {value.kind === "video" ? (
+      {!hasVideo && (
+        <p className="text-muted-foreground -mt-1 text-xs">
+          {t("format.audioOnlySource")}
+        </p>
+      )}
+
+      {kind === "video" ? (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Select
@@ -301,7 +318,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
             checked={value.embedMetadata}
             onChange={(embedMetadata) => set("embedMetadata", embedMetadata)}
           />
-          {value.kind === "video" && (
+          {kind === "video" && (
             <Toggle
               label={t("format.embedChapters")}
               checked={value.embedChapters ?? true}

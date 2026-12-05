@@ -33,9 +33,9 @@
   },
   "home": {
     "title": "Download",
-    "subtitle": "Paste a YouTube link to fetch formats, then choose video or audio.",
-    "urlLabel": "YouTube video or playlist URL",
-    "placeholder": "https://www.youtube.com/watch?v=... or a playlist link",
+    "subtitle": "Paste a video, track or playlist link to fetch formats, then choose what to save.",
+    "urlLabel": "Video, track or playlist URL",
+    "placeholder": "https://www.youtube.com/watch?v=... or another supported link",
     "paste": "Paste",
     "fetch": "Fetch",
     "fetching": "Fetching...",
@@ -52,7 +52,7 @@
     "downloadSelected": "Download selected",
     "selectedSummary": "{{count}} selected · {{duration}} total",
     "errors": {
-      "emptyUrl": "Paste a YouTube link first.",
+      "emptyUrl": "Paste a link first.",
       "clipboard": "Could not read the clipboard.",
       "fetch": "Could not fetch video info.",
       "queue": "Could not queue the download.",
@@ -67,7 +67,7 @@
     "clear": "Clear",
     "retry": "Try again",
     "fetchErrorTitle": "Could not fetch this link",
-    "fetchingHint": "Fetching formats from YouTube...",
+    "fetchingHint": "Fetching formats... Large playlists can take a minute.",
     "dropHint": "Drop the link to fill it in.",
     "clearUrl": "Clear link",
     "rawLog": "Technical details"
@@ -75,6 +75,7 @@
   "format": {
     "video": "Video",
     "audioOnly": "Audio only",
+    "audioOnlySource": "This source has no video stream, so it will be saved as audio.",
     "quality": "Quality",
     "bestQuality": "Best available",
     "bestCompatible": "Best compatible",
@@ -280,12 +281,12 @@
   },
   "doctor": {
     "forbidden": {
-      "title": "YouTube refused the request (403)",
-      "message": "YouTube blocked this download. This usually means the format needs a newer yt-dlp, a different player client, or sign-in cookies."
+      "title": "The site refused the request (403)",
+      "message": "The site blocked this download. This usually means the format needs a newer yt-dlp, sign-in cookies, or a different player client on YouTube."
     },
     "auth": {
       "title": "Sign-in required",
-      "message": "YouTube thinks this is automated traffic. Import cookies from your browser or sign in to continue."
+      "message": "The site thinks this is automated traffic. Import cookies from your browser or sign in to continue."
     },
     "po_token": {
       "title": "Proof-of-origin token required",
@@ -299,6 +300,10 @@
       "title": "JavaScript runtime missing",
       "message": "yt-dlp needs Deno (or Node.js) to solve YouTube's signature challenge."
     },
+    "unsupported": {
+      "title": "This site is not supported",
+      "message": "The bundled engine has no extractor for this link. Update yt-dlp first; if it still fails, the site is not one of the tested sites listed in the project's Supported Sites page."
+    },
     "format": {
       "title": "That format is not available",
       "message": "The selected quality is not offered for this video. Try a lower quality or the automatic best option."
@@ -309,7 +314,7 @@
     },
     "unavailable": {
       "title": "Video unavailable",
-      "message": "YouTube is not serving this video to the app. Open it in your browser: if it plays there, import cookies in Settings; if it says it is not available in your country, set a proxy."
+      "message": "The site is not serving this media to the app. Open it in your browser: if it plays there, import cookies in Settings; if it says it is not available in your country, set a proxy."
     },
     "actions": {
       "importCookies": "Set up cookies",
@@ -324,7 +329,7 @@
       "updateEngine": "Use Update yt-dlp in Settings, or download the latest release from the yt-dlp project page."
     },
     "challenge": {
-      "title": "YouTube's player challenge failed",
+      "title": "The player challenge failed",
       "message": "yt-dlp could not solve YouTube's signature challenge, so the video was missing its formats. Updating yt-dlp usually fixes this."
     },
     "region": {

@@ -67,6 +67,41 @@ runtime (`deno` next to the test binary, or `node` on `PATH`) so yt-dlp can
 solve YouTube's signature challenge. The suite took about 96 seconds on
 Windows with yt-dlp 2026.11.23 and ffmpeg 9.1.
 
+## Supported-site checks
+
+[Supported sites](SITES.md) are checked with metadata lookups and a real
+download. The nightly canary runs the metadata half against the pinned yt-dlp;
+before a release, also queue and finish one item from each site through the
+app.
+
+| Site           | Test URL                                          | Expected               |
+| -------------- | ------------------------------------------------- | ---------------------- |
+| YouTube        | `https://www.youtube.com/watch?v=jNQXAC9IVRw`     | One video with formats |
+| SoundCloud     | `https://soundcloud.com/forss/flickermood`        | One audio-only track   |
+| SoundCloud set | `https://soundcloud.com/forss/sets/soulhack`      | Playlist with entries  |
+| archive.org    | `https://archive.org/details/Popeye_forPresident` | One video item         |
+
+Use the bundled binary so the check matches what users run:
+
+```bash
+# Windows
+YTDLP="$APPDATA/media-downloader/bin/yt-dlp.exe"
+# macOS/Linux: use the path shown in Settings > Engine.
+# YTDLP="/path/to/yt-dlp"
+
+"$YTDLP" --flat-playlist --simulate --no-warnings --dump-single-json "<url>" \
+  | jq '{type: ._type, title, entries: (.entries | length?), formats: (.formats | length?)}'
+```
+
+A video must return `_type: "video"` with at least one format. A collection
+must return `_type: "playlist"` with at least one entry. SoundCloud metadata
+can take 30–60 seconds on a cold network; that is the extractor, not a hang.
+Entries must carry a page URL, not a signed media URL that expires.
+
+The canary records a site's sign-in wall, rate limit or network timeout as
+inconclusive instead of opening an issue. Only a successful request with
+missing metadata is a broken extractor.
+
 ## Crash-and-resume rehearsal
 
 The smoke tests prove a download works. This rehearsal proves the part that
@@ -228,10 +263,17 @@ engine may be fine and the runner is the problem. A genuine extractor error
 `canary` with a link to the run. A warning also appears when a newer yt-dlp
 release is available.
 
+A second `sites` matrix runs the same pinned binary against the SoundCloud
+track, the SoundCloud set and the archive.org item listed in
+[SITES.md](SITES.md). It expects one video with formats or a playlist with
+entries, depending on the row. A sign-in wall, rate limit or network timeout is
+inconclusive there too; a successful request with missing metadata is a real
+extractor failure and opens an issue keyed by the site's `slug`.
+
 Run it by hand from the Actions tab with **Run workflow** after changing the
-pinned version or the test video. When the canary fails, bump the version in
-`scripts/fetch-ytdlp.mjs`, run `pnpm fetch-engines`, then the real-engine suite
-above, and release.
+pinned version, a test URL or a matrix row. When the canary fails, bump the
+version in `scripts/fetch-ytdlp.mjs`, run `pnpm fetch-engines`, then the
+real-engine suite above, and release.
 
 Result recorded for 0.5.0: manual run
 [47383176767](https://github.com/noahstorm-work/media-downloader/actions/runs/47383176767)
@@ -241,6 +283,6 @@ the false positive from the first run was closed.
 
 ## What stays manual
 
-CI does not download from YouTube, cannot install an update on macOS or Linux,
-and cannot verify OS trust prompts. Those remain the release-time rehearsals in
-[RELEASING.md](RELEASING.md).
+CI does not download media (the canary only reads metadata), cannot install an
+update on macOS or Linux, and cannot verify OS trust prompts. Those remain the
+release-time rehearsals in [RELEASING.md](RELEASING.md).

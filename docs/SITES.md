@@ -1,0 +1,96 @@
+# Supported sites
+
+Media Downloader passes links to the bundled [yt-dlp](https://github.com/yt-dlp/yt-dlp),
+so the engine can read far more sites than this page lists. Support here means
+something narrower: a site is on this list only when we test metadata lookup,
+downloads and the error path on every release.
+
+## What "supported" means
+
+For a supported site we verify:
+
+- a pasted link returns metadata instead of an error;
+- a single item downloads to a playable file with the chosen format;
+- a collection (playlist, set, channel) can be fetched and queued;
+- audio-only sources hide the video controls and queue as audio;
+- common failures (private, removed, region-locked, sign-in required) produce
+  a readable Download Doctor message;
+- the nightly canary still extracts a stable public URL.
+
+It does **not** mean every feature applies. Chapters, subtitles, automatic
+captions, SponsorBlock and multi-audio tracks only work where the site exposes
+them. A YouTube playlist can use all of those; a SoundCloud set has no video
+stream, chapters or SponsorBlock data.
+
+## Tested sites
+
+| Site           | Tested URL                                        | Expected result        |
+| -------------- | ------------------------------------------------- | ---------------------- |
+| YouTube        | `https://www.youtube.com/watch?v=jNQXAC9IVRw`     | One video with formats |
+| SoundCloud     | `https://soundcloud.com/forss/flickermood`        | One audio track        |
+| SoundCloud set | `https://soundcloud.com/forss/sets/soulhack`      | Playlist with entries  |
+| archive.org    | `https://archive.org/details/Popeye_forPresident` | One video item         |
+
+The nightly `.github/workflows/canary.yml` run checks these URLs with the
+pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,
+not as a failed extractor. Other sites in the canary treat a sign-in wall,
+rate limit or network timeout the same way, so the issue only opens when the
+extractor itself stops returning usable metadata.
+
+## What is not supported
+
+- **DRM-protected services** such as Netflix, Spotify or Audible. yt-dlp cannot
+  decrypt them, and the app has no license path.
+- **Sites that require a browser extension, a proprietary client or a captcha**
+  for every request. Cookies may help with a sign-in, but the app does not solve
+  captchas.
+- **Live streams without a replay**. The queue expects a finite file; a stream
+  that never ends has no completion point.
+- **Every other yt-dlp site, by default.** Many work, but we do not test them,
+  so we do not promise them. If a link fails, the raw yt-dlp error is still
+  shown and the Download Doctor can suggest cookies or an engine update.
+
+## Manual check
+
+Use the bundled engine so the test matches what users run. On Windows the
+binary lives in `%APPDATA%\media-downloader\bin\yt-dlp.exe`; on macOS and
+Linux use the path shown in **Settings > Engine**.
+
+```bash
+yt-dlp --flat-playlist --simulate --no-warnings --dump-single-json "<url>" \
+  | jq '{type: ._type, title, entries: (.entries | length?), formats: (.formats | length?)}'
+```
+
+Expected shapes:
+
+- a single video has `_type: "video"` and at least one format;
+- a collection has `_type: "playlist"` and at least one entry;
+- a track page can have `_type: "video"` with only audio formats.
+
+Then download the same URL through the app and confirm the queue completes.
+For playlists, check that each queued entry points at a page URL, not a signed
+CDN link that expires.
+
+## Adding a site
+
+1. Pick a stable, public URL that does not need an account. Prefer an item that
+   has existed for years and is unlikely to be deleted.
+2. Add it to the `sites` matrix in `.github/workflows/canary.yml` with the
+   expected shape (`video` or `playlist`).
+3. Add the URL and expected result to the table above.
+4. Run the manual check for metadata, a single download and a collection
+   download.
+5. If the site needs special handling (audio-only pages, page URLs instead of
+   media URLs), add a test instead of a site-specific branch where possible.
+6. Update `README.md` only after the canary has passed once.
+
+Site extractors live upstream in yt-dlp. When a site breaks, the first fix is
+usually a newer yt-dlp build, not a change in this repository. The app's
+automatic recovery already updates yt-dlp once on an extractor failure and
+retries only when the binary actually changed.
+
+## Privacy
+
+Cookies are optional and stored as a browser name or a file path, one source at
+a time. See [PRIVACY.md](../PRIVACY.md) for every network request the app makes
+and [THIRD_PARTY.md](../THIRD_PARTY.md) for the engine licenses.

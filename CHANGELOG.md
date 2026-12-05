@@ -6,10 +6,18 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-06
 
 ### Added
 
+- Links from SoundCloud and archive.org are now first-class: audio-only sources
+  hide the video controls and are queued as audio, and playlist entries use the
+  page URL instead of an expiring media URL.
+- A supported-sites page (`docs/SITES.md`) defines what "supported" means,
+  lists the stable test URLs, and keeps the public claim to the sites we
+  actually test.
+- The nightly engine canary now checks SoundCloud tracks, SoundCloud sets and
+  an archive.org item alongside YouTube.
 - Video downloads now offer MP4, MKV, WebM, MOV and AVI containers, a codec
   preference (H.264, H.265, VP9 or AV1), and a 24/30/60 fps cap.
 - Audio downloads add original-stream passthrough, Vorbis and ALAC, sample-rate
@@ -17,6 +25,14 @@ update notes.
 - Subtitles can be written as SRT, VTT, ASS or LRC and embedded in MP4/MKV/MOV.
 - Metadata, chapter and cover-art embedding are separate toggles, and
   SponsorBlock can remove individual categories.
+
+### Changed
+
+- Metadata lookup no longer guesses whether a link is a playlist from
+  YouTube-only URL patterns. Known collections are still fetched flat, and
+  unknown sites let yt-dlp decide from the metadata.
+- The app no longer invents a YouTube watch URL when another site omits
+  `webpage_url`, and paste hints no longer assume every link is YouTube.
 
 ## [0.5.0] - 2026-12-04
 

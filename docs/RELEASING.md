@@ -12,9 +12,10 @@ publishing. This is the short version of the process.
 - The release notes are written in `CHANGELOG.md` under the version you are
   about to tag. The release workflow copies that section to the GitHub release
   body and to the notes shown in the in-app update card.
-- The nightly engine canary is green, or its only warning is the cloud-runner
-  login wall. An open issue labelled `canary` means the pinned yt-dlp needs a
-  bump before users hit the same breakage.
+- The nightly engine canary is green for YouTube and every site in
+  [SITES.md](SITES.md), or its only warnings are cloud-runner login walls,
+  rate limits or network timeouts. An open issue labelled `canary` means the
+  pinned yt-dlp needs a bump before users hit the same breakage.
 
 ## 1. Bump the version and write the changelog
 

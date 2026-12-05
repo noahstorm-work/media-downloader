@@ -289,12 +289,18 @@ impl YtDlp {
         url: &str,
         cancel: CancellationToken,
     ) -> Result<MetadataResult> {
-        let playlist_url = looks_like_playlist(url);
         let mut cmd = self.base_command();
-        if playlist_url {
-            cmd.arg("--flat-playlist");
-        } else {
-            cmd.arg("--no-playlist");
+        match url_intent(url) {
+            // A URL that names one video must not pull in a surrounding
+            // playlist (YouTube's watch?v=...&list=... case).
+            UrlIntent::Single => {
+                cmd.arg("--no-playlist");
+            }
+            // Known collections, and pages we do not recognise, stay shallow:
+            // yt-dlp decides whether the URL is one item or many.
+            UrlIntent::Playlist | UrlIntent::Auto => {
+                cmd.arg("--flat-playlist");
+            }
         }
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         cmd.arg("--dump-single-json").arg("--no-warnings").arg(url);
@@ -324,7 +330,7 @@ impl YtDlp {
             return Ok(MetadataResult::Playlist(parse_playlist(&value)));
         }
 
-        Ok(MetadataResult::Video(Box::new(parse_video(&value))))
+        Ok(MetadataResult::Video(Box::new(parse_video(&value, url))))
     }
 
     pub fn build_args(
@@ -849,23 +855,95 @@ fn find_output(base: &Path) -> Result<PathBuf> {
         .ok_or_else(|| anyhow!("output file not found"))
 }
 
-fn looks_like_playlist(url: &str) -> bool {
-    let lower = url.to_lowercase();
-    let single_video = lower.contains("watch?v=")
-        || lower.contains("youtu.be/")
-        || lower.contains("/shorts/")
-        || lower.contains("/embed/");
-    if single_video {
-        return false;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UrlIntent {
+    /// The URL names one video, even if it also carries playlist parameters.
+    Single,
+    /// The URL names a known collection, channel or set.
+    Playlist,
+    /// Unknown site or page shape: let yt-dlp decide from its metadata.
+    Auto,
+}
+
+/// Decide how much of a URL to resolve before showing it. Known single-video
+/// shapes keep "watch?v=...&list=..." a single download. Known collection
+/// shapes are fetched flat. Everything else is left to yt-dlp rather than
+/// being guessed from a YouTube-only URL pattern.
+fn url_intent(url: &str) -> UrlIntent {
+    let lower = url.trim().to_lowercase();
+    if lower.is_empty() {
+        return UrlIntent::Auto;
     }
-    lower.contains("list=")
-        || lower.contains("/playlist")
-        || lower.contains("/@")
-        || lower.contains("/channel/")
-        || lower.contains("/user/")
-        || lower.contains("/c/")
-        || lower.contains("/videos")
-        || lower.contains("/streams")
+
+    if ["watch?v=", "youtu.be/", "/shorts/", "/embed/"]
+        .iter()
+        .any(|part| lower.contains(part))
+    {
+        return UrlIntent::Single;
+    }
+
+    if [
+        "list=",
+        "/playlist",
+        "/sets/",
+        "/albums/",
+        "/album/",
+        "/showcase/",
+        "/collections/",
+        "/series/",
+        "/channel/",
+        "/user/",
+        "/@",
+    ]
+    .iter()
+    .any(|part| lower.contains(part))
+    {
+        return UrlIntent::Playlist;
+    }
+
+    UrlIntent::Auto
+}
+
+fn is_http_url(value: &str) -> bool {
+    value.starts_with("http://") || value.starts_with("https://")
+}
+
+/// Derive a readable title from the page URL when an entry carries none.
+/// Some extractors return transparent entries with only an id and URL when a
+/// collection is listed flat, which would otherwise surface as a bare number.
+fn title_from_url(url: &str) -> Option<String> {
+    let path = url.split(['?', '#']).next()?.trim_end_matches('/');
+    let slug = path.rsplit('/').next()?;
+    if slug.is_empty() || slug == "watch" || slug.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let words = slug.replace(['-', '_'], " ");
+    let words = words.trim();
+    if words.is_empty() {
+        return None;
+    }
+    let mut chars = words.chars();
+    let first = chars.next()?.to_uppercase().collect::<String>();
+    Some(format!("{first}{}", chars.as_str()))
+}
+
+/// Prefer the page URL over the media URL. Some extractors put a signed,
+/// expiring CDN link in "url" when listing a playlist flat; "webpage_url"
+/// stays a link the downloader can resolve again later.
+fn entry_url(entry: &Value) -> Option<String> {
+    for key in ["webpage_url", "original_url", "url"] {
+        if let Some(url) = opt_str(entry, key).filter(|url| is_http_url(url)) {
+            return Some(url);
+        }
+    }
+
+    // YouTube flat entries normally carry the full watch URL in "url", but
+    // some extractor versions only return the bare video id.
+    let id = opt_str(entry, "id").filter(|id| !id.is_empty())?;
+    let ie_key = opt_str(entry, "ie_key").unwrap_or_default().to_lowercase();
+    ie_key
+        .contains("youtube")
+        .then(|| format!("https://www.youtube.com/watch?v={id}"))
 }
 
 fn playlist_thumbnail(entry: &Value) -> Option<String> {
@@ -877,7 +955,7 @@ fn playlist_thumbnail(entry: &Value) -> Option<String> {
             .and_then(|thumb| opt_str(thumb, "url"))
     })
 }
-fn parse_video(value: &Value) -> MediaInfo {
+fn parse_video(value: &Value, source_url: &str) -> MediaInfo {
     let formats = value
         .get("formats")
         .and_then(|f| f.as_array())
@@ -907,9 +985,11 @@ fn parse_video(value: &Value) -> MediaInfo {
     MediaInfo {
         id: str_field(value, "id"),
         title: str_field(value, "title"),
-        webpage_url: opt_str(value, "webpage_url").unwrap_or_else(|| {
-            format!("https://www.youtube.com/watch?v={}", str_field(value, "id"))
-        }),
+        // Never invent a YouTube link for another site: the URL the user
+        // pasted is the honest fallback.
+        webpage_url: opt_str(value, "webpage_url")
+            .or_else(|| opt_str(value, "original_url"))
+            .unwrap_or_else(|| source_url.to_string()),
         uploader: opt_str(value, "uploader"),
         channel: opt_str(value, "channel"),
         duration: value.get("duration").and_then(|d| d.as_f64()),
@@ -936,25 +1016,26 @@ fn parse_playlist(value: &Value) -> PlaylistInfo {
         .and_then(|e| e.as_array())
         .map(|arr| {
             arr.iter()
-                .filter(|entry| !str_field(entry, "id").is_empty())
+                .filter_map(|entry| {
+                    let webpage_url = entry_url(entry)?;
+                    let id = opt_str(entry, "id").unwrap_or_else(|| webpage_url.clone());
+                    Some((id, webpage_url, entry))
+                })
                 .enumerate()
-                .map(|(i, entry)| {
-                    let id = str_field(entry, "id");
-                    let webpage_url = opt_str(entry, "url")
-                        .or_else(|| opt_str(entry, "webpage_url"))
-                        .unwrap_or_else(|| format!("https://www.youtube.com/watch?v={}", id));
-                    PlaylistItem {
-                        id: id.clone(),
-                        title: opt_str(entry, "title").unwrap_or(id),
-                        webpage_url,
-                        duration: entry.get("duration").and_then(|d| d.as_f64()),
-                        thumbnail: playlist_thumbnail(entry),
-                        uploader: opt_str(entry, "uploader"),
-                        index: entry
-                            .get("playlist_index")
-                            .and_then(|v| v.as_i64())
-                            .unwrap_or(i as i64 + 1),
-                    }
+                .map(|(i, (id, webpage_url, entry))| PlaylistItem {
+                    id: id.clone(),
+                    title: opt_str(entry, "title")
+                        .filter(|title| !title.trim().is_empty())
+                        .or_else(|| title_from_url(&webpage_url))
+                        .unwrap_or_else(|| id.clone()),
+                    webpage_url,
+                    duration: entry.get("duration").and_then(|d| d.as_f64()),
+                    thumbnail: playlist_thumbnail(entry),
+                    uploader: opt_str(entry, "uploader"),
+                    index: entry
+                        .get("playlist_index")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(i as i64 + 1),
                 })
                 .collect()
         })
@@ -1020,6 +1101,7 @@ fn opt_str(value: &Value, key: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::models::{FormatSelection, MediaKind};
+    use serde_json::json;
 
     fn ytdlp() -> YtDlp {
         YtDlp::new(PathBuf::from("yt-dlp"), None, None, None, None, None)
@@ -1316,6 +1398,122 @@ mod tests {
         let found = find_output(&dir.join("Title.mkv")).unwrap();
         assert_eq!(found, media);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_watch_link_stays_a_single_video() {
+        assert_eq!(
+            url_intent("https://www.youtube.com/watch?v=abc&list=PL123"),
+            UrlIntent::Single
+        );
+        assert_eq!(
+            url_intent("https://youtu.be/abc?list=PL123"),
+            UrlIntent::Single
+        );
+    }
+
+    #[test]
+    fn known_collections_are_fetched_flat() {
+        assert_eq!(
+            url_intent("https://www.youtube.com/playlist?list=PL123"),
+            UrlIntent::Playlist
+        );
+        assert_eq!(
+            url_intent("https://soundcloud.com/forss/sets/soulhack"),
+            UrlIntent::Playlist
+        );
+        assert_eq!(
+            url_intent("https://vimeo.com/album/12345"),
+            UrlIntent::Playlist
+        );
+    }
+
+    #[test]
+    fn unknown_pages_are_left_to_ytdlp() {
+        assert_eq!(url_intent("https://vimeo.com/76979871"), UrlIntent::Auto);
+        assert_eq!(
+            url_intent("https://archive.org/details/Popeye_forPresident"),
+            UrlIntent::Auto
+        );
+        assert_eq!(url_intent("   "), UrlIntent::Auto);
+    }
+
+    #[test]
+    fn playlist_entries_prefer_the_page_over_an_expiring_media_url() {
+        let entry = json!({
+            "id": "1",
+            "url": "https://cdn.example/track.m3u8?expires=1",
+            "webpage_url": "https://soundcloud.com/forss/flickermood"
+        });
+        assert_eq!(
+            entry_url(&entry).as_deref(),
+            Some("https://soundcloud.com/forss/flickermood")
+        );
+    }
+
+    #[test]
+    fn a_bare_id_only_becomes_a_youtube_url_for_youtube_entries() {
+        let youtube = json!({"id": "dQw4w9WgXcQ", "ie_key": "Youtube"});
+        assert_eq!(
+            entry_url(&youtube).as_deref(),
+            Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        );
+
+        let other = json!({"id": "abc", "ie_key": "Soundcloud"});
+        assert_eq!(entry_url(&other), None);
+    }
+
+    #[test]
+    fn flat_entries_without_titles_fall_back_to_the_page_slug() {
+        let value = json!({
+            "id": "set",
+            "title": "Set",
+            "entries": [
+                {"id": "290", "url": "https://soundcloud.com/forss/city-ports"},
+                {"id": "dQw4w9WgXcQ", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+            ]
+        });
+        let playlist = parse_playlist(&value);
+        assert_eq!(playlist.items[0].title, "City ports");
+        // A watch URL has no usable slug; keep the id rather than "Watch".
+        assert_eq!(playlist.items[1].title, "dQw4w9WgXcQ");
+    }
+
+    #[test]
+    fn playlist_entries_without_a_resolvable_url_are_skipped() {
+        let value = json!({
+            "id": "set",
+            "title": "Set",
+            "entries": [
+                {"id": "1", "title": "A", "webpage_url": "https://example.com/a"},
+                {"id": "2", "title": "B", "url": "https://example.com/b"},
+                {"id": "3", "title": "C"}
+            ]
+        });
+        let playlist = parse_playlist(&value);
+        assert_eq!(playlist.items.len(), 2);
+        assert_eq!(playlist.items[0].webpage_url, "https://example.com/a");
+        assert_eq!(playlist.items[1].webpage_url, "https://example.com/b");
+    }
+
+    #[test]
+    fn video_metadata_falls_back_to_the_pasted_url() {
+        let value = json!({
+            "id": "abc",
+            "title": "Track",
+            "formats": [{
+                "format_id": "a",
+                "ext": "mp3",
+                "vcodec": "none",
+                "acodec": "mp3",
+                "abr": 160
+            }]
+        });
+        let media = parse_video(&value, "https://soundcloud.com/forss/flickermood");
+        assert_eq!(
+            media.webpage_url,
+            "https://soundcloud.com/forss/flickermood"
+        );
     }
 }
 

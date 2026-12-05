@@ -11,6 +11,7 @@ const CODES = [
   "js_runtime",
   "challenge",
   "format",
+  "unsupported",
   "private",
   "unavailable",
   "region",
@@ -75,6 +76,16 @@ describe("diagnose", () => {
         "ERROR: [youtube] abc: The uploader has not made this video available in your country",
       ),
     ).toEqual({ code: "region", actions: ["openSettings", "retry"] });
+  });
+
+  it("explains a link the engine has no extractor for", () => {
+    expect(diagnose("ERROR: Unsupported URL: https://example.com/x")).toEqual({
+      code: "unsupported",
+      actions: ["updateEngine", "openInBrowser"],
+    });
+    expect(diagnose("ERROR: No suitable extractor found")?.code).toBe(
+      "unsupported",
+    );
   });
 
   it("returns null for unknown output", () => {

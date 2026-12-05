@@ -25,7 +25,7 @@ test("emits a completion event and lists the file in the library", async ({
 }) => {
   await page.goto("/");
   await page
-    .getByLabel("YouTube video or playlist URL")
+    .getByLabel("Video, track or playlist URL")
     .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Fetch" }).click();
   await page.getByRole("button", { name: "Add to queue" }).click();

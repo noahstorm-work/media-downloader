@@ -80,7 +80,7 @@ jobs:
             echo "::warning title=Newer yt-dlp available::Pinned $pinned, latest $latest"
           fi
       - name: File or update the canary issue
-        if: steps.canary.outputs.result == 'broken'
+        if: failure() && steps.canary.outputs.result == 'broken'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -99,7 +99,103 @@ jobs:
           EOF
           )
           existing=$(gh issue list --label canary --state open \
-            --json number --jq '.[0].number')
+            --search "YouTube in:title" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --label canary --body "$body"
+          fi
+
+  # The same pinned build must also read the other sites the app claims to
+  # support. These checks are independent of YouTube, so an IP login wall on
+  # one site cannot hide a regression on another.
+  sites:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: SoundCloud track
+            slug: soundcloud-track
+            url: https://soundcloud.com/forss/flickermood
+            expect: video
+          - name: SoundCloud set
+            slug: soundcloud-set
+            url: https://soundcloud.com/forss/sets/soulhack
+            expect: playlist
+          - name: archive.org item
+            slug: archive-org-item
+            url: https://archive.org/details/Popeye_forPresident
+            expect: video
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Download the pinned yt-dlp
+        run: node scripts/fetch-ytdlp.mjs
+        env:
+          YTDLP_TARGET: x86_64-unknown-linux-gnu
+      - name: Check extraction against the test URL
+        id: canary
+        env:
+          URL: ${{ matrix.url }}
+          EXPECT: ${{ matrix.expect }}
+        run: |
+          binary=src-tauri/binaries/yt-dlp-x86_64-unknown-linux-gnu
+          chmod +x "$binary"
+          echo "yt-dlp $("$binary" --version)"
+
+          if "$binary" --flat-playlist --simulate --no-warnings \
+              --dump-single-json "$URL" > /tmp/site.json 2>/tmp/site.err; then
+            if [ "$EXPECT" = "playlist" ]; then
+              ok=$(jq -r 'if ._type == "playlist" and (.entries | length) > 0 then "yes" else "no" end' /tmp/site.json)
+            else
+              ok=$(jq -r 'if ._type == "video" and (.formats | length) > 0 then "yes" else "no" end' /tmp/site.json)
+            fi
+            if [ "$ok" = "yes" ]; then
+              echo "result=ok" >> "$GITHUB_OUTPUT"
+              echo "Extraction succeeded."
+              exit 0
+            fi
+          fi
+
+          cat /tmp/site.err
+          if grep -qiE "sign in|log ?in|private|not available in your country|rate limit|too many requests|429|timed out|connection reset|temporary failure" /tmp/site.err; then
+            echo "result=blocked" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Canary inconclusive::The site refused this runner; extraction was not verified."
+            exit 0
+          fi
+
+          echo "result=broken" >> "$GITHUB_OUTPUT"
+          echo "::error title=Canary failed::yt-dlp could not extract the test URL."
+          exit 1
+      - name: File or update the canary issue
+        if: failure() && steps.canary.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SITE_NAME: ${{ matrix.name }}
+          SITE_URL: ${{ matrix.url }}
+          SITE_SLUG: ${{ matrix.slug }}
+        run: |
+          gh label create canary --color FBCA04 \
+            --description "Nightly engine canary failure" 2>/dev/null || true
+          title="Engine canary failed: ${SITE_SLUG} (pinned yt-dlp)"
+          body=$(cat <<EOF
+          The nightly canary could not extract the ${SITE_NAME} test URL with the pinned yt-dlp build.
+
+          Test URL: ${SITE_URL}
+
+          Check whether the page still exists, then bump the version in scripts/fetch-ytdlp.mjs,
+          run pnpm fetch-engines, and repeat the checks in docs/SITES.md.
+
+          Run: ${RUN_URL}
+          EOF
+          )
+          existing=$(gh issue list --label canary --state open \
+            --search "${SITE_SLUG} in:title" --json number --jq '.[0].number')
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"
           else

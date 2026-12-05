@@ -68,6 +68,20 @@ export interface PlaylistInfo {
 
 export type MetadataResult = { video: MediaInfo } | { playlist: PlaylistInfo };
 
+/**
+ * Whether a fetched source has a video stream. Flat playlists carry no format
+ * details, so callers with playlist metadata are treated as video-capable.
+ */
+export function hasVideoFormats(media?: MediaInfo): boolean {
+  if (!media || media.formats.length === 0) return true;
+  return media.formats.some((format) => {
+    const codec = format.vcodec?.toLowerCase();
+    // A missing codec means "not reported", not "no video stream"; only an
+    // explicit "none" marks an audio-only format.
+    return !codec || codec !== "none";
+  });
+}
+
 export interface FormatSelection {
   kind: MediaKind;
   quality: string;

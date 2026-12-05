@@ -9,11 +9,12 @@ import { FormatPicker } from "@/components/download/FormatPicker";
 import { diagnose } from "@/lib/doctor";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type {
-  FormatSelection,
-  MediaInfo,
-  MetadataResult,
-  PlaylistInfo,
+import {
+  hasVideoFormats,
+  type FormatSelection,
+  type MediaInfo,
+  type MetadataResult,
+  type PlaylistInfo,
 } from "@/lib/types";
 import { useDownloadStore } from "@/stores/downloadStore";
 import { useMetadataStore } from "@/stores/metadataStore";
@@ -76,10 +77,15 @@ export function HomePage() {
 
   const downloadVideo = async () => {
     if (!result || !isVideo(result)) return;
+    // A track page has no video stream; queue it as audio even if the last
+    // remembered choice was a video preset.
+    const formatForSource = hasVideoFormats(result.video)
+      ? format
+      : { ...format, kind: "audio" as const };
     try {
       await queue({
         url: result.video.webpageUrl,
-        format,
+        format: formatForSource,
         title: result.video.title,
         thumbnail: result.video.thumbnail,
         uploader: result.video.uploader,

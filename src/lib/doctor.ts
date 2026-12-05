@@ -57,6 +57,16 @@ export function diagnose(rawLog: string): Diagnosis | null {
     return { code: "challenge", actions: ["updateEngine", "retry"] };
   }
 
+  if (
+    lower.includes("unsupported url") ||
+    lower.includes("no suitable extractor")
+  ) {
+    return {
+      code: "unsupported",
+      actions: ["updateEngine", "openInBrowser"],
+    };
+  }
+
   if (lower.includes("requested format is not available")) {
     return { code: "format", actions: ["updateEngine", "retry"] };
   }

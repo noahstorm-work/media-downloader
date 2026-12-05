@@ -13,7 +13,7 @@ test("fetches metadata, queues a video and lands on the queue", async ({
   await expect(page.getByRole("heading", { name: "Download" })).toBeVisible();
 
   await page
-    .getByLabel("YouTube video or playlist URL")
+    .getByLabel("Video, track or playlist URL")
     .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Fetch" }).click();
 
@@ -44,10 +44,10 @@ test("keeps the lookup and the link when switching tabs", async ({ page }) => {
   });
 
   const url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
-  await page.getByLabel("YouTube video or playlist URL").fill(url);
+  await page.getByLabel("Video, track or playlist URL").fill(url);
   await page.getByRole("button", { name: "Fetch" }).click();
   await expect(
-    page.getByText("Fetching formats from YouTube..."),
+    page.getByText("Fetching formats... Large playlists can take a minute."),
   ).toBeVisible();
 
   await page.getByRole("link", { name: "Library" }).click();
@@ -55,7 +55,7 @@ test("keeps the lookup and the link when switching tabs", async ({ page }) => {
   await page.waitForTimeout(800);
   await page.getByRole("link", { name: "Home" }).click();
 
-  await expect(page.getByLabel("YouTube video or playlist URL")).toHaveValue(
+  await expect(page.getByLabel("Video, track or playlist URL")).toHaveValue(
     url,
   );
   await expect(
@@ -76,11 +76,11 @@ test("cancels an in-flight lookup", async ({ page }) => {
   });
 
   await page
-    .getByLabel("YouTube video or playlist URL")
+    .getByLabel("Video, track or playlist URL")
     .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Fetch" }).click();
   await expect(
-    page.getByText("Fetching formats from YouTube..."),
+    page.getByText("Fetching formats... Large playlists can take a minute."),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Cancel" }).click();
@@ -96,7 +96,7 @@ test("cancels an in-flight lookup", async ({ page }) => {
 test("switches to audio-only before queueing", async ({ page }) => {
   await page.goto("/");
   await page
-    .getByLabel("YouTube video or playlist URL")
+    .getByLabel("Video, track or playlist URL")
     .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Fetch" }).click();
 
@@ -124,6 +124,74 @@ test("switches to audio-only before queueing", async ({ page }) => {
   await expect(page).toHaveURL(/\/queue$/);
 });
 
+test("treats a track page as audio-only", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        return {
+          video: {
+            id: "flickermood",
+            title: "Flickermood",
+            webpageUrl: "https://soundcloud.com/forss/flickermood",
+            uploader: "Forss",
+            duration: 214,
+            thumbnail: "",
+            isLive: false,
+            formats: [
+              {
+                formatId: "aac_160k",
+                ext: "m4a",
+                vcodec: "none",
+                acodec: "mp4a",
+                abr: 160,
+                quality: "160 kbps",
+                kind: "audio",
+              },
+            ],
+            subtitles: [],
+          },
+        };
+      }
+      if (cmd === "queue_download") {
+        (
+          window as unknown as { __lastQueueRequest?: unknown }
+        ).__lastQueueRequest = args?.request;
+      }
+      return original(cmd, args);
+    };
+  });
+
+  await page
+    .getByLabel("Video, track or playlist URL")
+    .fill("https://soundcloud.com/forss/flickermood");
+  await page.getByRole("button", { name: "Fetch" }).click();
+
+  await expect(page.getByRole("button", { name: "Video" })).toBeDisabled();
+  await expect(
+    page.getByText(
+      "This source has no video stream, so it will be saved as audio.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Format", exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Add to queue" }).click();
+  await expect(page).toHaveURL(/\/queue$/);
+
+  const queued = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __lastQueueRequest?: { format: { kind: string } };
+        }
+      ).__lastQueueRequest,
+  );
+  expect(queued?.format.kind).toBe("audio");
+});
+
 test("fills the URL from a dropped link", async ({ page }) => {
   await page.goto("/");
 
@@ -136,10 +204,10 @@ test("fills the URL from a dropped link", async ({ page }) => {
     return data;
   });
   await page
-    .getByLabel("YouTube video or playlist URL")
+    .getByLabel("Video, track or playlist URL")
     .dispatchEvent("drop", { dataTransfer });
 
-  await expect(page.getByLabel("YouTube video or playlist URL")).toHaveValue(
+  await expect(page.getByLabel("Video, track or playlist URL")).toHaveValue(
     "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
   );
 });
@@ -147,7 +215,7 @@ test("fills the URL from a dropped link", async ({ page }) => {
 test("remembers the last audio format and bitrate", async ({ page }) => {
   await page.goto("/");
   await page
-    .getByLabel("YouTube video or playlist URL")
+    .getByLabel("Video, track or playlist URL")
     .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Fetch" }).click();
   await page.getByRole("button", { name: "Audio only" }).click();
@@ -160,7 +228,7 @@ test("remembers the last audio format and bitrate", async ({ page }) => {
 
   await page.reload();
   await page
-    .getByLabel("YouTube video or playlist URL")
+    .getByLabel("Video, track or playlist URL")
     .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Fetch" }).click();
 
@@ -175,7 +243,7 @@ test("remembers the last audio format and bitrate", async ({ page }) => {
 test("clears the link with the inline button", async ({ page }) => {
   await page.goto("/");
 
-  const input = page.getByLabel("YouTube video or playlist URL");
+  const input = page.getByLabel("Video, track or playlist URL");
   await input.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Clear link" }).click();
 
@@ -198,7 +266,7 @@ test("explains a video that YouTube will not serve", async ({ page }) => {
   });
 
   await page
-    .getByLabel("YouTube video or playlist URL")
+    .getByLabel("Video, track or playlist URL")
     .fill("https://www.youtube.com/watch?v=Z4ToN6emnFk");
   await page.getByRole("button", { name: "Fetch" }).click();
 
@@ -240,7 +308,7 @@ test("leads from a bot check to cookie setup", async ({ page }) => {
   });
 
   await page
-    .getByLabel("YouTube video or playlist URL")
+    .getByLabel("Video, track or playlist URL")
     .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Fetch" }).click();
   await page.getByRole("button", { name: "Set up cookies" }).click();
@@ -266,7 +334,7 @@ test("opens the export guide when the browser store is locked", async ({
   });
 
   await page
-    .getByLabel("YouTube video or playlist URL")
+    .getByLabel("Video, track or playlist URL")
     .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Fetch" }).click();
   await page.getByRole("button", { name: "Set up cookies" }).click();
