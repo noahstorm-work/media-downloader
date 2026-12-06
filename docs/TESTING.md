@@ -230,6 +230,16 @@ verified the 57,909,848-byte Windows package and rejected a flipped byte. The
 installer and updater path is unchanged from 0.4.0, so this release re-ran the
 package and manifest checks rather than another install rehearsal.
 
+Result recorded for 0.6.0 (Windows): push CI run
+[47637204530](https://github.com/noahstorm-work/media-downloader/actions/runs/47637204530)
+passed the checks and all three platform bundles. Release run
+[47638558265](https://github.com/noahstorm-work/media-downloader/actions/runs/47638558265)
+re-ran the checks on the tag and built Windows, macOS (Apple Silicon and Intel)
+and Linux before creating the draft. After publishing,
+`pnpm verify:release --tag v0.6.0` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums. The ignored published-package
+test verified the 57,915,670-byte Windows package and rejected a flipped byte.
+
 ## One-click engine setup
 
 The download path is not exercised by CI because it needs the network.
@@ -280,6 +290,12 @@ Result recorded for 0.5.0: manual run
 downloaded the pinned yt-dlp 2026.11.23, tried both commands, and correctly
 reported YouTube's cloud-IP login wall as inconclusive. No issue was filed, and
 the false positive from the first run was closed.
+
+Result recorded for 0.6.0: manual run
+[47637220185](https://github.com/noahstorm-work/media-downloader/actions/runs/47637220185)
+verified the pinned yt-dlp 2026.11.23 against YouTube, the SoundCloud track,
+the SoundCloud set and the archive.org item. All four jobs passed, including
+the three non-YouTube rows, and no issue was filed.
 
 ## What stays manual
 
