@@ -240,6 +240,17 @@ and Linux before creating the draft. After publishing,
 `1bf616b33a99454a` and 7 matching checksums. The ignored published-package
 test verified the 57,915,670-byte Windows package and rejected a flipped byte.
 
+Result recorded for 0.6.1 (Windows): push CI run
+[47809195980](https://github.com/noahstorm-work/media-downloader/actions/runs/47809195980)
+passed the checks and all three platform bundles. Release run
+[47840321629](https://github.com/noahstorm-work/media-downloader/actions/runs/47840321629)
+re-ran the checks on the v0.6.1 tag and built Windows, macOS (Apple Silicon and
+Intel) and Linux before creating the draft. After publishing,
+`pnpm verify:release --tag v0.6.1` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums. The installer and updater path is
+unchanged from 0.6.0, so this release re-ran the package and manifest checks
+rather than another install rehearsal.
+
 ## One-click engine setup
 
 The download path is not exercised by CI because it needs the network.
