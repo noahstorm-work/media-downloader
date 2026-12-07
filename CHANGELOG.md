@@ -6,7 +6,7 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
-## [0.6.1] - 2026-12-06
+## [0.6.1] - 2026-12-07
 
 ### Added
 
