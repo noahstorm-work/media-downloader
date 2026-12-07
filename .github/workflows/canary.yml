@@ -175,6 +175,14 @@ jobs:
             slug: twitch-videos
             url: https://www.twitch.tv/riotgames/videos
             expect: playlist
+          - name: Streamable
+            slug: streamable-video
+            url: https://streamable.com/moo
+            expect: video
+          - name: Kick clips
+            slug: kick-clips
+            url: https://kick.com/xqc/clips
+            expect: playlist
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -210,7 +218,7 @@ jobs:
           fi
 
           cat /tmp/site.err
-          if grep -qiE "sign in|log ?in|private|not available in your country|rate limit|too many requests|429|timed out|connection reset|temporary failure|ip address is blocked" /tmp/site.err; then
+          if grep -qiE "sign in|log ?in|private|not available in your country|geo-restricted|geo restricted|rate limit|too many requests|429|timed out|connection reset|temporary failure|ip address is blocked" /tmp/site.err; then
             echo "result=blocked" >> "$GITHUB_OUTPUT"
             echo "::warning title=Canary inconclusive::The site refused this runner; extraction was not verified."
             exit 0

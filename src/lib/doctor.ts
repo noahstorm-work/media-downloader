@@ -78,6 +78,8 @@ export function diagnose(rawLog: string): Diagnosis | null {
   if (
     lower.includes("not available in your country") ||
     lower.includes("not made this video available in your country") ||
+    lower.includes("geo-restricted") ||
+    lower.includes("geo restricted") ||
     lower.includes("ip address is blocked")
   ) {
     return { code: "region", actions: ["openSettings", "retry"] };
@@ -89,6 +91,7 @@ export function diagnose(rawLog: string): Diagnosis | null {
     lower.includes(": not found") ||
     lower.includes("video not found") ||
     lower.includes("track not found") ||
+    lower.includes("clip not found") ||
     lower.includes("no longer available") ||
     lower.includes("http error 404")
   ) {

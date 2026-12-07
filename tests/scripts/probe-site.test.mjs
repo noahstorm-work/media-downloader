@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, it } from "node:test";
+import {
+  AUDIO_SELECTOR,
+  VIDEO_SELECTOR,
+  classifyFailure,
+  describeMetadata,
+  engineCandidates,
+  findBinary,
+  formatCanaryRow,
+  formatTableRow,
+  normalizeUrl,
+  pickVideoStream,
+  renderEvidence,
+  slugify,
+} from "../../scripts/probe-site.mjs";
+
+const tempDirs = [];
+
+function tempDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "md-probe-test-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("normalizeUrl", () => {
+  it("accepts http and https and rejects everything else", () => {
+    assert.equal(normalizeUrl(" https://example.com "), "https://example.com/");
+    assert.throws(() => normalizeUrl("ftp://example.com"), /http/);
+    assert.throws(() => normalizeUrl("not a url"), /valid URL/);
+  });
+});
+
+describe("describeMetadata", () => {
+  it("counts a missing codec as video, like the app does", () => {
+    const meta = describeMetadata({
+      _type: "video",
+      title: "Clip",
+      duration: 37,
+      formats: [
+        { vcodec: "none", acodec: "mp3" },
+        { vcodec: "h264", acodec: "aac" },
+        { acodec: "aac" },
+      ],
+    });
+    assert.equal(meta.type, "video");
+    assert.equal(meta.formatCount, 3);
+    assert.equal(meta.audioOnlyFormatCount, 1);
+    assert.equal(meta.videoFormatCount, 2);
+    assert.equal(meta.unknownCodecFormatCount, 1);
+    assert.equal(meta.duration, 37);
+  });
+
+  it("flags signed media URLs and missing titles in a collection", () => {
+    const meta = describeMetadata({
+      _type: "playlist",
+      title: "Show",
+      entries: [
+        { title: "One", url: "https://site.test/one" },
+        { url: "https://cdn.test/two.m3u8?expire=123" },
+        { title: "Three", url: "https://site.test/three" },
+      ],
+    });
+    assert.equal(meta.entryCount, 3);
+    assert.equal(meta.entryUrlCount, 3);
+    assert.deepEqual(meta.mediaEntryUrls, [
+      "https://cdn.test/two.m3u8?expire=123",
+    ]);
+    assert.equal(meta.missingEntryTitles, 1);
+  });
+});
+
+describe("pickVideoStream", () => {
+  it("finds the picture when the audio stream is listed first", () => {
+    const stream = pickVideoStream([
+      { codec_type: "audio", codec_name: "aac" },
+      { codec_type: "video", codec_name: "h264", width: 1920, height: 1080 },
+    ]);
+    assert.equal(stream.width, 1920);
+    assert.equal(stream.height, 1080);
+  });
+
+  it("falls back to the first stream for audio-only files", () => {
+    const stream = pickVideoStream([
+      { codec_type: "audio", codec_name: "mp3", width: 0, height: 0 },
+    ]);
+    assert.equal(stream.codec_name, "mp3");
+    assert.equal(stream.width, 0);
+  });
+});
+
+describe("classifyFailure", () => {
+  it("separates runner blocks from real extractor failures", () => {
+    assert.equal(
+      classifyFailure("Sign in to confirm you are not a bot"),
+      "blocked",
+    );
+    assert.equal(
+      classifyFailure(
+        "ERROR: [TikTok] 123: Your IP address is blocked from accessing this post",
+      ),
+      "blocked",
+    );
+    assert.equal(
+      classifyFailure("ERROR: [mixcloud] Track not found"),
+      "unavailable",
+    );
+    assert.equal(
+      classifyFailure(
+        "ERROR: [BiliBili] 1GJ: This video may be deleted or geo-restricted",
+      ),
+      "blocked",
+    );
+    assert.equal(
+      classifyFailure(
+        "ERROR: Unable to download webpage: HTTP Error 410: Gone",
+      ),
+      "unavailable",
+    );
+    assert.equal(
+      classifyFailure("ERROR: unable to extract player data"),
+      "unknown",
+    );
+  });
+});
+
+describe("formatting", () => {
+  it("slugifies a name", () => {
+    assert.equal(slugify("PeerTube playlist"), "peertube-playlist");
+    assert.equal(slugify("  Twitch: clips!  "), "twitch-clips");
+  });
+
+  it("renders a canary matrix entry", () => {
+    assert.equal(
+      formatCanaryRow({
+        name: "Twitch clip",
+        slug: "twitch-clip",
+        url: "https://www.twitch.tv/x/clip/y",
+        expect: "video",
+      }),
+      [
+        "          - name: Twitch clip",
+        "            slug: twitch-clip",
+        "            url: https://www.twitch.tv/x/clip/y",
+        "            expect: video",
+      ].join("\n"),
+    );
+  });
+
+  it("renders a site table row", () => {
+    assert.equal(
+      formatTableRow({
+        site: "TikTok profile",
+        url: "https://www.tiktok.com/@tiktok",
+        expected: "Playlist with entries",
+      }),
+      "| TikTok profile | `https://www.tiktok.com/@tiktok` | Playlist with entries |",
+    );
+  });
+
+  it("renders evidence with the measured numbers", () => {
+    const text = renderEvidence({
+      url: "https://site.test/a",
+      meta: { type: "video", formatCount: 8, entryCount: 0 },
+      download: {
+        kind: "video",
+        bytes: 7911773,
+        codecs: ["hevc", "aac"],
+        width: 1080,
+        height: 1920,
+        duration: 39.552,
+      },
+      collection: {
+        url: "https://site.test/profile",
+        meta: { entryCount: 1487, mediaEntryUrls: [] },
+      },
+      failure: { message: "Track not found", classification: "unavailable" },
+    });
+    assert.match(text, /"video"/);
+    assert.match(text, /7,911,773-byte/);
+    assert.match(text, /1080x1920/);
+    assert.match(text, /39\.55 s/);
+    assert.match(text, /1,487-entry playlist/);
+    assert.match(text, /Track not found/);
+    assert.match(
+      renderEvidence({
+        url: "https://site.test/one",
+        meta: { type: "video", formatCount: 1, entryCount: 0 },
+      }),
+      /with 1 format\b/,
+    );
+  });
+});
+
+describe("engine discovery", () => {
+  it("prefers the app data directory on Windows", () => {
+    const dirs = engineCandidates({
+      platform: "win32",
+      env: { APPDATA: "C:/Users/x/AppData/Roaming" },
+      repoRoot: "C:/repo",
+    });
+    assert.equal(
+      dirs[0],
+      path.normalize("C:/Users/x/AppData/Roaming/media-downloader/bin"),
+    );
+    assert.equal(dirs[1], path.normalize("C:/repo/src-tauri/binaries"));
+  });
+
+  it("uses the platform data directory on macOS and Linux", () => {
+    assert.deepEqual(
+      engineCandidates({
+        platform: "darwin",
+        env: { HOME: "/Users/x" },
+        repoRoot: "/repo",
+      })[0],
+      path.normalize(
+        "/Users/x/Library/Application Support/media-downloader/bin",
+      ),
+    );
+    assert.deepEqual(
+      engineCandidates({
+        platform: "linux",
+        env: { HOME: "/home/x", XDG_DATA_HOME: "/data" },
+        repoRoot: "/repo",
+      })[0],
+      path.normalize("/data/media-downloader/bin"),
+    );
+  });
+
+  it("finds both installed and pinned binary names", () => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, "yt-dlp.exe"), "");
+    fs.writeFileSync(path.join(dir, "yt-dlp-x86_64-unknown-linux-gnu"), "");
+    assert.equal(
+      findBinary(dir, "yt-dlp", "win32"),
+      path.join(dir, "yt-dlp.exe"),
+    );
+    assert.equal(
+      findBinary(dir, "yt-dlp", "linux"),
+      path.join(dir, "yt-dlp-x86_64-unknown-linux-gnu"),
+    );
+  });
+});
+
+describe("selectors", () => {
+  it("keeps the audio selector in step with the Rust engine", () => {
+    const rust = fs.readFileSync(
+      path.resolve("src-tauri/src/engine/ytdlp.rs"),
+      "utf8",
+    );
+    assert.ok(
+      rust.includes(AUDIO_SELECTOR),
+      "audio selector drifted from ytdlp.rs",
+    );
+  });
+
+  it("keeps the video probe compatible with the default MP4 path", () => {
+    assert.match(VIDEO_SELECTOR, /ext=mp4/);
+    assert.match(VIDEO_SELECTOR, /b\[ext=mp4\]\/b/);
+  });
+});

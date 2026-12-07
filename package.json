@@ -1,7 +1,7 @@
 {
   "name": "media-downloader",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "engines": {
@@ -28,7 +28,8 @@
     "release:notes": "node scripts/release-notes.mjs",
     "fetch-ytdlp": "node scripts/fetch-ytdlp.mjs",
     "fetch-engines": "node scripts/fetch-deno.mjs && node scripts/fetch-ytdlp.mjs",
-    "test:rust": "node scripts/test-rust.mjs"
+    "test:rust": "node scripts/test-rust.mjs",
+    "probe:site": "node scripts/probe-site.mjs"
   },
   "lint-staged": {
     "*.{ts,tsx}": [

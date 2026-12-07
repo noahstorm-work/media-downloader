@@ -6,6 +6,22 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.10.0] - 2026-12-07
+
+### Added
+
+- Streamable is a tested site. Video pages download as a single MP4.
+- Kick is a tested site for clips. Clip pages download, and channel clip
+  listings queue as playlists; live streams are not queued.
+- `pnpm probe:site <url>` checks a candidate with the bundled engines and
+  prints the canary row, site-table row and evidence paragraph, so adding a
+  site takes one command.
+
+### Fixed
+
+- The Download Doctor explains a deleted Kick clip as unavailable and a
+  geo-restricted video as a region block.
+
 ## [0.9.0] - 2026-12-07
 
 ### Added

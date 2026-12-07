@@ -41,9 +41,14 @@ stream, chapters or SponsorBlock data.
 | PeerTube playlist     | `https://framatube.org/w/p/2d3e1c78-91ea-445c-a70c-a4cf9ff2b578`                       | Playlist with entries  |
 | Twitch clip           | `https://www.twitch.tv/riotgames/clip/MoralSuspiciousDeerShazBotstix-g0Eo77I1tPOwBW-i` | One video with formats |
 | Twitch channel videos | `https://www.twitch.tv/riotgames/videos`                                               | Playlist with entries  |
+| Streamable            | `https://streamable.com/moo`                                                           | One video with formats |
+| Kick clips            | `https://kick.com/xqc/clips`                                                           | Playlist with entries  |
 
 Twitch support covers clips and past broadcasts; live streams have no end,
-so they are not queued. PeerTube is tested through single videos and public
+so they are not queued. Kick support covers clips and channel clip listings;
+live streams are not queued, and a clip that the channel deletes returns the
+unavailable diagnosis. Streamable is a single-video host, so it has no
+collection row. PeerTube is tested through single videos and public
 playlist pages on a public instance; channel pages are not claimed while the
 pinned extractor fails on them.
 
@@ -76,6 +81,10 @@ Linux use the path shown in **Settings > Engine**.
 yt-dlp --flat-playlist --simulate --no-warnings --dump-single-json "<url>" \
   | jq '{type: ._type, title, entries: (.entries | length?), formats: (.formats | length?)}'
 ```
+
+In the repo, `pnpm probe:site <url> --expect video --download` runs the
+same check, downloads with the app's selectors, verifies the file with
+`ffprobe`, and prints the canary, table and evidence snippets.
 
 Expected shapes:
 

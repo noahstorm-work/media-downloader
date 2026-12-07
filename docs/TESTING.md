@@ -91,6 +91,8 @@ app.
 | PeerTube playlist     | `https://framatube.org/w/p/2d3e1c78-91ea-445c-a70c-a4cf9ff2b578`                       | Playlist with entries  |
 | Twitch clip           | `https://www.twitch.tv/riotgames/clip/MoralSuspiciousDeerShazBotstix-g0Eo77I1tPOwBW-i` | One video with formats |
 | Twitch channel videos | `https://www.twitch.tv/riotgames/videos`                                               | Playlist with entries  |
+| Streamable            | `https://streamable.com/moo`                                                           | One video with formats |
+| Kick clips            | `https://kick.com/xqc/clips`                                                           | Playlist with entries  |
 
 Use the bundled binary so the check matches what users run:
 
@@ -110,8 +112,35 @@ can take 30–60 seconds on a cold network; that is the extractor, not a hang.
 Entries must carry a page URL, not a signed media URL that expires.
 
 The canary records a site's sign-in wall, rate limit, network timeout or IP
-address block as inconclusive instead of opening an issue. Only a successful request with
-missing metadata is a broken extractor.
+address block as inconclusive instead of opening an issue. Only a successful
+request with missing metadata is a broken extractor.
+
+`pnpm probe:site <url> --expect video --download` runs the same checks with
+the bundled engines: metadata shape, collection entry URLs and titles, a real
+download through the app's selectors verified with `ffprobe`, and the Download
+Doctor text for an optional `--error-url`. It prints the canary row, the
+site-table row and an evidence paragraph, so accepting a candidate is one
+command. Exit code 1 means the URL does not meet the bar; exit code 3 means
+the site blocked this IP and the probe should be retried elsewhere.
+
+Result recorded for 0.10.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 9.1):
+Streamable `https://streamable.com/moo` returned `_type: "video"` with one
+format, and the app's MP4 selector produced a 3,044,857-byte H.264/AAC file
+at 852x480 with a duration of 12.01 s. A missing video (`/zzzzzz`) returns
+`HTTP Error 404`, which the Download Doctor classifies as unavailable.
+
+Kick `https://kick.com/xqc/clips/clip_01KTK714N6SJSGC99HM6G0097V` returned
+`_type: "video"` with one HLS format, and the app's MP4 selector produced a
+184,126,218-byte H.264/AAC file with a duration of 180.00 s. The channel clip
+page `https://kick.com/xqc/clips` returned a 276-entry playlist whose entries
+carry titles and page URLs. A deleted clip returns `Clip not found`, which the
+Download Doctor now classifies as unavailable. Live streams are not queued.
+
+Candidates rejected in the same round: Bilibili video pages answer
+`This video may be deleted or geo-restricted` from this connection (now
+classified as a region block), Vimeo requires a logged-in web client, and
+Giphy, Newgrounds and Imgur returned 404 or 403 before metadata. None is
+listed as supported.
 
 Result recorded for 0.9.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 9.1):
 TikTok `https://www.tiktok.com/@tiktok/video/7714103616696667423` returned

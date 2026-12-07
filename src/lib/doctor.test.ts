@@ -86,6 +86,9 @@ describe("diagnose", () => {
       diagnose("ERROR: [twitch:clips] abc: This clip is no longer available")
         ?.code,
     ).toBe("unavailable");
+    expect(diagnose("ERROR: [kick:clip] clip_01: Clip not found")?.code).toBe(
+      "unavailable",
+    );
   });
 
   it("detects a video that is blocked in the user s country", () => {
@@ -97,6 +100,11 @@ describe("diagnose", () => {
     expect(
       diagnose(
         "ERROR: [TikTok] 123: Your IP address is blocked from accessing this post",
+      )?.code,
+    ).toBe("region");
+    expect(
+      diagnose(
+        "ERROR: [BiliBili] 1GJ: This video may be deleted or geo-restricted",
       )?.code,
     ).toBe("region");
   });
