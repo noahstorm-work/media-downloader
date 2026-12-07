@@ -6,7 +6,7 @@ use tauri::{AppHandle, State};
 use crate::engine::installer;
 use crate::engine::process::hide_console;
 use crate::engine::sidecar::{find_binary, find_js_runtime, EngineStatus};
-use crate::engine::ytdlp::YtDlp;
+use crate::engine::ytdlp::{CookieCheck, YtDlp};
 
 #[tauri::command]
 pub async fn engine_status(app: AppHandle) -> EngineStatus {
@@ -48,6 +48,21 @@ pub async fn update_ytdlp(ytdlp: State<'_, Arc<YtDlp>>) -> Result<EngineUpdate, 
         version: outcome.version,
         message: outcome.message,
     })
+}
+
+/// Test whatever cookie source Settings currently shows, before a download
+/// depends on it. Runs no network request; see `YtDlp::check_cookie_source`.
+#[tauri::command]
+pub async fn test_cookie_source(
+    ytdlp: State<'_, Arc<YtDlp>>,
+    cookies_file: Option<String>,
+    cookies_browser: Option<String>,
+) -> Result<CookieCheck, String> {
+    // The probe reports failures as `status`; an Err here would mean the
+    // command could not run at all.
+    Ok(ytdlp
+        .check_cookie_source(cookies_file, cookies_browser)
+        .await)
 }
 
 async fn version_of(path: Option<&PathBuf>, flag: &str) -> Option<String> {

@@ -126,6 +126,28 @@ pub struct UpdateOutcome {
     pub changed: bool,
 }
 
+/// What a cookie-source test found. `status` values are a stable contract
+/// with the Settings UI, which owns the user-facing wording.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CookieCheck {
+    pub status: String,
+    pub source: String,
+    pub cookie_count: Option<u64>,
+    pub detail: Option<String>,
+}
+
+impl CookieCheck {
+    fn new(status: &str, source: &str, cookie_count: Option<u64>, detail: Option<String>) -> Self {
+        Self {
+            status: status.to_string(),
+            source: source.to_string(),
+            cookie_count,
+            detail,
+        }
+    }
+}
+
 impl YtDlp {
     pub fn new(
         binary: PathBuf,
@@ -159,6 +181,97 @@ impl YtDlp {
     pub fn set_cookies(&self, cookies_file: Option<String>, cookies_browser: Option<String>) {
         *self.cookies.write() = normalize_path(cookies_file);
         *self.cookies_browser.write() = normalize_browser(cookies_browser);
+    }
+
+    /// Check the configured cookie source without downloading anything.
+    ///
+    /// Browser stores fail in ways only yt-dlp reports accurately (a locked
+    /// SQLite file, DPAPI or app-bound encryption, a missing profile), so the
+    /// browser path runs the real extractor against a file URL that never
+    /// reaches the network. A cookie file is checked for existence first,
+    /// because yt-dlp silently ignores a missing `--cookies` file.
+    pub async fn check_cookie_source(
+        &self,
+        cookies_file: Option<String>,
+        cookies_browser: Option<String>,
+    ) -> CookieCheck {
+        // Same precedence as base_command: an explicit file wins.
+        let file = normalize_path(cookies_file);
+        let browser = normalize_browser(cookies_browser);
+        let (source, value) = match (file, browser) {
+            (Some(file), _) => ("file", file),
+            (None, Some(browser)) => ("browser", browser),
+            (None, None) => return CookieCheck::new("none", "none", None, None),
+        };
+
+        if source == "file" {
+            match std::fs::metadata(Path::new(&value)) {
+                Ok(meta) if meta.is_file() && meta.len() > 0 => {}
+                Ok(_) => return CookieCheck::new("invalid", source, None, None),
+                Err(_) => return CookieCheck::new("missing", source, None, None),
+            }
+        }
+
+        let mut cmd = Command::new(&self.binary);
+        cmd.kill_on_drop(true);
+        cmd.stdin(Stdio::null());
+        hide_console(&mut cmd);
+        cmd.env("NO_COLOR", "1")
+            .env("PYTHONUTF8", "1")
+            .env("PYTHONIOENCODING", "utf-8");
+        // Ignore user config: the test must use exactly the source shown in
+        // Settings, not extra cookies or flags from another config file.
+        cmd.arg("--ignore-config")
+            .arg("--encoding")
+            .arg("utf-8")
+            .arg("--simulate")
+            .arg("--no-playlist")
+            .arg("--enable-file-urls");
+        if source == "file" {
+            cmd.arg("--cookies").arg(&value);
+        } else {
+            cmd.arg("--cookies-from-browser").arg(&value);
+        }
+        // A file URL is resolved locally, so this probe needs no network.
+        cmd.arg("file:///nonexistent-cookie-probe");
+
+        let output = match tokio::time::timeout(Duration::from_secs(30), cmd.output()).await {
+            Ok(Ok(output)) => output,
+            Ok(Err(err)) => {
+                return CookieCheck::new(
+                    "failed",
+                    source,
+                    None,
+                    Some(format!("could not run yt-dlp: {err}")),
+                )
+            }
+            Err(_) => {
+                return CookieCheck::new(
+                    "failed",
+                    source,
+                    None,
+                    Some("yt-dlp did not finish within 30 seconds".to_string()),
+                )
+            }
+        };
+
+        let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
+        combined.push('\n');
+        combined.push_str(&String::from_utf8_lossy(&output.stderr));
+
+        let cookie_count = cookie_count(&combined);
+        let status = cookie_probe_status(&combined);
+        let status = if status == "ok" && cookie_count == Some(0) {
+            "empty"
+        } else {
+            status
+        };
+        let detail = if status == "ok" || status == "empty" {
+            None
+        } else {
+            cookie_error_line(&combined)
+        };
+        CookieCheck::new(status, source, cookie_count, detail)
     }
 
     /// Version reported by the binary, or `None` when it cannot be run.
@@ -632,6 +745,55 @@ fn last_error_line(text: &str) -> Option<String> {
         .map(str::trim)
         .find(|line| line.starts_with("ERROR:") || line.starts_with("yt-dlp: error:"))
         .map(str::to_string)
+}
+
+/// Turn yt-dlp's cookie-probe output into a code the Settings page can
+/// translate and act on. Keep these strings stable: the UI switches on them.
+pub(crate) fn cookie_probe_status(text: &str) -> &'static str {
+    let lower = text.to_ascii_lowercase();
+    if lower.contains("could not copy") && lower.contains("cookie database") {
+        "locked"
+    } else if lower.contains("failed to decrypt")
+        || lower.contains("dpapi")
+        || lower.contains("keychain")
+    {
+        "decrypt"
+    } else if lower.contains("unsupported browser") {
+        "unsupported_browser"
+    } else if lower.contains("unsupported platform") {
+        "unsupported_platform"
+    } else if lower.contains("does not look like a netscape") {
+        "invalid"
+    } else if lower.contains("could not find") && lower.contains("cookies database") {
+        "unavailable"
+    } else if lower.contains("error") && lower.contains("cookie") {
+        "failed"
+    } else {
+        "ok"
+    }
+}
+
+fn cookie_count(text: &str) -> Option<u64> {
+    static CELL: OnceLock<Regex> = OnceLock::new();
+    let re = CELL.get_or_init(|| Regex::new(r"(?i)extracted\s+(\d+)\s+cookies?").unwrap());
+    re.captures(text)
+        .and_then(|captures| captures.get(1))
+        .and_then(|value| value.as_str().parse().ok())
+}
+
+/// The first line worth showing verbatim: yt-dlp's message names the missing
+/// profile path or the exact decryption problem.
+fn cookie_error_line(text: &str) -> Option<String> {
+    text.lines()
+        .map(str::trim)
+        .find(|line| {
+            let lower = line.to_ascii_lowercase();
+            lower.contains("error")
+                && (lower.contains("cookie")
+                    || lower.contains("netscape")
+                    || lower.contains("unsupported platform"))
+        })
+        .map(|line| line.trim_start_matches("ERROR: ").to_string())
 }
 
 /// Failures worth one automatic retry: the source throttled us, the network
@@ -1183,6 +1345,78 @@ mod tests {
         );
         assert_eq!(normalize_browser(Some("   ".into())), None);
         assert_eq!(normalize_browser(None), None);
+    }
+
+    #[test]
+    fn cookie_probe_recognises_actionable_failures() {
+        assert_eq!(
+            cookie_probe_status(
+                "ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271"
+            ),
+            "locked"
+        );
+        assert_eq!(
+            cookie_probe_status("ERROR: Failed to decrypt with DPAPI. See https://github.com/yt-dlp/yt-dlp/issues/10927"),
+            "decrypt"
+        );
+        assert_eq!(
+            cookie_probe_status(
+                "yt-dlp.exe: error: unsupported browser specified for cookies: \"nope\"."
+            ),
+            "unsupported_browser"
+        );
+        assert_eq!(
+            cookie_probe_status(
+                "ERROR: could not find brave cookies database in \"C:\\\\Users\\\\me\\\\Brave\""
+            ),
+            "unavailable"
+        );
+        assert_eq!(
+            cookie_probe_status(
+                "ERROR: 'C:\\\\cookies.txt' does not look like a Netscape format cookies file"
+            ),
+            "invalid"
+        );
+        assert_eq!(
+            cookie_probe_status("ERROR: unsupported platform: win32"),
+            "unsupported_platform"
+        );
+        // The probe's own URL always fails after cookies load; that failure is
+        // not a cookie problem.
+        assert_eq!(
+            cookie_probe_status("ERROR: [generic] nonexistent: Unable to download webpage"),
+            "ok"
+        );
+    }
+
+    #[test]
+    fn cookie_probe_reads_counts_and_keeps_the_useful_line() {
+        let loaded = "Extracting cookies from firefox\nExtracted 89 cookies from firefox";
+        assert_eq!(cookie_count(loaded), Some(89));
+        assert_eq!(cookie_count("no cookies here"), None);
+
+        let detail = cookie_error_line(
+            "ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271",
+        )
+        .unwrap();
+        assert!(detail.starts_with("Could not copy"));
+        assert!(!detail.starts_with("ERROR:"));
+    }
+
+    #[tokio::test]
+    async fn cookie_test_reports_missing_file_and_missing_source() {
+        let check = ytdlp()
+            .check_cookie_source(
+                Some("definitely-not-a-real-cookies-file-oc.txt".into()),
+                None,
+            )
+            .await;
+        assert_eq!(check.status, "missing");
+        assert_eq!(check.source, "file");
+
+        let check = ytdlp().check_cookie_source(None, None).await;
+        assert_eq!(check.status, "none");
+        assert_eq!(check.source, "none");
     }
 
     #[test]

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppSettings,
+  CookieCheck,
   DownloadEvent,
   DownloadItem,
   EngineInstallProgress,
@@ -56,6 +57,12 @@ export const api = {
   diagnostics: () => invoke<string>("diagnostics"),
 
   updateYtDlp: () => invoke<EngineUpdate>("update_ytdlp"),
+
+  testCookieSource: (
+    cookiesFile: string | null,
+    cookiesBrowser: string | null,
+  ) =>
+    invoke<CookieCheck>("test_cookie_source", { cookiesFile, cookiesBrowser }),
 
   installFfmpeg: (force: boolean) =>
     invoke<EngineStatus>("install_ffmpeg", { force }),

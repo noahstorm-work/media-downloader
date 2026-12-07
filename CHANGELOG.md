@@ -6,6 +6,20 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.6.1] - 2026-12-06
+
+### Added
+
+- Settings has a **Test cookies** button. It checks the chosen browser or
+  cookie file immediately, before a download depends on it, and names the
+  browser in the result.
+
+### Changed
+
+- A locked browser cookie database now says to quit that browser completely,
+  including its tray icon and background processes, or to export a
+  `cookies.txt` file instead. The Download Doctor points at the same test.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

@@ -33,8 +33,9 @@ powered by **yt-dlp**.
   paused instead.
 - Cookie support for private, members-only and age-restricted videos: read cookies straight
   from Chrome, Edge, Firefox, Brave, Chromium, Vivaldi, Opera or Safari, or point at an exported
-  `cookies.txt` with the built-in step-by-step export guide. One source at a time, and only the
-  browser name or file path is stored.
+  `cookies.txt` with the built-in step-by-step export guide. One source at a time, only the
+  browser name or file path is stored, and **Test cookies** in Settings checks it before a
+  download depends on it.
 - Library with search, type filters, playlists as folders and local favorites; history
   survives restarts via SQLite.
   The grid is virtualized, so even thousands of downloads scroll smoothly.

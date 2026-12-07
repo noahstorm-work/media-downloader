@@ -118,6 +118,7 @@ pub fn run() {
             commands::save_settings,
             commands::engine_status,
             commands::update_ytdlp,
+            commands::test_cookie_source,
             commands::install_ffmpeg,
             commands::clear_finished,
             commands::diagnostics,

@@ -81,6 +81,54 @@ test("saves browser cookies and keeps one source at a time", async ({
   expect(saved?.cookiesFile).toBe("");
 });
 
+test("tests the browser source before a download needs it", async ({
+  page,
+}) => {
+  await page.goto("/settings?focus=cookies");
+
+  await page.getByLabel("Read cookies from a browser (optional)").fill("brave");
+  await page.getByRole("button", { name: "Test cookies" }).click();
+
+  const result = page.locator("#cookies-settings").getByRole("status");
+  await expect(result).toContainText("Quit brave completely");
+  await expect(result).toContainText("tray icon");
+
+  // The test must use what the field shows, not only what was last saved.
+  const tested = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __lastCookieTest?: {
+            cookiesBrowser?: string | null;
+            cookiesFile?: string | null;
+          };
+        }
+      ).__lastCookieTest,
+  );
+  expect(tested?.cookiesBrowser).toBe("brave");
+  expect(tested?.cookiesFile).toBeNull();
+});
+
+test("reports how many browser cookies loaded", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __mockCookieCheck?: unknown }).__mockCookieCheck = {
+      status: "ok",
+      source: "browser",
+      cookieCount: 89,
+    };
+  });
+  await page.goto("/settings?focus=cookies");
+
+  await page
+    .getByLabel("Read cookies from a browser (optional)")
+    .fill("firefox");
+  await page.getByRole("button", { name: "Test cookies" }).click();
+
+  await expect(
+    page.locator("#cookies-settings").getByRole("status"),
+  ).toHaveText("Loaded 89 cookies from firefox.");
+});
+
 test("walks through exporting cookies when the browser store is locked", async ({
   page,
 }) => {

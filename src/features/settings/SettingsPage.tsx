@@ -3,12 +3,16 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   ArrowUpCircle,
   ChevronRight,
+  CircleCheck,
   ClipboardCopy,
   Download,
   ExternalLink,
+  FlaskConical,
   FolderOpen,
+  Loader2,
   RefreshCw,
   Save,
   X,
@@ -16,6 +20,11 @@ import {
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { api, onEngineInstallProgress } from "@/lib/tauri";
+import {
+  cookieCheckMessageKey,
+  cookieCheckShowsDetail,
+  cookieCheckSucceeded,
+} from "@/lib/cookies";
 import i18n from "@/lib/i18n";
 import { useTheme } from "@/hooks/useTheme";
 import { copyText } from "@/lib/clipboard";
@@ -27,7 +36,11 @@ import {
 } from "@/lib/paths";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { Theme } from "@/stores/themeStore";
-import type { EngineInstallProgress, EngineStatus } from "@/lib/types";
+import type {
+  CookieCheck,
+  EngineInstallProgress,
+  EngineStatus,
+} from "@/lib/types";
 import { UpdatesSection } from "./UpdatesSection";
 
 const COOKIE_BROWSERS = [
@@ -96,6 +109,8 @@ export function SettingsPage() {
   const [helpOpen, setHelpOpen] = useState(
     () => searchParams.get("help") === "1",
   );
+  const [testingCookies, setTestingCookies] = useState(false);
+  const [cookieCheck, setCookieCheck] = useState<CookieCheck | null>(null);
 
   const loadEngine = async () => {
     setRefreshing(true);
@@ -257,11 +272,34 @@ export function SettingsPage() {
         // Picking a file is an explicit choice of source, so stop also
         // reading from a browser profile.
         update("cookiesBrowser", "");
+        setCookieCheck(null);
       }
     } catch (error) {
       toast.error(t("settings.toasts.cookiesFailed"), {
         description: String(error),
       });
+    }
+  };
+
+  const testCookies = async () => {
+    const file = settings.cookiesFile?.trim() ?? "";
+    const browser = settings.cookiesBrowser?.trim() ?? "";
+    if (!file && !browser) {
+      toast.error(t("settings.cookiesTest.results.none"));
+      return;
+    }
+    setTestingCookies(true);
+    setCookieCheck(null);
+    try {
+      setCookieCheck(await api.testCookieSource(file || null, browser || null));
+    } catch (error) {
+      setCookieCheck({
+        status: "failed",
+        source: file ? "file" : "browser",
+        detail: String(error),
+      });
+    } finally {
+      setTestingCookies(false);
     }
   };
 
@@ -441,6 +479,7 @@ export function SettingsPage() {
                 // One source at a time keeps "which cookies am I sending?"
                 // answerable without reading the engine's precedence rules.
                 if (event.target.value.trim()) update("cookiesFile", "");
+                setCookieCheck(null);
               }}
               placeholder="chrome"
               className={inputClass}
@@ -460,6 +499,7 @@ export function SettingsPage() {
                 onChange={(event) => {
                   update("cookiesFile", event.target.value);
                   if (event.target.value.trim()) update("cookiesBrowser", "");
+                  setCookieCheck(null);
                 }}
                 placeholder="C:\\Users\\...\\cookies.txt"
                 className={`${inputClass} flex-1`}
@@ -476,7 +516,10 @@ export function SettingsPage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  onClick={() => update("cookiesFile", "")}
+                  onClick={() => {
+                    update("cookiesFile", "");
+                    setCookieCheck(null);
+                  }}
                   aria-label={t("settings.clearCookies")}
                   title={t("settings.clearCookies")}
                 >
@@ -485,6 +528,66 @@ export function SettingsPage() {
               )}
             </div>
           </Field>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void testCookies()}
+              disabled={
+                testingCookies ||
+                (!settings.cookiesFile?.trim() &&
+                  !settings.cookiesBrowser?.trim())
+              }
+            >
+              {testingCookies ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <FlaskConical />
+              )}
+              {testingCookies
+                ? t("settings.cookiesTest.testing")
+                : t("settings.cookiesTest.test")}
+            </Button>
+            <span className="text-muted-foreground text-xs">
+              {t("settings.cookiesTest.hint")}
+            </span>
+          </div>
+          {cookieCheck && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`rounded-md border p-3 text-xs ${
+                cookieCheckSucceeded(cookieCheck)
+                  ? "border-green-500/40 bg-green-500/10"
+                  : "border-amber-500/40 bg-amber-500/10"
+              }`}
+            >
+              <div className="flex items-start gap-2">
+                {cookieCheckSucceeded(cookieCheck) ? (
+                  <CircleCheck className="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-400" />
+                ) : (
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                )}
+                <div className="space-y-1">
+                  <p className="leading-relaxed">
+                    {t(cookieCheckMessageKey(cookieCheck), {
+                      browser:
+                        settings.cookiesBrowser?.trim() ||
+                        t("settings.cookiesTest.thatBrowser"),
+                      n: cookieCheck.cookieCount ?? 0,
+                      detail: cookieCheck.detail ?? "",
+                    })}
+                  </p>
+                  {cookieCheckShowsDetail(cookieCheck) && (
+                    <p className="text-muted-foreground font-mono text-[11px] leading-relaxed break-all">
+                      {cookieCheck.detail}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
           <p className="text-muted-foreground text-xs">
             {t("settings.cookiesWarning")}
           </p>

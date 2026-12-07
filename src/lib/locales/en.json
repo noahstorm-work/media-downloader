@@ -244,7 +244,7 @@
     "browse": "Browse...",
     "openFolder": "Open folder",
     "cookiesBrowser": "Read cookies from a browser (optional)",
-    "cookiesBrowserHint": "Adds --cookies-from-browser for the browser's default profile. For another profile use browser:Profile Name, for example chrome:Profile 1. Close the browser if its cookie store is locked.",
+    "cookiesBrowserHint": "Adds --cookies-from-browser for the browser's default profile. For another profile use browser:Profile Name, for example chrome:Profile 1. Use Test cookies below to check it now; if the store is locked, quit the browser completely first.",
     "cookies": "Or pick a cookie file (optional)",
     "cookiesHint": "A cookies.txt file exported from your browser. Unlocks private, members-only and age-restricted videos.",
     "cookiesWarning": "Cookies give this app the same access as your signed-in browser session. Only use your own browser profile or a file you exported yourself, and keep it private.",
@@ -258,6 +258,27 @@
       "stepExport": "Click the extension on youtube.com, choose Export, and keep the downloaded cookies.txt private.",
       "stepPick": "Pick that file here with Browse. The browser field is cleared automatically.",
       "choose": "Choose cookies.txt"
+    },
+    "cookiesTest": {
+      "test": "Test cookies",
+      "testing": "Testing...",
+      "hint": "Checks the selected source now; nothing is downloaded.",
+      "thatBrowser": "that browser",
+      "results": {
+        "okFile": "The cookie file loaded. Downloads will use it.",
+        "okBrowser": "Loaded {{n}} cookies from {{browser}}.",
+        "okBrowserUnknown": "Cookies loaded from {{browser}}.",
+        "empty": "{{browser}} was read, but it has no cookies for the sites you download. Sign in to youtube.com in that browser, then test again.",
+        "none": "Choose a browser or a cookie file first.",
+        "locked": "{{browser}} is running, so its cookie database is locked. Quit {{browser}} completely - including its tray icon and background processes - then test again. Or export a cookies.txt file and pick that instead.",
+        "decrypt": "Windows could not decrypt {{browser}}'s cookies because of app-bound encryption. Use Firefox, or export a cookies.txt file.",
+        "unsupported_browser": "\"{{browser}}\" is not a browser yt-dlp recognises. Use chrome, edge, firefox, brave, chromium, vivaldi, opera, safari or whale.",
+        "unsupported_platform": "yt-dlp cannot read {{browser}} cookies on this operating system. Use Firefox or an exported cookies.txt file.",
+        "unavailable": "Could not find a {{browser}} profile on this computer. Check the browser name, or export a cookies.txt file.",
+        "missing": "That cookie file does not exist any more. Pick it again with Browse.",
+        "invalid": "That file is not a Netscape cookies.txt export. Export it again with \"Get cookies.txt LOCALLY\" and pick the new file.",
+        "failed": "Could not test the cookie source. {{detail}}"
+      }
     },
     "updateEngine": "Update yt-dlp",
     "updatingEngine": "Updating...",
@@ -294,7 +315,7 @@
     },
     "cookies": {
       "title": "Could not read browser cookies",
-      "message": "yt-dlp could not open that browser's cookie store. Close the browser and retry, pick another browser in Settings, or export a cookies.txt file instead."
+      "message": "yt-dlp could not read that browser's cookie store. Quit the browser completely (not just its window), use Test cookies in Settings, or export a cookies.txt file instead."
     },
     "js_runtime": {
       "title": "JavaScript runtime missing",

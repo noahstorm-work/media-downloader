@@ -236,6 +236,21 @@ export async function installTauriMock(
           return null;
         },
         diagnostics: () => "# Media Downloader diagnostics\n\n- App: 0.4.0\n",
+        test_cookie_source: (args) => {
+          const state = window as unknown as {
+            __mockCookieCheck?: unknown;
+            __lastCookieTest?: unknown;
+          };
+          state.__lastCookieTest = args;
+          return (
+            state.__mockCookieCheck ?? {
+              status: "locked",
+              source: "browser",
+              detail:
+                "ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271",
+            }
+          );
+        },
         engine_status: () => {
           const state = window as unknown as { __mockNoFfmpeg?: boolean };
           return {

@@ -235,6 +235,27 @@ export interface AppSettings {
   autoCheckUpdates: boolean;
 }
 
+export type CookieCheckStatus =
+  | "ok"
+  | "empty"
+  | "none"
+  | "locked"
+  | "decrypt"
+  | "unsupported_browser"
+  | "unsupported_platform"
+  | "unavailable"
+  | "missing"
+  | "invalid"
+  | "failed";
+
+/** Result of the Settings "Test cookies" probe; status is a stable code. */
+export interface CookieCheck {
+  status: CookieCheckStatus;
+  source: "file" | "browser" | "none";
+  cookieCount?: number;
+  detail?: string;
+}
+
 export interface EngineUpdate {
   version?: string;
   message: string;
