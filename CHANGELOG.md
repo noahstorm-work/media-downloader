@@ -6,6 +6,23 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.9.0] - 2026-12-07
+
+### Added
+
+- TikTok is a tested site. Video pages return video and audio formats, and
+  profile pages queue as playlists.
+- PeerTube is a tested site on public instances. Video pages download
+  normally, and playlist pages queue with their entries.
+- Twitch is a tested site for clips and past broadcasts. Clip pages and
+  channel video listings work; live streams are not queued.
+
+### Fixed
+
+- A removed Twitch clip now produces the video-unavailable Download Doctor
+  diagnosis, and a post the site refuses by IP address is explained as a
+  region block.
+
 ## [0.8.0] - 2026-12-07
 
 ### Added

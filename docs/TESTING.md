@@ -74,17 +74,23 @@ download. The nightly canary runs the metadata half against the pinned yt-dlp;
 before a release, also queue and finish one item from each site through the
 app.
 
-| Site             | Test URL                                                     | Expected               |
-| ---------------- | ------------------------------------------------------------ | ---------------------- |
-| YouTube          | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                | One video with formats |
-| SoundCloud       | `https://soundcloud.com/forss/flickermood`                   | One audio-only track   |
-| SoundCloud set   | `https://soundcloud.com/forss/sets/soulhack`                 | Playlist with entries  |
-| archive.org      | `https://archive.org/details/Popeye_forPresident`            | One video item         |
-| Dailymotion      | `https://www.dailymotion.com/video/x7tgad0`                  | One video with formats |
-| Bandcamp         | `https://disasterpeace.bandcamp.com/track/adventure`         | One audio track        |
-| Bandcamp album   | `https://disasterpeace.bandcamp.com/album/fez-ost`           | Playlist with entries  |
-| Mixcloud         | `https://www.mixcloud.com/residentadvisor/ra927-sugar-free/` | One audio show         |
-| Mixcloud profile | `https://www.mixcloud.com/mixcloud/`                         | Playlist with entries  |
+| Site                  | Test URL                                                                               | Expected               |
+| --------------------- | -------------------------------------------------------------------------------------- | ---------------------- |
+| YouTube               | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                                          | One video with formats |
+| SoundCloud            | `https://soundcloud.com/forss/flickermood`                                             | One audio-only track   |
+| SoundCloud set        | `https://soundcloud.com/forss/sets/soulhack`                                           | Playlist with entries  |
+| archive.org           | `https://archive.org/details/Popeye_forPresident`                                      | One video item         |
+| Dailymotion           | `https://www.dailymotion.com/video/x7tgad0`                                            | One video with formats |
+| Bandcamp              | `https://disasterpeace.bandcamp.com/track/adventure`                                   | One audio track        |
+| Bandcamp album        | `https://disasterpeace.bandcamp.com/album/fez-ost`                                     | Playlist with entries  |
+| Mixcloud              | `https://www.mixcloud.com/residentadvisor/ra927-sugar-free/`                           | One audio show         |
+| Mixcloud profile      | `https://www.mixcloud.com/mixcloud/`                                                   | Playlist with entries  |
+| TikTok                | `https://www.tiktok.com/@tiktok/video/7714103616696667423`                             | One video with formats |
+| TikTok profile        | `https://www.tiktok.com/@tiktok`                                                       | Playlist with entries  |
+| PeerTube              | `https://framatube.org/w/nS7xD7SW337zjTTqq14FPq`                                       | One video with formats |
+| PeerTube playlist     | `https://framatube.org/w/p/2d3e1c78-91ea-445c-a70c-a4cf9ff2b578`                       | Playlist with entries  |
+| Twitch clip           | `https://www.twitch.tv/riotgames/clip/MoralSuspiciousDeerShazBotstix-g0Eo77I1tPOwBW-i` | One video with formats |
+| Twitch channel videos | `https://www.twitch.tv/riotgames/videos`                                               | Playlist with entries  |
 
 Use the bundled binary so the check matches what users run:
 
@@ -103,9 +109,17 @@ must return `_type: "playlist"` with at least one entry. SoundCloud metadata
 can take 30–60 seconds on a cold network; that is the extractor, not a hang.
 Entries must carry a page URL, not a signed media URL that expires.
 
-The canary records a site's sign-in wall, rate limit or network timeout as
-inconclusive instead of opening an issue. Only a successful request with
+The canary records a site's sign-in wall, rate limit, network timeout or IP
+address block as inconclusive instead of opening an issue. Only a successful request with
 missing metadata is a broken extractor.
+
+Result recorded for 0.9.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 9.1):
+TikTok `https://www.tiktok.com/@tiktok/video/7714103616696667423` returned
+`_type: "video"` with ten formats: an audio-only MP3, a progressive MP4 and
+H.264/HEVC renditions up to 1080p. The app's MP4 selector produced a
+7,911,773-byte HEVC/AAC file at 1080x1920 with a duration of 39.55 s. The
+`https://www.tiktok.com/@tiktok` profile returned a 1,487-entry playlist whose
+entries carry titles and page URLs.
 
 Result recorded for 0.8.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg
 9.1): `https://disasterpeace.bandcamp.com/track/adventure` returned
@@ -309,6 +323,25 @@ macOS disk images, `latest.json` and `SHA256SUMS.txt`. After publishing,
 `1bf616b33a99454a` and 7 matching checksums. The installer and updater path is
 unchanged from 0.7.0, so this release re-ran the package and manifest checks
 rather than another install rehearsal.
+
+PeerTube `https://framatube.org/w/nS7xD7SW337zjTTqq14FPq` returned
+`_type: "video"` with eight formats and downloaded as a 199,540,772-byte
+H.264/AAC file at 1920x1080 with a duration of 889.01 s. The public playlist
+`https://framatube.org/w/p/2d3e1c78-91ea-445c-a70c-a4cf9ff2b578` returned a
+13-entry playlist with titles and page URLs. Channel and account pages
+(`/c/...`, `/a/...`) currently fail inside the pinned extractor with
+`'bool' object has no attribute 'get'`, so playlists are the tested collection
+shape until that upstream bug is fixed.
+
+Twitch `https://www.twitch.tv/riotgames/clip/MoralSuspiciousDeerShazBotstix-g0Eo77I1tPOwBW-i`
+returned `_type: "video"` with eight formats and downloaded as a
+12,052,567-byte HEVC/AAC file at 1920x1080 with a duration of 36.99 s. A past
+broadcast (`https://www.twitch.tv/videos/2928653119`) returned nine formats,
+and `https://www.twitch.tv/riotgames/videos` enumerated as a 2,678-entry
+playlist. Live streams are not queued. A removed clip returns
+`This clip is no longer available`, which the Download Doctor now classifies
+as unavailable. A TikTok post the site refuses by IP address is classified as
+a region block instead of leaving only the raw error.
 
 ## One-click engine setup
 

@@ -151,6 +151,30 @@ jobs:
             slug: mixcloud-profile
             url: https://www.mixcloud.com/mixcloud/
             expect: playlist
+          - name: TikTok video
+            slug: tiktok-video
+            url: https://www.tiktok.com/@tiktok/video/7714103616696667423
+            expect: video
+          - name: TikTok profile
+            slug: tiktok-profile
+            url: https://www.tiktok.com/@tiktok
+            expect: playlist
+          - name: PeerTube video
+            slug: peertube-video
+            url: https://framatube.org/w/nS7xD7SW337zjTTqq14FPq
+            expect: video
+          - name: PeerTube playlist
+            slug: peertube-playlist
+            url: https://framatube.org/w/p/2d3e1c78-91ea-445c-a70c-a4cf9ff2b578
+            expect: playlist
+          - name: Twitch clip
+            slug: twitch-clip
+            url: https://www.twitch.tv/riotgames/clip/MoralSuspiciousDeerShazBotstix-g0Eo77I1tPOwBW-i
+            expect: video
+          - name: Twitch channel videos
+            slug: twitch-videos
+            url: https://www.twitch.tv/riotgames/videos
+            expect: playlist
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -186,7 +210,7 @@ jobs:
           fi
 
           cat /tmp/site.err
-          if grep -qiE "sign in|log ?in|private|not available in your country|rate limit|too many requests|429|timed out|connection reset|temporary failure" /tmp/site.err; then
+          if grep -qiE "sign in|log ?in|private|not available in your country|rate limit|too many requests|429|timed out|connection reset|temporary failure|ip address is blocked" /tmp/site.err; then
             echo "result=blocked" >> "$GITHUB_OUTPUT"
             echo "::warning title=Canary inconclusive::The site refused this runner; extraction was not verified."
             exit 0

@@ -24,17 +24,28 @@ stream, chapters or SponsorBlock data.
 
 ## Tested sites
 
-| Site             | Tested URL                                                   | Expected result        |
-| ---------------- | ------------------------------------------------------------ | ---------------------- |
-| YouTube          | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                | One video with formats |
-| SoundCloud       | `https://soundcloud.com/forss/flickermood`                   | One audio track        |
-| SoundCloud set   | `https://soundcloud.com/forss/sets/soulhack`                 | Playlist with entries  |
-| archive.org      | `https://archive.org/details/Popeye_forPresident`            | One video item         |
-| Dailymotion      | `https://www.dailymotion.com/video/x7tgad0`                  | One video with formats |
-| Bandcamp         | `https://disasterpeace.bandcamp.com/track/adventure`         | One audio track        |
-| Bandcamp album   | `https://disasterpeace.bandcamp.com/album/fez-ost`           | Playlist with entries  |
-| Mixcloud         | `https://www.mixcloud.com/residentadvisor/ra927-sugar-free/` | One audio show         |
-| Mixcloud profile | `https://www.mixcloud.com/mixcloud/`                         | Playlist with entries  |
+| Site                  | Tested URL                                                                             | Expected result        |
+| --------------------- | -------------------------------------------------------------------------------------- | ---------------------- |
+| YouTube               | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                                          | One video with formats |
+| SoundCloud            | `https://soundcloud.com/forss/flickermood`                                             | One audio track        |
+| SoundCloud set        | `https://soundcloud.com/forss/sets/soulhack`                                           | Playlist with entries  |
+| archive.org           | `https://archive.org/details/Popeye_forPresident`                                      | One video item         |
+| Dailymotion           | `https://www.dailymotion.com/video/x7tgad0`                                            | One video with formats |
+| Bandcamp              | `https://disasterpeace.bandcamp.com/track/adventure`                                   | One audio track        |
+| Bandcamp album        | `https://disasterpeace.bandcamp.com/album/fez-ost`                                     | Playlist with entries  |
+| Mixcloud              | `https://www.mixcloud.com/residentadvisor/ra927-sugar-free/`                           | One audio show         |
+| Mixcloud profile      | `https://www.mixcloud.com/mixcloud/`                                                   | Playlist with entries  |
+| TikTok                | `https://www.tiktok.com/@tiktok/video/7714103616696667423`                             | One video with formats |
+| TikTok profile        | `https://www.tiktok.com/@tiktok`                                                       | Playlist with entries  |
+| PeerTube              | `https://framatube.org/w/nS7xD7SW337zjTTqq14FPq`                                       | One video with formats |
+| PeerTube playlist     | `https://framatube.org/w/p/2d3e1c78-91ea-445c-a70c-a4cf9ff2b578`                       | Playlist with entries  |
+| Twitch clip           | `https://www.twitch.tv/riotgames/clip/MoralSuspiciousDeerShazBotstix-g0Eo77I1tPOwBW-i` | One video with formats |
+| Twitch channel videos | `https://www.twitch.tv/riotgames/videos`                                               | Playlist with entries  |
+
+Twitch support covers clips and past broadcasts; live streams have no end,
+so they are not queued. PeerTube is tested through single videos and public
+playlist pages on a public instance; channel pages are not claimed while the
+pinned extractor fails on them.
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,

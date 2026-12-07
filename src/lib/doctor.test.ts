@@ -82,6 +82,10 @@ describe("diagnose", () => {
     expect(diagnose("ERROR: [mixcloud] Track not found")?.code).toBe(
       "unavailable",
     );
+    expect(
+      diagnose("ERROR: [twitch:clips] abc: This clip is no longer available")
+        ?.code,
+    ).toBe("unavailable");
   });
 
   it("detects a video that is blocked in the user s country", () => {
@@ -90,6 +94,11 @@ describe("diagnose", () => {
         "ERROR: [youtube] abc: The uploader has not made this video available in your country",
       ),
     ).toEqual({ code: "region", actions: ["openSettings", "retry"] });
+    expect(
+      diagnose(
+        "ERROR: [TikTok] 123: Your IP address is blocked from accessing this post",
+      )?.code,
+    ).toBe("region");
   });
 
   it("explains a link the engine has no extractor for", () => {
