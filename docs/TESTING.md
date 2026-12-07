@@ -262,6 +262,15 @@ Intel) and Linux before creating the draft. After publishing,
 unchanged from 0.6.0, so this release re-ran the package and manifest checks
 rather than another install rehearsal.
 
+Result recorded for 0.7.0 (Windows): release run
+[47857139362](https://github.com/noahstorm-work/media-downloader/actions/runs/47857139362)
+re-ran the checks on the v0.7.0 tag and built Windows, macOS (Apple Silicon and
+Intel) and Linux before creating the draft. After publishing,
+`pnpm verify:release --tag v0.7.0` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums. The installer and updater path is
+unchanged from 0.6.1, so this release re-ran the package and manifest checks
+rather than another install rehearsal.
+
 ## One-click engine setup
 
 The download path is not exercised by CI because it needs the network.
