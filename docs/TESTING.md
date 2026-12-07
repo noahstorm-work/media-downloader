@@ -346,6 +346,12 @@ verified the pinned yt-dlp 2026.11.23 against YouTube, the SoundCloud track,
 the SoundCloud set and the archive.org item. All four jobs passed, including
 the three non-YouTube rows, and no issue was filed.
 
+Result recorded for 0.7.0: manual run
+[47856869112](https://github.com/noahstorm-work/media-downloader/actions/runs/47856869112)
+verified the pinned yt-dlp 2026.11.23 against YouTube, the SoundCloud track,
+the SoundCloud set, the archive.org item and the new Dailymotion row. All five
+jobs passed, including Dailymotion, and no issue was filed.
+
 ## What stays manual
 
 CI does not download media (the canary only reads metadata), cannot install an
