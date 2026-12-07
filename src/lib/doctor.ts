@@ -84,7 +84,8 @@ export function diagnose(rawLog: string): Diagnosis | null {
 
   if (
     lower.includes("video is unavailable") ||
-    lower.includes("video unavailable")
+    lower.includes("video unavailable") ||
+    lower.includes("not found")
   ) {
     return { code: "unavailable", actions: ["openInBrowser", "openSettings"] };
   }

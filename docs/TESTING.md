@@ -80,6 +80,7 @@ app.
 | SoundCloud     | `https://soundcloud.com/forss/flickermood`        | One audio-only track   |
 | SoundCloud set | `https://soundcloud.com/forss/sets/soulhack`      | Playlist with entries  |
 | archive.org    | `https://archive.org/details/Popeye_forPresident` | One video item         |
+| Dailymotion    | `https://www.dailymotion.com/video/x7tgad0`       | One video with formats |
 
 Use the bundled binary so the check matches what users run:
 
@@ -101,6 +102,16 @@ Entries must carry a page URL, not a signed media URL that expires.
 The canary records a site's sign-in wall, rate limit or network timeout as
 inconclusive instead of opening an issue. Only a successful request with
 missing metadata is a broken extractor.
+
+Result recorded for 0.7.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg
+9.1): `https://www.dailymotion.com/video/x7tgad0` returned `_type: "video"`
+with three HLS formats (288p, 480p, 720p). The app's MP4 selector downloaded a
+22,163,426-byte H.264/AAC file at 720p; ffprobe read a duration of 86.97 s.
+Audio extraction produced a 1,340,757-byte MP3. The `dailymotion/videos`
+channel page returned a playlist whose entries carry page URLs; flat
+extraction omits per-video titles, so the app falls back to the video ID as
+the title. A removed video (`x2hwqn9`) returns `Not found.`, which the
+Download Doctor now classifies as unavailable.
 
 ## Crash-and-resume rehearsal
 
@@ -312,8 +323,8 @@ engine may be fine and the runner is the problem. A genuine extractor error
 release is available.
 
 A second `sites` matrix runs the same pinned binary against the SoundCloud
-track, the SoundCloud set and the archive.org item listed in
-[SITES.md](SITES.md). It expects one video with formats or a playlist with
+track, the SoundCloud set, the archive.org item and the Dailymotion video
+listed in [SITES.md](SITES.md). It expects one video with formats or a playlist with
 entries, depending on the row. A sign-in wall, rate limit or network timeout is
 inconclusive there too; a successful request with missing metadata is a real
 extractor failure and opens an issue keyed by the site's `slug`.

@@ -30,6 +30,7 @@ stream, chapters or SponsorBlock data.
 | SoundCloud     | `https://soundcloud.com/forss/flickermood`        | One audio track        |
 | SoundCloud set | `https://soundcloud.com/forss/sets/soulhack`      | Playlist with entries  |
 | archive.org    | `https://archive.org/details/Popeye_forPresident` | One video item         |
+| Dailymotion    | `https://www.dailymotion.com/video/x7tgad0`       | One video with formats |
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,

@@ -127,6 +127,10 @@ jobs:
             slug: archive-org-item
             url: https://archive.org/details/Popeye_forPresident
             expect: video
+          - name: Dailymotion video
+            slug: dailymotion-video
+            url: https://www.dailymotion.com/video/x7tgad0
+            expect: video
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

@@ -6,6 +6,19 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.7.0] - 2026-12-07
+
+### Added
+
+- Dailymotion is a tested site. Video pages return formats and download
+  normally, including HLS-only streams, and channel pages enumerate as
+  playlists.
+
+### Fixed
+
+- A removed or unknown page ("Not found") now produces the video-unavailable
+  Download Doctor diagnosis instead of only the raw engine error.
+
 ## [0.6.1] - 2026-12-07
 
 ### Added

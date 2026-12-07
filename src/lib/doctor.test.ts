@@ -70,6 +70,12 @@ describe("diagnose", () => {
     });
   });
 
+  it("treats a removed page as unavailable", () => {
+    expect(diagnose("ERROR: [dailymotion] x2hwqn9: Not found.")?.code).toBe(
+      "unavailable",
+    );
+  });
+
   it("detects a video that is blocked in the user s country", () => {
     expect(
       diagnose(
