@@ -79,6 +79,9 @@ describe("diagnose", () => {
         "ERROR: [Bandcamp] some-track: Unable to download webpage: HTTP Error 404: Not Found",
       )?.code,
     ).toBe("unavailable");
+    expect(diagnose("ERROR: [mixcloud] Track not found")?.code).toBe(
+      "unavailable",
+    );
   });
 
   it("detects a video that is blocked in the user s country", () => {

@@ -12,6 +12,14 @@ update notes.
 
 - Bandcamp is a tested site. Track pages return audio formats and save as
   audio, and album pages queue as playlists with their track titles.
+- Mixcloud is a tested site. Show pages save as audio, and profile pages
+  queue as playlists.
+
+### Changed
+
+- A lossy audio choice (MP3, M4A, Opus, Vorbis) now prefers a lossy source
+  stream. Sites that publish lossless next to lossy, such as Bandcamp, no
+  longer download a much larger FLAC or ALAC file only to re-encode it.
 
 ## [0.7.0] - 2026-12-07
 

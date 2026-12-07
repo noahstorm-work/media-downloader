@@ -24,15 +24,17 @@ stream, chapters or SponsorBlock data.
 
 ## Tested sites
 
-| Site           | Tested URL                                           | Expected result        |
-| -------------- | ---------------------------------------------------- | ---------------------- |
-| YouTube        | `https://www.youtube.com/watch?v=jNQXAC9IVRw`        | One video with formats |
-| SoundCloud     | `https://soundcloud.com/forss/flickermood`           | One audio track        |
-| SoundCloud set | `https://soundcloud.com/forss/sets/soulhack`         | Playlist with entries  |
-| archive.org    | `https://archive.org/details/Popeye_forPresident`    | One video item         |
-| Dailymotion    | `https://www.dailymotion.com/video/x7tgad0`          | One video with formats |
-| Bandcamp       | `https://disasterpeace.bandcamp.com/track/adventure` | One audio track        |
-| Bandcamp album | `https://disasterpeace.bandcamp.com/album/fez-ost`   | Playlist with entries  |
+| Site             | Tested URL                                                   | Expected result        |
+| ---------------- | ------------------------------------------------------------ | ---------------------- |
+| YouTube          | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                | One video with formats |
+| SoundCloud       | `https://soundcloud.com/forss/flickermood`                   | One audio track        |
+| SoundCloud set   | `https://soundcloud.com/forss/sets/soulhack`                 | Playlist with entries  |
+| archive.org      | `https://archive.org/details/Popeye_forPresident`            | One video item         |
+| Dailymotion      | `https://www.dailymotion.com/video/x7tgad0`                  | One video with formats |
+| Bandcamp         | `https://disasterpeace.bandcamp.com/track/adventure`         | One audio track        |
+| Bandcamp album   | `https://disasterpeace.bandcamp.com/album/fez-ost`           | Playlist with entries  |
+| Mixcloud         | `https://www.mixcloud.com/residentadvisor/ra927-sugar-free/` | One audio show         |
+| Mixcloud profile | `https://www.mixcloud.com/mixcloud/`                         | Playlist with entries  |
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,

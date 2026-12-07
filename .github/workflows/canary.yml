@@ -58,7 +58,11 @@ jobs:
           fi
 
           cat /tmp/canary.err
-          if grep -qiE "sign in to confirm|not a bot|confirm you.re not a bot|authentication|cookies" /tmp/canary.err; then
+          # YouTube sometimes answers a datacenter IP with "This content is
+          # not available" instead of its bot check. The same URL extracts
+          # normally from a home connection, so treat it as a runner problem,
+          # not an extractor regression.
+          if grep -qiE "sign in to confirm|not a bot|confirm you.re not a bot|authentication|cookies|this content isn.t available|content is not available" /tmp/canary.err; then
             echo "result=blocked" >> "$GITHUB_OUTPUT"
             echo "::warning title=Canary inconclusive::YouTube blocked this runner's IP; extraction was not verified."
             exit 0
@@ -138,6 +142,14 @@ jobs:
           - name: Bandcamp album
             slug: bandcamp-album
             url: https://disasterpeace.bandcamp.com/album/fez-ost
+            expect: playlist
+          - name: Mixcloud show
+            slug: mixcloud-show
+            url: https://www.mixcloud.com/residentadvisor/ra927-sugar-free/
+            expect: video
+          - name: Mixcloud profile
+            slug: mixcloud-profile
+            url: https://www.mixcloud.com/mixcloud/
             expect: playlist
     steps:
       - uses: actions/checkout@v5

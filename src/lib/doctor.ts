@@ -87,6 +87,7 @@ export function diagnose(rawLog: string): Diagnosis | null {
     lower.includes("video unavailable") ||
     lower.includes(": not found") ||
     lower.includes("video not found") ||
+    lower.includes("track not found") ||
     lower.includes("http error 404")
   ) {
     return { code: "unavailable", actions: ["openInBrowser", "openSettings"] };

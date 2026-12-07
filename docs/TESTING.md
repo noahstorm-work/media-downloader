@@ -74,15 +74,17 @@ download. The nightly canary runs the metadata half against the pinned yt-dlp;
 before a release, also queue and finish one item from each site through the
 app.
 
-| Site           | Test URL                                             | Expected               |
-| -------------- | ---------------------------------------------------- | ---------------------- |
-| YouTube        | `https://www.youtube.com/watch?v=jNQXAC9IVRw`        | One video with formats |
-| SoundCloud     | `https://soundcloud.com/forss/flickermood`           | One audio-only track   |
-| SoundCloud set | `https://soundcloud.com/forss/sets/soulhack`         | Playlist with entries  |
-| archive.org    | `https://archive.org/details/Popeye_forPresident`    | One video item         |
-| Dailymotion    | `https://www.dailymotion.com/video/x7tgad0`          | One video with formats |
-| Bandcamp       | `https://disasterpeace.bandcamp.com/track/adventure` | One audio track        |
-| Bandcamp album | `https://disasterpeace.bandcamp.com/album/fez-ost`   | Playlist with entries  |
+| Site             | Test URL                                                     | Expected               |
+| ---------------- | ------------------------------------------------------------ | ---------------------- |
+| YouTube          | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                | One video with formats |
+| SoundCloud       | `https://soundcloud.com/forss/flickermood`                   | One audio-only track   |
+| SoundCloud set   | `https://soundcloud.com/forss/sets/soulhack`                 | Playlist with entries  |
+| archive.org      | `https://archive.org/details/Popeye_forPresident`            | One video item         |
+| Dailymotion      | `https://www.dailymotion.com/video/x7tgad0`                  | One video with formats |
+| Bandcamp         | `https://disasterpeace.bandcamp.com/track/adventure`         | One audio track        |
+| Bandcamp album   | `https://disasterpeace.bandcamp.com/album/fez-ost`           | Playlist with entries  |
+| Mixcloud         | `https://www.mixcloud.com/residentadvisor/ra927-sugar-free/` | One audio show         |
+| Mixcloud profile | `https://www.mixcloud.com/mixcloud/`                         | Playlist with entries  |
 
 Use the bundled binary so the check matches what users run:
 
@@ -108,14 +110,26 @@ missing metadata is a broken extractor.
 Result recorded for 0.8.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg
 9.1): `https://disasterpeace.bandcamp.com/track/adventure` returned
 `_type: "video"` with nine audio-only formats (MP3, AAC, Ogg Vorbis, WAV, AIFF,
-FLAC and ALAC) and no video stream, so the app queues it as audio. The default
-audio path (`-x --audio-format mp3`) produced a 2,885,552-byte MP3 with a
+FLAC and ALAC) and no video stream, so the app queues it as audio. The audio
+path fetched a 4.29 MB lossy source instead of the 21 MB ALAC stream
+`bestaudio` would have picked, and produced a 2,940,710-byte MP3 with a
 duration of 198.58 s. The album page
 `https://disasterpeace.bandcamp.com/album/fez-ost` returned a 26-entry playlist
 whose entries carry track titles and page URLs, and a queued entry downloaded
 as audio. Unknown album and track URLs return
 `Unable to download webpage: HTTP Error 404: Not Found`, which the Download
 Doctor classifies as unavailable.
+
+Mixcloud on the same setup: `https://www.mixcloud.com/residentadvisor/ra927-sugar-free/`
+returned `_type: "video"` with five audio-only formats (progressive m4a plus
+HLS and DASH renditions at 64-210 kbps) and no video stream.
+`https://www.mixcloud.com/dholbach/in-the-morning/` downloaded through the
+audio path to a 30,925,308-byte MP3 with a duration of 3146.48 s. The
+`https://www.mixcloud.com/mixcloud/` profile returned a 48-entry playlist,
+and a 1,031-entry Resident Advisor profile also enumerated, with entries
+carrying page URLs and no titles, so the queue falls back to the URL slug.
+A removed show returns `Track not found`, which the Download Doctor now
+classifies as unavailable.
 
 Result recorded for 0.7.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg
 9.1): `https://www.dailymotion.com/video/x7tgad0` returned `_type: "video"`
@@ -339,8 +353,10 @@ extracts a stable test video (`jNQXAC9IVRw`) with `--simulate`. It first uses
 the runner's Node runtime, then retries with browser impersonation.
 
 YouTube often blocks cloud IP ranges with "Sign in to confirm you're not a bot".
-The canary reports that as an inconclusive warning, not a failure, because the
-engine may be fine and the runner is the problem. A genuine extractor error
+Some ranges instead get "This content isn't available" for the same public
+video. The canary reports both as an inconclusive warning, not a failure,
+because the engine may be fine and the runner is the problem; the same URL
+extracts normally from a home connection. A genuine extractor error
 (an error that is not a login wall) opens or updates an issue labelled
 `canary` with a link to the run. A warning also appears when a newer yt-dlp
 release is available.

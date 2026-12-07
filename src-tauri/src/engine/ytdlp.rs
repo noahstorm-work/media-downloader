@@ -489,6 +489,18 @@ impl YtDlp {
                     // and channel layout reach the same postprocessor.
                     let lossless = matches!(audio_format.as_str(), "flac" | "wav" | "alac");
                     let original = audio_format == "best";
+
+                    // A lossy output gains nothing from a lossless source.
+                    // Bandcamp, for example, lists FLAC and ALAC next to MP3:
+                    // bestaudio would fetch the ~900 kbps lossless stream and
+                    // then re-encode it, which is several times the bandwidth
+                    // for the same result. The trailing /ba fallback keeps
+                    // download working when a site only has lossless audio.
+                    if !lossless && !original {
+                        args.push("-f".into());
+                        args.push("ba[acodec!*=pcm][acodec!*=alac][acodec!*=flac][acodec!*=wav][acodec!*=aiff]/ba/b".into());
+                    }
+
                     let mut postprocessor: Vec<String> = Vec::new();
 
                     // Only accept a plain kbps number from the UI. Anything else
@@ -1458,6 +1470,37 @@ mod tests {
             .map(|w| w[1].clone())
             .expect("format selector");
         assert_eq!(selector, "bv*+ba/b");
+    }
+
+    #[test]
+    fn lossy_audio_avoids_a_lossless_source() {
+        let mut format = video_format();
+        format.kind = MediaKind::Audio;
+        format.audio_format = Some("mp3".into());
+        let args = ytdlp().build_args("u", &format, Path::new("out.mp3"), None, None);
+        let selector = args
+            .windows(2)
+            .find(|w| w[0] == "-f")
+            .map(|w| w[1].clone())
+            .expect("format selector");
+        assert_eq!(
+            selector,
+            "ba[acodec!*=pcm][acodec!*=alac][acodec!*=flac][acodec!*=wav][acodec!*=aiff]/ba/b"
+        );
+    }
+
+    #[test]
+    fn lossless_and_original_audio_keep_whatever_the_site_offers() {
+        for audio_format in ["flac", "best"] {
+            let mut format = video_format();
+            format.kind = MediaKind::Audio;
+            format.audio_format = Some(audio_format.into());
+            let args = ytdlp().build_args("u", &format, Path::new("out.flac"), None, None);
+            assert!(
+                !args.iter().any(|arg| arg == "-f"),
+                "{audio_format} should not force a source selector"
+            );
+        }
     }
 
     #[test]
