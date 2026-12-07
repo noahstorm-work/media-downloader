@@ -469,6 +469,12 @@ verified the pinned yt-dlp 2026.11.23 against YouTube, the SoundCloud track,
 the SoundCloud set and the archive.org item. All four jobs passed, including
 the three non-YouTube rows, and no issue was filed.
 
+Result recorded for 0.10.0: manual run
+[47901702501](https://github.com/noahstorm-work/media-downloader/actions/runs/47901702501)
+verified the pinned yt-dlp 2026.11.23 against all sixteen site rows,
+including the new Streamable and Kick clip-listing rows. Every job passed,
+including Kick from the datacenter runner, and no issue was filed.
+
 Result recorded for 0.9.0: manual run
 [47887233904](https://github.com/noahstorm-work/media-downloader/actions/runs/47887233904)
 verified the pinned yt-dlp 2026.11.23 against all fourteen site rows,
