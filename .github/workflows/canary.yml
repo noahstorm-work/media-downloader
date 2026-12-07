@@ -131,6 +131,14 @@ jobs:
             slug: dailymotion-video
             url: https://www.dailymotion.com/video/x7tgad0
             expect: video
+          - name: Bandcamp track
+            slug: bandcamp-track
+            url: https://disasterpeace.bandcamp.com/track/adventure
+            expect: video
+          - name: Bandcamp album
+            slug: bandcamp-album
+            url: https://disasterpeace.bandcamp.com/album/fez-ost
+            expect: playlist
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

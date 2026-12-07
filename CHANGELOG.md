@@ -6,6 +6,13 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.8.0] - 2026-12-07
+
+### Added
+
+- Bandcamp is a tested site. Track pages return audio formats and save as
+  audio, and album pages queue as playlists with their track titles.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added

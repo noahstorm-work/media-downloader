@@ -74,13 +74,15 @@ download. The nightly canary runs the metadata half against the pinned yt-dlp;
 before a release, also queue and finish one item from each site through the
 app.
 
-| Site           | Test URL                                          | Expected               |
-| -------------- | ------------------------------------------------- | ---------------------- |
-| YouTube        | `https://www.youtube.com/watch?v=jNQXAC9IVRw`     | One video with formats |
-| SoundCloud     | `https://soundcloud.com/forss/flickermood`        | One audio-only track   |
-| SoundCloud set | `https://soundcloud.com/forss/sets/soulhack`      | Playlist with entries  |
-| archive.org    | `https://archive.org/details/Popeye_forPresident` | One video item         |
-| Dailymotion    | `https://www.dailymotion.com/video/x7tgad0`       | One video with formats |
+| Site           | Test URL                                             | Expected               |
+| -------------- | ---------------------------------------------------- | ---------------------- |
+| YouTube        | `https://www.youtube.com/watch?v=jNQXAC9IVRw`        | One video with formats |
+| SoundCloud     | `https://soundcloud.com/forss/flickermood`           | One audio-only track   |
+| SoundCloud set | `https://soundcloud.com/forss/sets/soulhack`         | Playlist with entries  |
+| archive.org    | `https://archive.org/details/Popeye_forPresident`    | One video item         |
+| Dailymotion    | `https://www.dailymotion.com/video/x7tgad0`          | One video with formats |
+| Bandcamp       | `https://disasterpeace.bandcamp.com/track/adventure` | One audio track        |
+| Bandcamp album | `https://disasterpeace.bandcamp.com/album/fez-ost`   | Playlist with entries  |
 
 Use the bundled binary so the check matches what users run:
 
@@ -102,6 +104,18 @@ Entries must carry a page URL, not a signed media URL that expires.
 The canary records a site's sign-in wall, rate limit or network timeout as
 inconclusive instead of opening an issue. Only a successful request with
 missing metadata is a broken extractor.
+
+Result recorded for 0.8.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg
+9.1): `https://disasterpeace.bandcamp.com/track/adventure` returned
+`_type: "video"` with nine audio-only formats (MP3, AAC, Ogg Vorbis, WAV, AIFF,
+FLAC and ALAC) and no video stream, so the app queues it as audio. The default
+audio path (`-x --audio-format mp3`) produced a 2,885,552-byte MP3 with a
+duration of 198.58 s. The album page
+`https://disasterpeace.bandcamp.com/album/fez-ost` returned a 26-entry playlist
+whose entries carry track titles and page URLs, and a queued entry downloaded
+as audio. Unknown album and track URLs return
+`Unable to download webpage: HTTP Error 404: Not Found`, which the Download
+Doctor classifies as unavailable.
 
 Result recorded for 0.7.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg
 9.1): `https://www.dailymotion.com/video/x7tgad0` returned `_type: "video"`
@@ -332,9 +346,9 @@ engine may be fine and the runner is the problem. A genuine extractor error
 release is available.
 
 A second `sites` matrix runs the same pinned binary against the SoundCloud
-track, the SoundCloud set, the archive.org item and the Dailymotion video
-listed in [SITES.md](SITES.md). It expects one video with formats or a playlist with
-entries, depending on the row. A sign-in wall, rate limit or network timeout is
+track, the SoundCloud set, the archive.org item, the Dailymotion video and the
+Bandcamp track and album listed in [SITES.md](SITES.md). It expects one video
+with formats or a playlist with entries, depending on the row. A sign-in wall, rate limit or network timeout is
 inconclusive there too; a successful request with missing metadata is a real
 extractor failure and opens an issue keyed by the site's `slug`.
 
