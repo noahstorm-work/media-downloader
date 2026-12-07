@@ -324,6 +324,17 @@ macOS disk images, `latest.json` and `SHA256SUMS.txt`. After publishing,
 unchanged from 0.7.0, so this release re-ran the package and manifest checks
 rather than another install rehearsal.
 
+Result recorded for 0.9.0 (Windows): release run
+[47887650060](https://github.com/noahstorm-work/media-downloader/actions/runs/47887650060)
+re-ran the checks on the v0.9.0 tag and built Windows, macOS (Apple Silicon
+and Intel) and Linux. The first attempt lost the `macos-latest` job before it
+acquired a runner (no steps ran); the failed job was re-run and both it and
+`finalize` completed. The draft held all 18 expected assets. After publishing,
+`pnpm verify:release --tag v0.9.0` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums. The installer and updater path is
+unchanged from 0.8.0, so this release re-ran the package and manifest checks
+rather than another install rehearsal.
+
 PeerTube `https://framatube.org/w/nS7xD7SW337zjTTqq14FPq` returned
 `_type: "video"` with eight formats and downloaded as a 199,540,772-byte
 H.264/AAC file at 1920x1080 with a duration of 889.01 s. The public playlist
