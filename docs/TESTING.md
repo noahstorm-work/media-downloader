@@ -385,6 +385,15 @@ verified the pinned yt-dlp 2026.11.23 against YouTube, the SoundCloud track,
 the SoundCloud set and the archive.org item. All four jobs passed, including
 the three non-YouTube rows, and no issue was filed.
 
+Result recorded for 0.8.0: manual run
+[47877701469](https://github.com/noahstorm-work/media-downloader/actions/runs/47877701469)
+verified the pinned yt-dlp 2026.11.23 against all eight site rows, including
+the two Bandcamp rows and the two Mixcloud rows. Every site job passed. The
+YouTube job passed too: that runner received "This content isn't available"
+instead of the usual bot check, the workflow now records that as
+inconclusive, and the same URL still extracts 24 formats from a home
+connection (issue #2 was closed with that evidence).
+
 Result recorded for 0.7.0: manual run
 [47856869112](https://github.com/noahstorm-work/media-downloader/actions/runs/47856869112)
 verified the pinned yt-dlp 2026.11.23 against YouTube, the SoundCloud track,
