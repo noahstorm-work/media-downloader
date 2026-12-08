@@ -547,7 +547,9 @@ Each job starts on a clean runner:
   binary architecture, and extract the updater `.app.tar.gz` and check its
   version.
 - **Linux**: install the `.deb`, check `dpkg-query` and `/usr/bin/media_downloader`,
-  remove it, then extract the AppImage and check `AppRun` and the payload.
+  remove it, extract the AppImage and check `AppRun` and the payload, then
+  read the rpm name, version and `/usr/bin/media_downloader` payload entry
+  (Ubuntu cannot meaningfully install a Fedora rpm).
 
 Result recorded against v0.10.1: run
 [48064315363](https://github.com/noahstorm-work/media-downloader/actions/runs/48064315363)

@@ -219,10 +219,11 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
-      - name: Download the deb and AppImage
+      - name: Download the Linux packages
         run: |
           mkdir dist
-          gh release download "$TAG" --repo "$REPO" --pattern "*.deb" --pattern "*.AppImage" --dir dist
+          gh release download "$TAG" --repo "$REPO" \
+            --pattern "*.deb" --pattern "*.AppImage" --pattern "*.rpm" --dir dist
 
       - name: Install the deb and check the package
         run: |
@@ -245,3 +246,18 @@ jobs:
           "$appimage" --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
           test -x squashfs-root/usr/bin/media_downloader
+
+      - name: Inspect the rpm package
+        run: |
+          set -euo pipefail
+          expected="${TAG#v}"
+          rpmfile=$(find dist -name "*.rpm" -print -quit)
+          if [ -z "$rpmfile" ]; then
+            echo "The release did not include an rpm"
+            exit 1
+          fi
+          sudo apt-get install -y rpm
+          version=$(rpm -qp --qf '%{VERSION}' "$rpmfile")
+          test "$version" = "$expected"
+          rpm -qp --qf '%{NAME}\n' "$rpmfile" | grep -qx 'media-downloader'
+          rpm -qpl "$rpmfile" | grep -Eq '^\.?/usr/bin/media_downloader$'
