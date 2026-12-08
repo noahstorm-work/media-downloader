@@ -43,6 +43,9 @@ stream, chapters or SponsorBlock data.
 | Twitch channel videos | `https://www.twitch.tv/riotgames/videos`                                               | Playlist with entries  |
 | Streamable            | `https://streamable.com/moo`                                                           | One video with formats |
 | Kick clips            | `https://kick.com/xqc/clips`                                                           | Playlist with entries  |
+| TED                   | `https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity`                | One video with formats |
+| Odysee                | `https://odysee.com/FutureofOdyseeVideo:05dbe782f1d8588251b80365610eda80920d8278`      | One video with formats |
+| Odysee channel        | `https://odysee.com/@Odysee:8`                                                         | Playlist with entries  |
 
 Twitch support covers clips and past broadcasts; live streams have no end,
 so they are not queued. Kick support covers clips and channel clip listings;
@@ -50,7 +53,10 @@ live streams are not queued, and a clip that the channel deletes returns the
 unavailable diagnosis. Streamable is a single-video host, so it has no
 collection row. PeerTube is tested through single videos and public
 playlist pages on a public instance; channel pages are not claimed while the
-pinned extractor fails on them.
+pinned extractor fails on them. TED is tested through single talks; its
+playlist pages enumerate entries with page URLs but no entry titles, so
+playlists are not claimed. Odysee is tested through a single claim and a
+public channel page.
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,

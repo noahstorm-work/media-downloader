@@ -65,7 +65,7 @@ Requirements: `yt-dlp` and `ffmpeg` in the per-user engine folder
 (`%APPDATA%\media-downloader\bin` on Windows) or on `PATH`, plus a JavaScript
 runtime (`deno` next to the test binary, or `node` on `PATH`) so yt-dlp can
 solve YouTube's signature challenge. The suite took about 96 seconds on
-Windows with yt-dlp 2026.11.23 and ffmpeg 9.1.
+Windows with yt-dlp 2026.11.23 and ffmpeg 6.1.1.
 
 ## Supported-site checks
 
@@ -93,6 +93,9 @@ app.
 | Twitch channel videos | `https://www.twitch.tv/riotgames/videos`                                               | Playlist with entries  |
 | Streamable            | `https://streamable.com/moo`                                                           | One video with formats |
 | Kick clips            | `https://kick.com/xqc/clips`                                                           | Playlist with entries  |
+| TED                   | `https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity`                | One video with formats |
+| Odysee                | `https://odysee.com/FutureofOdyseeVideo:05dbe782f1d8588251b80365610eda80920d8278`      | One video with formats |
+| Odysee channel        | `https://odysee.com/@Odysee:8`                                                         | Playlist with entries  |
 
 Use the bundled binary so the check matches what users run:
 
@@ -123,7 +126,22 @@ site-table row and an evidence paragraph, so accepting a candidate is one
 command. Exit code 1 means the URL does not meet the bar; exit code 3 means
 the site blocked this IP and the probe should be retried elsewhere.
 
-Result recorded for 0.10.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 9.1):
+Result recorded for 0.11.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
+TED `https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity`
+returned `_type: "video"` with 10 formats. The app's MP4 selector produced a
+160,979,066-byte H.264/AAC file at 640x480 with a duration of 1148.32 s. A
+removed talk URL returns `HTTP Error 404`, which the Download Doctor
+classifies as unavailable. TED playlist pages return entries with page URLs
+but no titles, so playlists are not claimed.
+
+Odysee `https://odysee.com/FutureofOdyseeVideo:05dbe782f1d8588251b80365610eda80920d8278`
+returned `_type: "video"` with one format, and the app's MP4 selector produced
+a 171,208,053-byte H.264/AAC file at 1920x1080 with a duration of 344.04 s.
+`https://odysee.com/@Odysee:8` returned a 30-entry playlist whose entries
+carry titles and page URLs. A deleted claim returns `Unsupported URL`, which
+the Download Doctor classifies as unsupported.
+
+Result recorded for 0.10.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
 Streamable `https://streamable.com/moo` returned `_type: "video"` with one
 format, and the app's MP4 selector produced a 3,044,857-byte H.264/AAC file
 at 852x480 with a duration of 12.01 s. A missing video (`/zzzzzz`) returns
@@ -142,7 +160,7 @@ classified as a region block), Vimeo requires a logged-in web client, and
 Giphy, Newgrounds and Imgur returned 404 or 403 before metadata. None is
 listed as supported.
 
-Result recorded for 0.9.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 9.1):
+Result recorded for 0.9.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
 TikTok `https://www.tiktok.com/@tiktok/video/7714103616696667423` returned
 `_type: "video"` with ten formats: an audio-only MP3, a progressive MP4 and
 H.264/HEVC renditions up to 1080p. The app's MP4 selector produced a
@@ -151,7 +169,7 @@ H.264/HEVC renditions up to 1080p. The app's MP4 selector produced a
 entries carry titles and page URLs.
 
 Result recorded for 0.8.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg
-9.1): `https://disasterpeace.bandcamp.com/track/adventure` returned
+6.1.1): `https://disasterpeace.bandcamp.com/track/adventure` returned
 `_type: "video"` with nine audio-only formats (MP3, AAC, Ogg Vorbis, WAV, AIFF,
 FLAC and ALAC) and no video stream, so the app queues it as audio. The audio
 path fetched a 4.29 MB lossy source instead of the 21 MB ALAC stream
@@ -175,7 +193,7 @@ A removed show returns `Track not found`, which the Download Doctor now
 classifies as unavailable.
 
 Result recorded for 0.7.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg
-9.1): `https://www.dailymotion.com/video/x7tgad0` returned `_type: "video"`
+6.1.1): `https://www.dailymotion.com/video/x7tgad0` returned `_type: "video"`
 with three HLS formats (288p, 480p, 720p). The app's MP4 selector downloaded a
 22,163,426-byte H.264/AAC file at 720p; ffprobe read a duration of 86.97 s.
 Audio extraction produced a 1,340,757-byte MP3. The `dailymotion/videos`

@@ -50,4 +50,4 @@ body:
     attributes:
       label: yt-dlp and ffmpeg versions
       description: Settings → Engine shows both.
-      placeholder: yt-dlp 2026.11.27, ffmpeg 9.1
+      placeholder: yt-dlp 2026.11.27, ffmpeg 6.1.1

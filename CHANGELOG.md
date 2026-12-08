@@ -6,10 +6,14 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
-## [Unreleased]
+## [0.11.0] - 2026-12-08
 
 ### Added
 
+- TED is a tested site. Talk pages download as a single video; playlist
+  pages are not claimed because their entries carry no titles.
+- Odysee is a tested site for videos and channel pages. A deleted claim
+  returns an unsupported-link diagnosis.
 - Release tags now install, mount or inspect every uploaded package on
   Windows, macOS and Linux before anything is published. The installer smoke test runs after
   the builds, and `finalize` only runs when it passes.

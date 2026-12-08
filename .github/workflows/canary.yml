@@ -183,6 +183,18 @@ jobs:
             slug: kick-clips
             url: https://kick.com/xqc/clips
             expect: playlist
+          - name: TED talk
+            slug: ted-talk
+            url: https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity
+            expect: video
+          - name: Odysee video
+            slug: odysee-video
+            url: https://odysee.com/FutureofOdyseeVideo:05dbe782f1d8588251b80365610eda80920d8278
+            expect: video
+          - name: Odysee channel
+            slug: odysee-channel
+            url: https://odysee.com/@Odysee:8
+            expect: playlist
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
