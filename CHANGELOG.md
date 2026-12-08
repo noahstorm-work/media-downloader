@@ -10,8 +10,8 @@ update notes.
 
 ### Added
 
-- Release tags now install or mount every uploaded package on Windows, macOS
-  and Linux before anything is published. The installer smoke test runs after
+- Release tags now install, mount or inspect every uploaded package on
+  Windows, macOS and Linux before anything is published. The installer smoke test runs after
   the builds, and `finalize` only runs when it passes.
 
 ## [0.10.1] - 2026-12-08

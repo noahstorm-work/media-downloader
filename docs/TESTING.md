@@ -552,8 +552,11 @@ Each job starts on a clean runner:
   (Ubuntu cannot meaningfully install a Fedora rpm).
 
 Result recorded against v0.10.1: run
+[48065849655](https://github.com/noahstorm-work/media-downloader/actions/runs/48065849655)
+passed all five jobs (NSIS, MSI, macOS arm64 and Intel, and the Linux deb,
+AppImage and rpm checks). The earlier run
 [48064315363](https://github.com/noahstorm-work/media-downloader/actions/runs/48064315363)
-passed all five jobs (NSIS, MSI, macOS arm64 and Intel, Linux).
+passed before the rpm check was added.
 
 ## What stays manual
 
