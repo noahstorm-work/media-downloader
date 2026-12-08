@@ -14,7 +14,9 @@ on:
         type: string
 
 permissions:
-  contents: read
+  # Draft releases are only visible with push access, and the release workflow
+  # runs this smoke test before the draft is published.
+  contents: write
 
 env:
   GH_TOKEN: ${{ github.token }}
