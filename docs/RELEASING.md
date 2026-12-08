@@ -94,7 +94,11 @@ gh run watch
 `finalize` fails loudly when a platform is missing from the manifest, when a
 download type was not uploaded, or when GitHub reports no digest for an asset.
 Fix the cause and re-run the failed jobs; `gh release upload --clobber` keeps
-the metadata current.
+the metadata current. To smoke-test an existing release without rebuilding it:
+
+```bash
+gh workflow run installers.yml --ref master -f tag="$TAG"
+```
 
 If pushing the tag does not start the workflow, dispatch it against the tag
 itself. The input makes `finalize` read the same tag and changelog section:

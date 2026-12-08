@@ -525,6 +525,10 @@ jobs passed, including Dailymotion, and no issue was filed.
 
 ## What stays manual
 
-CI does not download media (the canary only reads metadata), cannot install an
-update on macOS or Linux, and cannot verify OS trust prompts. Those remain the
+CI does not download media (the canary only reads metadata), cannot verify OS
+trust prompts, and cannot complete an in-app update on macOS or Linux. The
+`Installers` workflow does install the Windows NSIS and MSI packages, mount
+both macOS disk images, extract the updater archives, install the `.deb` and
+extract the AppImage, and check the packaged version in each case. Launching
+the installed app, first-run engine setup and the in-app update remain the
 release-time rehearsals in [RELEASING.md](RELEASING.md).

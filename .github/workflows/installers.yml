@@ -22,14 +22,14 @@ env:
   TAG: ${{ inputs.tag }}
 
 jobs:
-  windows:
+  windows-nsis:
     runs-on: windows-latest
     steps:
       - name: Download the installers
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          gh release download $env:TAG --repo $env:REPO --pattern "*.exe" --pattern "*.msi" --dir dist
+          gh release download $env:TAG --repo $env:REPO --pattern "*.exe" --dir dist
 
       - name: Install, check and remove the NSIS package
         shell: pwsh
@@ -67,6 +67,17 @@ jobs:
             throw "NSIS uninstall left $target behind"
           }
 
+  # The MSI reuses the install directory recorded by a previous installation,
+  # so it gets its own clean runner instead of following the NSIS test.
+  windows-msi:
+    runs-on: windows-latest
+    steps:
+      - name: Download the installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          gh release download $env:TAG --repo $env:REPO --pattern "*.msi" --dir dist
+
       - name: Install, check and remove the MSI package
         shell: pwsh
         run: |
@@ -84,25 +95,59 @@ jobs:
             throw "MSI installer exited $($install.ExitCode)"
           }
 
-          $roots = @(
-            (Join-Path $env:LOCALAPPDATA "Media Downloader"),
-            (Join-Path $env:ProgramFiles "Media Downloader")
+          # msiexec can hand a per-machine install to the Windows Installer
+          # service and return before it has finished. Poll for the real end
+          # state, and read the install directory from the uninstall entry
+          # instead of assuming the MSI did not reuse another location.
+          $uninstallKeys = @(
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
           )
           $app = $null
-          foreach ($root in $roots) {
-            $candidate = Join-Path $root "media_downloader.exe"
-            if (Test-Path $candidate) { $app = $candidate; break }
+          $deadline = (Get-Date).AddMinutes(5)
+          while (-not $app -and (Get-Date) -lt $deadline) {
+            $candidates = @(
+              (Join-Path $env:LOCALAPPDATA "Media Downloader\media_downloader.exe"),
+              (Join-Path $env:ProgramFiles "Media Downloader\media_downloader.exe")
+            )
+            $entry = Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.DisplayName -like "*Media Downloader*" -and
+                $_.DisplayVersion -eq $expected -and $_.InstallLocation
+              } | Select-Object -First 1
+            if ($entry) {
+              $candidates += (Join-Path $entry.InstallLocation "media_downloader.exe")
+            }
+            foreach ($candidate in $candidates) {
+              if (Test-Path $candidate) { $app = $candidate; break }
+            }
+            if (-not $app) { Start-Sleep -Seconds 2 }
           }
-          if (-not $app) { throw "MSI install did not create media_downloader.exe" }
+          if (-not $app) {
+            Get-Content $log -Tail 80
+            throw "MSI install did not create media_downloader.exe"
+          }
+          Write-Output "installed at $app"
           $version = (Get-Item $app).VersionInfo.ProductVersion
           if ($version -ne $expected) {
             throw "MSI installed version $version, expected $expected"
           }
 
           $remove = Start-Process msiexec.exe -ArgumentList `
-            "/x", "`"$($msi.FullName)`"", "/qn", "/norestart" -Wait -PassThru
+            "/x", "`"$($msi.FullName)`"", "/qn", "/norestart", "/l*v", "`"$log`"" `
+            -Wait -PassThru
           if ($remove.ExitCode -ne 0) {
+            Get-Content $log -Tail 80
             throw "MSI uninstall exited $($remove.ExitCode)"
+          }
+          $deadline = (Get-Date).AddMinutes(5)
+          while ((Test-Path $app) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+          }
+          if (Test-Path $app) {
+            Get-Content $log -Tail 80
+            throw "MSI uninstall left $app behind"
           }
 
   macos:
