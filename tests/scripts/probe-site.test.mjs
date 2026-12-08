@@ -127,6 +127,12 @@ describe("classifyFailure", () => {
       "unavailable",
     );
     assert.equal(
+      classifyFailure(
+        "ERROR: Unsupported URL: https://odysee.com/@Odysee:8/deleted-video:3",
+      ),
+      "unsupported",
+    );
+    assert.equal(
       classifyFailure("ERROR: unable to extract player data"),
       "unknown",
     );

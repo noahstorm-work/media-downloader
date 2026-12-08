@@ -28,6 +28,9 @@ const BLOCKED =
   /sign in|log ?in|private|not available in your country|geo-restricted|geo restricted|rate limit|too many requests|429|timed out|connection reset|temporary failure|ip address is blocked/i;
 const UNAVAILABLE =
   /video unavailable|video is unavailable|not found|track not found|no longer available|http error 40[34]|http error 410|does not exist/i;
+// The Download Doctor also translates "Unsupported URL" into an actionable
+// card, which is what a deleted Odysee claim returns.
+const UNSUPPORTED = /unsupported url|no suitable extractor/i;
 
 const MEDIA_EXTENSIONS =
   /\.(m3u8|mpd|mp4|m4a|m4v|webm|mp3|ogg|opus|flac|wav|aiff|mov)(\?|$)/i;
@@ -132,6 +135,7 @@ export function describeMetadata(json) {
 export function classifyFailure(stderr) {
   const text = String(stderr || "");
   if (BLOCKED.test(text)) return "blocked";
+  if (UNSUPPORTED.test(text)) return "unsupported";
   if (UNAVAILABLE.test(text)) return "unavailable";
   return "unknown";
 }
