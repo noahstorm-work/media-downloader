@@ -377,6 +377,15 @@ checksums. The installer and updater path is unchanged from 0.9.0, so this
 release re-ran the package and manifest checks rather than another install
 rehearsal.
 
+Result recorded for 0.10.1 (Windows): release run
+[48054516551](https://github.com/noahstorm-work/media-downloader/actions/runs/48054516551)
+re-ran the checks on the v0.10.1 tag and built Windows, macOS (Apple Silicon
+and Intel) and Linux before creating the draft. The draft held all 18 expected
+assets. After publishing, `pnpm verify:release --tag v0.10.1` reported 11
+platform entries signed by `1bf616b33a99454a` and 7 matching checksums. Only
+the cookie probe changed, so this release re-ran the package and manifest
+checks rather than another install rehearsal.
+
 PeerTube `https://framatube.org/w/nS7xD7SW337zjTTqq14FPq` returned
 `_type: "video"` with eight formats and downloaded as a 199,540,772-byte
 H.264/AAC file at 1920x1080 with a duration of 889.01 s. The public playlist
@@ -419,12 +428,16 @@ passed the checks plus all three `build-tauri` jobs.
 
 The Settings **Test cookies** button calls the `test_cookie_source` command.
 It runs yt-dlp with `--ignore-config --simulate --enable-file-urls` against
-`file:///nonexistent-media-downloader-probe`. That URL never leaves the machine, and
-yt-dlp loads the configured cookies before it fails, so locked stores,
-decryption failures, missing profiles and invalid files are reported without a
-network request. The local-file failure itself is expected and ignored. A
-cookie file is also checked for existence and a non-empty
-body, because yt-dlp silently ignores a missing `--cookies` file.
+`file:///nonexistent-media-downloader-probe`. That URL never leaves the
+machine, and yt-dlp loads the configured cookies before it fails, so locked
+stores, decryption failures, missing profiles and invalid files are reported
+without a network request. The local-file failure itself is expected and
+ignored, and the probe URL deliberately omits the word "cookie": with the old
+name the Windows `[WinError 2] ... nonexistent-cookie-probe` line matched the
+"error" and "cookie" check and reported a working store as failed. A unit test
+now feeds that exact line through the classifier. A cookie file is also checked
+for existence and a non-empty body, because yt-dlp silently ignores a missing
+`--cookies` file.
 
 1. Set a browser in Settings and click **Test cookies**. With the browser
    running, Brave and other Chromium stores on Windows should report a locked
