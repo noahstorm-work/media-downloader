@@ -1,0 +1,195 @@
+name: Installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose installers should be tested
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag whose installers should be tested
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Download the installers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          gh release download $env:TAG --pattern "*.exe" --pattern "*.msi" --dir dist
+
+      - name: Install, check and remove the NSIS package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $expected = $env:TAG.TrimStart("v")
+          $installer = Get-ChildItem dist -Filter *.exe | Select-Object -First 1
+          if (-not $installer) { throw "No NSIS installer was downloaded" }
+
+          $target = Join-Path $env:RUNNER_TEMP "md-nsis"
+          $install = Start-Process -FilePath $installer.FullName `
+            -ArgumentList "/S", "/D=$target" -Wait -PassThru
+          if ($install.ExitCode -ne 0) {
+            throw "NSIS installer exited $($install.ExitCode)"
+          }
+
+          $app = Join-Path $target "media_downloader.exe"
+          if (-not (Test-Path $app)) {
+            throw "NSIS install did not create media_downloader.exe"
+          }
+          $version = (Get-Item $app).VersionInfo.ProductVersion
+          if ($version -ne $expected) {
+            throw "NSIS installed version $version, expected $expected"
+          }
+
+          $uninstaller = Join-Path $target "uninstall.exe"
+          if (-not (Test-Path $uninstaller)) {
+            throw "NSIS uninstaller is missing"
+          }
+          $remove = Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait -PassThru
+          if ($remove.ExitCode -ne 0) {
+            throw "NSIS uninstaller exited $($remove.ExitCode)"
+          }
+          if (Test-Path $target) {
+            throw "NSIS uninstall left $target behind"
+          }
+
+      - name: Install, check and remove the MSI package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $expected = $env:TAG.TrimStart("v")
+          $msi = Get-ChildItem dist -Filter *.msi | Select-Object -First 1
+          if (-not $msi) { throw "No MSI installer was downloaded" }
+
+          $log = Join-Path $env:RUNNER_TEMP "msi-install.log"
+          $install = Start-Process msiexec.exe -ArgumentList `
+            "/i", "`"$($msi.FullName)`"", "/qn", "/norestart", "/l*v", "`"$log`"" `
+            -Wait -PassThru
+          if ($install.ExitCode -ne 0) {
+            Get-Content $log -Tail 80
+            throw "MSI installer exited $($install.ExitCode)"
+          }
+
+          $roots = @(
+            (Join-Path $env:LOCALAPPDATA "Media Downloader"),
+            (Join-Path $env:ProgramFiles "Media Downloader")
+          )
+          $app = $null
+          foreach ($root in $roots) {
+            $candidate = Join-Path $root "media_downloader.exe"
+            if (Test-Path $candidate) { $app = $candidate; break }
+          }
+          if (-not $app) { throw "MSI install did not create media_downloader.exe" }
+          $version = (Get-Item $app).VersionInfo.ProductVersion
+          if ($version -ne $expected) {
+            throw "MSI installed version $version, expected $expected"
+          }
+
+          $remove = Start-Process msiexec.exe -ArgumentList `
+            "/x", "`"$($msi.FullName)`"", "/qn", "/norestart" -Wait -PassThru
+          if ($remove.ExitCode -ne 0) {
+            throw "MSI uninstall exited $($remove.ExitCode)"
+          }
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            asset: aarch64
+            arch: arm64
+          - runner: macos-15-intel
+            asset: x64
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    env:
+      ASSET: ${{ matrix.asset }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Download the disk image and updater archive
+        run: |
+          mkdir dist
+          gh release download "$TAG" \
+            --pattern "*${ASSET}.dmg" \
+            --pattern "*${ASSET}.app.tar.gz" \
+            --dir dist
+
+      - name: Mount the dmg and check the app
+        run: |
+          set -euo pipefail
+          expected="${TAG#v}"
+          dmg=$(find dist -name "*.dmg" -print -quit)
+          mount=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount" -quiet || true' EXIT
+          app=$(find "$mount" -maxdepth 1 -name "*.app" -print -quit)
+          if [ -z "$app" ]; then
+            echo "The dmg did not contain an app bundle"
+            exit 1
+          fi
+          version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" \
+            "$app/Contents/Info.plist")
+          test "$version" = "$expected"
+          binary=$(find "$app/Contents/MacOS" -maxdepth 1 -type f -perm -111 | head -1)
+          file "$binary" | grep -q "$ARCH"
+          hdiutil detach "$mount" -quiet
+          trap - EXIT
+
+      - name: Extract the updater archive and check the app
+        run: |
+          set -euo pipefail
+          expected="${TAG#v}"
+          mkdir updater
+          tar -xzf dist/*.app.tar.gz -C updater
+          app=$(find updater -maxdepth 1 -name "*.app" -print -quit)
+          if [ -z "$app" ]; then
+            echo "The updater archive did not contain an app bundle"
+            exit 1
+          fi
+          version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" \
+            "$app/Contents/Info.plist")
+          test "$version" = "$expected"
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download the deb and AppImage
+        run: |
+          mkdir dist
+          gh release download "$TAG" --pattern "*.deb" --pattern "*.AppImage" --dir dist
+
+      - name: Install the deb and check the package
+        run: |
+          set -euo pipefail
+          expected="${TAG#v}"
+          sudo apt-get update
+          sudo apt-get install -y ./dist/*.deb
+          version=$(dpkg-query -W -f='${Version}' media-downloader)
+          test "$version" = "$expected"
+          test -x /usr/bin/media_downloader
+
+      - name: Remove the deb
+        run: sudo dpkg -r media-downloader
+
+      - name: Extract the AppImage and check the payload
+        run: |
+          set -euo pipefail
+          appimage=$(find dist -name "*.AppImage" -print -quit)
+          chmod +x "$appimage"
+          "$appimage" --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          test -x squashfs-root/usr/bin/media_downloader
