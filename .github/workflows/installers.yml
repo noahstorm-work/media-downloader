@@ -18,6 +18,7 @@ permissions:
 
 env:
   GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
   TAG: ${{ inputs.tag }}
 
 jobs:
@@ -28,7 +29,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          gh release download $env:TAG --pattern "*.exe" --pattern "*.msi" --dir dist
+          gh release download $env:TAG --repo $env:REPO --pattern "*.exe" --pattern "*.msi" --dir dist
 
       - name: Install, check and remove the NSIS package
         shell: pwsh
@@ -123,7 +124,7 @@ jobs:
       - name: Download the disk image and updater archive
         run: |
           mkdir dist
-          gh release download "$TAG" \
+          gh release download "$TAG" --repo "$REPO" \
             --pattern "*${ASSET}.dmg" \
             --pattern "*${ASSET}.app.tar.gz" \
             --dir dist
@@ -170,7 +171,7 @@ jobs:
       - name: Download the deb and AppImage
         run: |
           mkdir dist
-          gh release download "$TAG" --pattern "*.deb" --pattern "*.AppImage" --dir dist
+          gh release download "$TAG" --repo "$REPO" --pattern "*.deb" --pattern "*.AppImage" --dir dist
 
       - name: Install the deb and check the package
         run: |
