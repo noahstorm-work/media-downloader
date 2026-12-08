@@ -26,6 +26,7 @@ env:
 jobs:
   windows-nsis:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - name: Download the installers
         shell: pwsh
@@ -73,6 +74,7 @@ jobs:
   # so it gets its own clean runner instead of following the NSIS test.
   windows-msi:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - name: Download the installer
         shell: pwsh
@@ -164,6 +166,7 @@ jobs:
             asset: x64
             arch: x86_64
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     env:
       ASSET: ${{ matrix.asset }}
       ARCH: ${{ matrix.arch }}
@@ -214,6 +217,7 @@ jobs:
 
   linux:
     runs-on: ubuntu-22.04
+    timeout-minutes: 20
     steps:
       - name: Download the deb and AppImage
         run: |
