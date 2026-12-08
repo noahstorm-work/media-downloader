@@ -404,6 +404,19 @@ platform entries signed by `1bf616b33a99454a` and 7 matching checksums. Only
 the cookie probe changed, so this release re-ran the package and manifest
 checks rather than another install rehearsal.
 
+Result recorded for 0.11.0 (Windows): release run
+[48079667640](https://github.com/noahstorm-work/media-downloader/actions/runs/48079667640)
+re-ran the checks on the v0.11.0 tag, built Windows, macOS (Apple Silicon and
+Intel) and Linux, and passed the installer smoke gate. GitHub cancelled the
+Apple Silicon smoke job without a step log on the first attempt; the job was
+re-run and all five smoke jobs passed. The draft held all 18 expected assets.
+After publishing, `pnpm verify:release --tag v0.11.0` reported 11 platform
+entries signed by `1bf616b33a99454a` and 7 matching checksums. A canary
+dispatch against the same commit
+([48079800871](https://github.com/noahstorm-work/media-downloader/actions/runs/48079800871))
+passed all 19 site rows on Linux, including the new TED and Odysee rows; the
+YouTube job was inconclusive because the runner's IP was blocked, as usual.
+
 PeerTube `https://framatube.org/w/nS7xD7SW337zjTTqq14FPq` returned
 `_type: "video"` with eight formats and downloaded as a 199,540,772-byte
 H.264/AAC file at 1920x1080 with a duration of 889.01 s. The public playlist
