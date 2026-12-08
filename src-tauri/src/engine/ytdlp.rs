@@ -148,6 +148,12 @@ impl CookieCheck {
     }
 }
 
+/// A local URL that always fails after cookies load. The probe name must not
+/// contain "cookie": Windows reports the missing file as a WinError, and any
+/// line with both "cookie" and "error" would otherwise look like a real
+/// cookie-store failure.
+pub(crate) const COOKIE_PROBE_URL: &str = "file:///nonexistent-media-downloader-probe";
+
 impl YtDlp {
     pub fn new(
         binary: PathBuf,
@@ -232,8 +238,10 @@ impl YtDlp {
         } else {
             cmd.arg("--cookies-from-browser").arg(&value);
         }
-        // A file URL is resolved locally, so this probe needs no network.
-        cmd.arg("file:///nonexistent-cookie-probe");
+        // A file URL is resolved locally, so this probe needs no network. Its
+        // failure is expected; the name deliberately omits "cookie" so the
+        // transport error cannot be mistaken for a cookie-source problem.
+        cmd.arg(COOKIE_PROBE_URL);
 
         let output = match tokio::time::timeout(Duration::from_secs(30), cmd.output()).await {
             Ok(Ok(output)) => output,
@@ -778,7 +786,10 @@ pub(crate) fn cookie_probe_status(text: &str) -> &'static str {
         "invalid"
     } else if lower.contains("could not find") && lower.contains("cookies database") {
         "unavailable"
-    } else if lower.contains("error") && lower.contains("cookie") {
+    } else if lower.contains("error")
+        && lower.contains("cookie")
+        && !lower.contains("unable to download webpage")
+    {
         "failed"
     } else {
         "ok"
@@ -1394,11 +1405,19 @@ mod tests {
             "unsupported_platform"
         );
         // The probe's own URL always fails after cookies load; that failure is
-        // not a cookie problem.
+        // not a cookie problem, even when the URL or the delivered line happens
+        // to contain the word "cookie".
         assert_eq!(
             cookie_probe_status("ERROR: [generic] nonexistent: Unable to download webpage"),
             "ok"
         );
+        assert_eq!(
+            cookie_probe_status(
+                "ERROR: [generic] nonexistent-cookie-probe: Unable to download webpage: [WinError 2] The system cannot find the file specified: '\\\\nonexistent-cookie-probe' (caused by TransportError(\"[WinError 2] The system cannot find the file specified\"))"
+            ),
+            "ok"
+        );
+        assert!(!COOKIE_PROBE_URL.to_ascii_lowercase().contains("cookie"));
     }
 
     #[test]

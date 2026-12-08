@@ -6,6 +6,15 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.10.1] - 2026-12-08
+
+### Fixed
+
+- The Settings cookie test no longer reports a working browser cookie store as
+  failed on Windows. The probe's own local-file error was being read as a
+  cookie-store error; it is now ignored, and the probe URL no longer contains
+  the word "cookie".
+
 ## [0.10.0] - 2026-12-07
 
 ### Added

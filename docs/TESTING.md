@@ -419,10 +419,11 @@ passed the checks plus all three `build-tauri` jobs.
 
 The Settings **Test cookies** button calls the `test_cookie_source` command.
 It runs yt-dlp with `--ignore-config --simulate --enable-file-urls` against
-`file:///nonexistent-cookie-probe`. That URL never leaves the machine, and
+`file:///nonexistent-media-downloader-probe`. That URL never leaves the machine, and
 yt-dlp loads the configured cookies before it fails, so locked stores,
 decryption failures, missing profiles and invalid files are reported without a
-network request. A cookie file is also checked for existence and a non-empty
+network request. The local-file failure itself is expected and ignored. A
+cookie file is also checked for existence and a non-empty
 body, because yt-dlp silently ignores a missing `--cookies` file.
 
 1. Set a browser in Settings and click **Test cookies**. With the browser
