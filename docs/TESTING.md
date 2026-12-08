@@ -523,6 +523,36 @@ verified the pinned yt-dlp 2026.11.23 against YouTube, the SoundCloud track,
 the SoundCloud set, the archive.org item and the new Dailymotion row. All five
 jobs passed, including Dailymotion, and no issue was filed.
 
+## Release installers
+
+`.github/workflows/installers.yml` is called by the release workflow after the
+builds and before `finalize`, and it can also be dispatched against a published
+release without rebuilding it:
+
+```bash
+gh workflow run installers.yml --ref master -f tag="$TAG"
+```
+
+Each job starts on a clean runner:
+
+- **Windows NSIS**: silent install into a temporary directory, version check,
+  silent uninstall, and the directory must be gone afterwards.
+- **Windows MSI**: silent per-machine install, version check read from the MSI
+  uninstall entry (the MSI reuses the install directory recorded by a previous
+  installation, so it gets its own runner rather than following the NSIS test),
+  silent uninstall, and the executable must be gone afterwards. `msiexec` can
+  return before the Windows Installer service finishes, so both steps poll for
+  the real end state.
+- **macOS**: mount each disk image, read `CFBundleShortVersionString`, check the
+  binary architecture, and extract the updater `.app.tar.gz` and check its
+  version.
+- **Linux**: install the `.deb`, check `dpkg-query` and `/usr/bin/media_downloader`,
+  remove it, then extract the AppImage and check `AppRun` and the payload.
+
+Result recorded against v0.10.1: run
+[48064315363](https://github.com/noahstorm-work/media-downloader/actions/runs/48064315363)
+passed all five jobs (NSIS, MSI, macOS arm64 and Intel, Linux).
+
 ## What stays manual
 
 CI does not download media (the canary only reads metadata), cannot verify OS
