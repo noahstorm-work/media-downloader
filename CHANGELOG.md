@@ -6,6 +6,14 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [Unreleased]
+
+### Added
+
+- Release tags now install or mount every uploaded package on Windows, macOS
+  and Linux before anything is published. The installer smoke test runs after
+  the builds, and `finalize` only runs when it passes.
+
 ## [0.10.1] - 2026-12-08
 
 ### Fixed
