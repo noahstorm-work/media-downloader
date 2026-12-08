@@ -96,6 +96,22 @@ download type was not uploaded, or when GitHub reports no digest for an asset.
 Fix the cause and re-run the failed jobs; `gh release upload --clobber` keeps
 the metadata current.
 
+If pushing the tag does not start the workflow, dispatch it against the tag
+itself. The input makes `finalize` read the same tag and changelog section:
+
+```bash
+gh workflow run release.yml --ref "$TAG" -f tag="$TAG"
+```
+
+A build job that fails while uploading an asset (for example a transient
+`Not Found - update-a-release-asset`) can be retried without rebuilding the
+other platforms. Already-uploaded assets are kept, and `finalize` runs after
+the retried job succeeds:
+
+```bash
+gh run rerun <run-id> --failed
+```
+
 ## 4. Verify the draft
 
 Before publishing, check the draft with the same eyes a user would:
