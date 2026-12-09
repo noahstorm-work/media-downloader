@@ -74,28 +74,29 @@ download. The nightly canary runs the metadata half against the pinned yt-dlp;
 before a release, also queue and finish one item from each site through the
 app.
 
-| Site                  | Test URL                                                                               | Expected               |
-| --------------------- | -------------------------------------------------------------------------------------- | ---------------------- |
-| YouTube               | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                                          | One video with formats |
-| SoundCloud            | `https://soundcloud.com/forss/flickermood`                                             | One audio-only track   |
-| SoundCloud set        | `https://soundcloud.com/forss/sets/soulhack`                                           | Playlist with entries  |
-| archive.org           | `https://archive.org/details/Popeye_forPresident`                                      | One video item         |
-| Dailymotion           | `https://www.dailymotion.com/video/x7tgad0`                                            | One video with formats |
-| Bandcamp              | `https://disasterpeace.bandcamp.com/track/adventure`                                   | One audio track        |
-| Bandcamp album        | `https://disasterpeace.bandcamp.com/album/fez-ost`                                     | Playlist with entries  |
-| Mixcloud              | `https://www.mixcloud.com/residentadvisor/ra927-sugar-free/`                           | One audio show         |
-| Mixcloud profile      | `https://www.mixcloud.com/mixcloud/`                                                   | Playlist with entries  |
-| TikTok                | `https://www.tiktok.com/@tiktok/video/7714103616696667423`                             | One video with formats |
-| TikTok profile        | `https://www.tiktok.com/@tiktok`                                                       | Playlist with entries  |
-| PeerTube              | `https://framatube.org/w/nS7xD7SW337zjTTqq14FPq`                                       | One video with formats |
-| PeerTube playlist     | `https://framatube.org/w/p/2d3e1c78-91ea-445c-a70c-a4cf9ff2b578`                       | Playlist with entries  |
-| Twitch clip           | `https://www.twitch.tv/riotgames/clip/MoralSuspiciousDeerShazBotstix-g0Eo77I1tPOwBW-i` | One video with formats |
-| Twitch channel videos | `https://www.twitch.tv/riotgames/videos`                                               | Playlist with entries  |
-| Streamable            | `https://streamable.com/moo`                                                           | One video with formats |
-| Kick clips            | `https://kick.com/xqc/clips`                                                           | Playlist with entries  |
-| TED                   | `https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity`                | One video with formats |
-| Odysee                | `https://odysee.com/FutureofOdyseeVideo:05dbe782f1d8588251b80365610eda80920d8278`      | One video with formats |
-| Odysee channel        | `https://odysee.com/@Odysee:8`                                                         | Playlist with entries  |
+| Site                  | Test URL                                                                                                      | Expected               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| YouTube               | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                                                                 | One video with formats |
+| SoundCloud            | `https://soundcloud.com/forss/flickermood`                                                                    | One audio-only track   |
+| SoundCloud set        | `https://soundcloud.com/forss/sets/soulhack`                                                                  | Playlist with entries  |
+| archive.org           | `https://archive.org/details/Popeye_forPresident`                                                             | One video item         |
+| Dailymotion           | `https://www.dailymotion.com/video/x7tgad0`                                                                   | One video with formats |
+| Bandcamp              | `https://disasterpeace.bandcamp.com/track/adventure`                                                          | One audio track        |
+| Bandcamp album        | `https://disasterpeace.bandcamp.com/album/fez-ost`                                                            | Playlist with entries  |
+| Mixcloud              | `https://www.mixcloud.com/residentadvisor/ra927-sugar-free/`                                                  | One audio show         |
+| Mixcloud profile      | `https://www.mixcloud.com/mixcloud/`                                                                          | Playlist with entries  |
+| TikTok                | `https://www.tiktok.com/@tiktok/video/7714103616696667423`                                                    | One video with formats |
+| TikTok profile        | `https://www.tiktok.com/@tiktok`                                                                              | Playlist with entries  |
+| PeerTube              | `https://framatube.org/w/nS7xD7SW337zjTTqq14FPq`                                                              | One video with formats |
+| PeerTube playlist     | `https://framatube.org/w/p/2d3e1c78-91ea-445c-a70c-a4cf9ff2b578`                                              | Playlist with entries  |
+| Twitch clip           | `https://www.twitch.tv/riotgames/clip/MoralSuspiciousDeerShazBotstix-g0Eo77I1tPOwBW-i`                        | One video with formats |
+| Twitch channel videos | `https://www.twitch.tv/riotgames/videos`                                                                      | Playlist with entries  |
+| Streamable            | `https://streamable.com/moo`                                                                                  | One video with formats |
+| Kick clips            | `https://kick.com/xqc/clips`                                                                                  | Playlist with entries  |
+| TED                   | `https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity`                                       | One video with formats |
+| Odysee                | `https://odysee.com/FutureofOdyseeVideo:05dbe782f1d8588251b80365610eda80920d8278`                             | One video with formats |
+| Odysee channel        | `https://odysee.com/@Odysee:8`                                                                                | Playlist with entries  |
+| Rumble                | `https://rumble.com/v6vkenl-funny-video-funny-videos-new-funny-video-tiktok-funny-video-bangla-funny-vi.html` | One video with formats |
 
 Use the bundled binary so the check matches what users run:
 
@@ -125,6 +126,20 @@ Doctor text for an optional `--error-url`. It prints the canary row, the
 site-table row and an evidence paragraph, so accepting a candidate is one
 command. Exit code 1 means the URL does not meet the bar; exit code 3 means
 the site blocked this IP and the probe should be retried elsewhere.
+
+Result recorded for 0.12.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
+Rumble `https://rumble.com/v6vkenl-funny-video-funny-videos-new-funny-video-tiktok-funny-video-bangla-funny-vi.html`
+returned `_type: "video"` with 10 formats. The app's MP4 selector produced a
+156,892,559-byte H.264/AAC file at 608x1080 with a duration of 315.31 s. A
+removed video returns `HTTP Error 404`, which the Download Doctor classifies
+as unavailable. The uploader's channel page
+`https://rumble.com/c/c-6709861` returned a playlist with zero entries, so
+collections are not claimed.
+
+Kick VOD pages were rejected in the same round. The pinned extractor
+returned `NOT_FOUND` for the VODs it listed, and the one replay it did resolve
+was an eight-hour stream, so a VOD cannot be checked with a single download.
+Clips and clip listings remain the claimed Kick shapes.
 
 Result recorded for 0.11.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
 TED `https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity`

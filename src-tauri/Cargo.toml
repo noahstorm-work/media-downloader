@@ -1,6 +1,6 @@
 [package]
 name = "media_downloader"
-version = "0.11.0"
+version = "0.12.0"
 description = "Media Downloader - download YouTube playlists and videos"
 authors = ["Media Downloader Contributors"]
 edition = "2021"

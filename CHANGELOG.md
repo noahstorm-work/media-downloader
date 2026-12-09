@@ -6,6 +6,14 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.12.0] - 2026-12-09
+
+### Added
+
+- Rumble is a tested site. Video pages download as a single file; channel
+  pages return an empty playlist in the pinned extractor, so collections are
+  not claimed.
+
 ## [0.11.0] - 2026-12-08
 
 ### Added

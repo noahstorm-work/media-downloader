@@ -195,6 +195,10 @@ jobs:
             slug: odysee-channel
             url: https://odysee.com/@Odysee:8
             expect: playlist
+          - name: Rumble video
+            slug: rumble-video
+            url: https://rumble.com/v6vkenl-funny-video-funny-videos-new-funny-video-tiktok-funny-video-bangla-funny-vi.html
+            expect: video
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

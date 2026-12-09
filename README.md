@@ -72,6 +72,7 @@ read many sites. We only claim support for the ones we test on every release:
 | **Kick**        | Clips and channel clip listings; live streams are not queued                            |
 | **TED**         | Talks as single videos                                                                  |
 | **Odysee**      | Videos and channel pages                                                                |
+| **Rumble**      | Single videos                                                                           |
 
 Other yt-dlp sites often work: paste the link and try. They are not covered by our tests,
 and site-specific extras such as chapters, subtitles or SponsorBlock only apply where the
