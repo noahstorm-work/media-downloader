@@ -89,6 +89,9 @@ describe("diagnose", () => {
     expect(diagnose("ERROR: [kick:clip] clip_01: Clip not found")?.code).toBe(
       "unavailable",
     );
+    expect(
+      diagnose("ERROR: [jamendo] 999999999: list index out of range")?.code,
+    ).toBe("unavailable");
   });
 
   it("detects a video that is blocked in the user s country", () => {

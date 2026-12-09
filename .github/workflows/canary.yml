@@ -127,6 +127,10 @@ jobs:
             slug: soundcloud-set
             url: https://soundcloud.com/forss/sets/soulhack
             expect: playlist
+          - name: SoundCloud profile
+            slug: soundcloud-profile
+            url: https://soundcloud.com/forss
+            expect: playlist
           - name: archive.org item
             slug: archive-org-item
             url: https://archive.org/details/Popeye_forPresident
@@ -207,6 +211,10 @@ jobs:
           - name: media.ccc.de talk
             slug: media-ccc-de
             url: https://media.ccc.de/v/jh26congress-jugend-hackt-congress-closing-ceremony
+            expect: video
+          - name: Jamendo track
+            slug: jamendo-track
+            url: https://www.jamendo.com/track/1297671
             expect: video
     steps:
       - uses: actions/checkout@v5

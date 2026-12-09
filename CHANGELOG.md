@@ -6,6 +6,18 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.14.0] - 2026-12-09
+
+### Added
+
+- Jamendo is a tested site for single tracks, saved as audio. Album pages
+  enumerate one entry without a title, so albums are not claimed.
+- SoundCloud profile pages and YouTube playlist pages are tested as
+  collections. The YouTube canary row is subject to the same cloud-IP login
+  wall as the single-video row.
+- A missing Jamendo track now maps to the unavailable diagnosis instead of a
+  raw Python index error.
+
 ## [0.13.0] - 2026-12-09
 
 ### Added

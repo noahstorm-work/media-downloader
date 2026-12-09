@@ -127,6 +127,10 @@ describe("classifyFailure", () => {
       "unavailable",
     );
     assert.equal(
+      classifyFailure("ERROR: [jamendo] 999999999: list index out of range"),
+      "unavailable",
+    );
+    assert.equal(
       classifyFailure(
         "ERROR: Unsupported URL: https://odysee.com/@Odysee:8/deleted-video:3",
       ),

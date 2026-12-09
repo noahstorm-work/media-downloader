@@ -27,7 +27,7 @@ export const AUDIO_SELECTOR =
 const BLOCKED =
   /sign in|log ?in|private|not available in your country|geo-restricted|geo restricted|rate limit|too many requests|429|timed out|connection reset|temporary failure|ip address is blocked/i;
 const UNAVAILABLE =
-  /video unavailable|video is unavailable|not found|track not found|no longer available|http error 40[34]|http error 410|does not exist/i;
+  /video unavailable|video is unavailable|not found|track not found|no longer available|http error 40[34]|http error 410|does not exist|list index out of range/i;
 // The Download Doctor also translates "Unsupported URL" into an actionable
 // card, which is what a deleted Odysee claim returns.
 const UNSUPPORTED =

@@ -427,6 +427,20 @@ platform entries signed by `1bf616b33a99454a` and 7 matching checksums. Only
 the cookie probe changed, so this release re-ran the package and manifest
 checks rather than another install rehearsal.
 
+Result recorded for 0.14.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
+YouTube playlist
+`https://www.youtube.com/playlist?list=PL2aBZuCeDwlS_2sGfYSvcoJZLRG069i-H`
+returned `_type: "playlist"` with 196 entries carrying titles and page URLs.
+The row is subject to the same cloud-IP login wall as the single-video row.
+SoundCloud profile `https://soundcloud.com/forss` returned a 30-entry
+playlist with titles. Jamendo `https://www.jamendo.com/track/1297671`
+returned `_type: "video"` with four formats, and the app's audio path produced
+a 3,466,828-byte MP3 with a duration of 190.04 s. A missing numeric track
+returns `list index out of range`, which the Download Doctor now classifies
+as unavailable. Jamendo album pages enumerate one entry without a title, so
+albums are not claimed. Dailymotion playlists and channel pages also enumerate
+entries without titles, so those collections remain unclaimed.
+
 Result recorded for 0.13.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
 Wikimedia Commons `https://commons.wikimedia.org/wiki/File:Curiosity's_Seven_Minutes_of_Terror.ogv`
 returned `_type: "video"` with four formats. The app's video path produced a

@@ -27,8 +27,10 @@ stream, chapters or SponsorBlock data.
 | Site                  | Tested URL                                                                                                    | Expected result        |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | YouTube               | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                                                                 | One video with formats |
+| YouTube playlist      | `https://www.youtube.com/playlist?list=PL2aBZuCeDwlS_2sGfYSvcoJZLRG069i-H`                                    | Playlist with entries  |
 | SoundCloud            | `https://soundcloud.com/forss/flickermood`                                                                    | One audio track        |
 | SoundCloud set        | `https://soundcloud.com/forss/sets/soulhack`                                                                  | Playlist with entries  |
+| SoundCloud profile    | `https://soundcloud.com/forss`                                                                                | Playlist with entries  |
 | archive.org           | `https://archive.org/details/Popeye_forPresident`                                                             | One video item         |
 | Dailymotion           | `https://www.dailymotion.com/video/x7tgad0`                                                                   | One video with formats |
 | Bandcamp              | `https://disasterpeace.bandcamp.com/track/adventure`                                                          | One audio track        |
@@ -49,6 +51,7 @@ stream, chapters or SponsorBlock data.
 | Rumble                | `https://rumble.com/v6vkenl-funny-video-funny-videos-new-funny-video-tiktok-funny-video-bangla-funny-vi.html` | One video with formats |
 | Wikimedia Commons     | `https://commons.wikimedia.org/wiki/File:Curiosity's_Seven_Minutes_of_Terror.ogv`                             | One video with formats |
 | media.ccc.de          | `https://media.ccc.de/v/jh26congress-jugend-hackt-congress-closing-ceremony`                                  | One video with formats |
+| Jamendo               | `https://www.jamendo.com/track/1297671`                                                                       | One audio track        |
 
 Twitch support covers clips and past broadcasts; live streams have no end,
 so they are not queued. Kick support covers clips and channel clip listings;
@@ -63,10 +66,12 @@ playlists are not claimed. Odysee is tested through a single claim and a
 public channel page. Rumble is tested through single videos; its channel
 pages return an empty playlist in the pinned extractor, so collections are
 not claimed. Wikimedia Commons is tested through file pages; category pages
-are refused with HTTP 429 by Wikimedia's bot policy, so categories are not
-claimed. media.ccc.de is tested through single talks; conference pages
+are refused with HTTP 429 by Wikimedia's bot policy, so categories are not claimed. media.ccc.de is tested through single talks; conference pages
 enumerate entries but their titles fall back to the slug, so playlists are
-not claimed.
+not claimed. YouTube playlists and SoundCloud profile pages are tested as
+collections; the YouTube canary reports the same cloud-IP login wall as the
+single-video row. Jamendo is tested through single tracks; album pages
+enumerate one entry without a title, so albums are not claimed.
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,
