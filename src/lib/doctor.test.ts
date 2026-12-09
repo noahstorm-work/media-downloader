@@ -117,6 +117,11 @@ describe("diagnose", () => {
     expect(diagnose("ERROR: No suitable extractor found")?.code).toBe(
       "unsupported",
     );
+    expect(
+      diagnose(
+        "ERROR: [wikimedia.org] File:Example.jpg: Unable to extract video info",
+      )?.code,
+    ).toBe("unsupported");
   });
 
   it("returns null for unknown output", () => {

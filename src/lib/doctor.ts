@@ -59,7 +59,10 @@ export function diagnose(rawLog: string): Diagnosis | null {
 
   if (
     lower.includes("unsupported url") ||
-    lower.includes("no suitable extractor")
+    lower.includes("no suitable extractor") ||
+    // The extractor matched the page but found no media on it, which is how
+    // a Wikimedia file page without a video reports itself.
+    lower.includes("unable to extract video info")
   ) {
     return {
       code: "unsupported",

@@ -200,6 +200,14 @@ jobs:
             url: https://rumble.com/v6vkenl-funny-video-funny-videos-new-funny-video-tiktok-funny-video-bangla-funny-vi.html
             expect: video
             refusal: 403
+          - name: Wikimedia Commons file
+            slug: wikimedia-commons
+            url: "https://commons.wikimedia.org/wiki/File:Curiosity's_Seven_Minutes_of_Terror.ogv"
+            expect: video
+          - name: media.ccc.de talk
+            slug: media-ccc-de
+            url: https://media.ccc.de/v/jh26congress-jugend-hackt-congress-closing-ceremony
+            expect: video
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

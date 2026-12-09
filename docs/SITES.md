@@ -47,6 +47,8 @@ stream, chapters or SponsorBlock data.
 | Odysee                | `https://odysee.com/FutureofOdyseeVideo:05dbe782f1d8588251b80365610eda80920d8278`                             | One video with formats |
 | Odysee channel        | `https://odysee.com/@Odysee:8`                                                                                | Playlist with entries  |
 | Rumble                | `https://rumble.com/v6vkenl-funny-video-funny-videos-new-funny-video-tiktok-funny-video-bangla-funny-vi.html` | One video with formats |
+| Wikimedia Commons     | `https://commons.wikimedia.org/wiki/File:Curiosity's_Seven_Minutes_of_Terror.ogv`                             | One video with formats |
+| media.ccc.de          | `https://media.ccc.de/v/jh26congress-jugend-hackt-congress-closing-ceremony`                                  | One video with formats |
 
 Twitch support covers clips and past broadcasts; live streams have no end,
 so they are not queued. Kick support covers clips and channel clip listings;
@@ -60,6 +62,10 @@ its playlist pages enumerate entries with page URLs but no entry titles, so
 playlists are not claimed. Odysee is tested through a single claim and a
 public channel page. Rumble is tested through single videos; its channel
 pages return an empty playlist in the pinned extractor, so collections are
+not claimed. Wikimedia Commons is tested through file pages; category pages
+are refused with HTTP 429 by Wikimedia's bot policy, so categories are not
+claimed. media.ccc.de is tested through single talks; conference pages
+enumerate entries but their titles fall back to the slug, so playlists are
 not claimed.
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the

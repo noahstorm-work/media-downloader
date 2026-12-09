@@ -427,6 +427,24 @@ platform entries signed by `1bf616b33a99454a` and 7 matching checksums. Only
 the cookie probe changed, so this release re-ran the package and manifest
 checks rather than another install rehearsal.
 
+Result recorded for 0.13.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
+Wikimedia Commons `https://commons.wikimedia.org/wiki/File:Curiosity's_Seven_Minutes_of_Terror.ogv`
+returned `_type: "video"` with four formats. The app's video path produced a
+91,539,035-byte theora/vorbis file at 1280x720 with a duration of 306.47 s. A
+file page with no media returns `Unable to extract video info`, which the
+Download Doctor classifies as an unsupported link. The category page
+`https://commons.wikimedia.org/wiki/Category:Videos_of_NASA` was refused with
+`HTTP Error 429` by Wikimedia's bot policy, so categories are not claimed.
+
+media.ccc.de
+`https://media.ccc.de/v/jh26congress-jugend-hackt-congress-closing-ceremony`
+returned `_type: "video"` with seven formats and downloaded as a
+591,606,445-byte H.264/AAC file at 1920x1080 with a duration of 3267.72 s. A
+removed talk returns `HTTP Error 404`, which the Download Doctor classifies as
+unavailable. The conference page `https://media.ccc.de/c/jh26congress`
+enumerated 13 entries with page URLs, but none carried a title, so playlists
+are not claimed.
+
 Result recorded for 0.12.0 (Windows): release run
 [48279548692](https://github.com/noahstorm-work/media-downloader/actions/runs/48279548692)
 re-ran the checks on the v0.12.0 tag, built Windows, macOS (Apple Silicon and

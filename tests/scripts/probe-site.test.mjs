@@ -133,6 +133,12 @@ describe("classifyFailure", () => {
       "unsupported",
     );
     assert.equal(
+      classifyFailure(
+        "ERROR: [wikimedia.org] File:Example.jpg: Unable to extract video info",
+      ),
+      "unsupported",
+    );
+    assert.equal(
       classifyFailure("ERROR: unable to extract player data"),
       "unknown",
     );

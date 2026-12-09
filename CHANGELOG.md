@@ -6,6 +6,18 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.13.0] - 2026-12-09
+
+### Added
+
+- Wikimedia Commons is a tested site for file pages with video or audio.
+  Category pages are refused by Wikimedia's bot policy, so collections are
+  not claimed.
+- media.ccc.de is a tested site for single conference talks. Conference
+  pages enumerate entries without titles, so playlists are not claimed.
+- A page the extractor matched but found no media on now maps to the
+  unsupported-link diagnosis instead of an unknown error.
+
 ## [0.12.0] - 2026-12-09
 
 ### Added
