@@ -116,7 +116,8 @@ can take 30–60 seconds on a cold network; that is the extractor, not a hang.
 Entries must carry a page URL, not a signed media URL that expires.
 
 The canary records a site's sign-in wall, rate limit, network timeout or IP
-address block as inconclusive instead of opening an issue. Only a successful
+address block, or an HTTP 403 refusal, as inconclusive instead of opening
+an issue. Only a successful
 request with missing metadata is a broken extractor.
 
 `pnpm probe:site <url> --expect video --download` runs the same checks with
@@ -135,6 +136,12 @@ removed video returns `HTTP Error 404`, which the Download Doctor classifies
 as unavailable. The uploader's channel page
 `https://rumble.com/c/c-6709861` returned a playlist with zero entries, so
 collections are not claimed.
+
+The Rumble canary row reports an `HTTP Error 403` from the GitHub runner as
+inconclusive. Rumble serves the same URL to a residential connection; the
+403 is the site refusing the datacenter IP, not a missing extractor. The
+canary treats that refusal the same way it treats YouTube's cloud-IP login
+wall.
 
 Kick VOD pages were rejected in the same round. The pinned extractor
 returned `NOT_FOUND` for the VODs it listed, and the one replay it did resolve

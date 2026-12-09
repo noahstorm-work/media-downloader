@@ -234,7 +234,7 @@ jobs:
           fi
 
           cat /tmp/site.err
-          if grep -qiE "sign in|log ?in|private|not available in your country|geo-restricted|geo restricted|rate limit|too many requests|429|timed out|connection reset|temporary failure|ip address is blocked" /tmp/site.err; then
+          if grep -qiE "sign in|log ?in|private|not available in your country|geo-restricted|geo restricted|rate limit|too many requests|429|http error 403|403: forbidden|timed out|connection reset|temporary failure|ip address is blocked" /tmp/site.err; then
             echo "result=blocked" >> "$GITHUB_OUTPUT"
             echo "::warning title=Canary inconclusive::The site refused this runner; extraction was not verified."
             exit 0
