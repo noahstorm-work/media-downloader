@@ -445,6 +445,27 @@ unavailable. The conference page `https://media.ccc.de/c/jh26congress`
 enumerated 13 entries with page URLs, but none carried a title, so playlists
 are not claimed.
 
+Candidates rejected in the same round: Loom share pages return
+HLS video-only and audio-only formats, and the app's MP4 selector cannot merge
+them, so the download check fails with `Requested format is not available`.
+Acast episode pages return a direct audio URL with no format list, which the
+probe cannot check. Buzzsprout episodes expose a single MP3 with embedded
+cover art, which the app treats as video rather than audio. Dailymotion
+channel pages and Bandcamp artist pages enumerate entries whose titles fall
+back to the slug, so those collections are not claimed. archive.org
+collection pages fail inside the pinned extractor with `opening play-av tag
+not found`.
+
+Result recorded for 0.13.0 (Windows): release run
+[48290284433](https://github.com/noahstorm-work/media-downloader/actions/runs/48290284433)
+re-ran the checks on the v0.13.0 tag, built Windows, macOS (Apple Silicon and
+Intel) and Linux, and passed the installer smoke gate. The draft held all 18
+expected assets. After publishing, `pnpm verify:release --tag v0.13.0`
+reported 11 platform entries signed by `1bf616b33a99454a` and 7 matching
+checksums. A canary dispatch against the same commit
+([48290015365](https://github.com/noahstorm-work/media-downloader/actions/runs/48290015365))
+passed every row, including the new Wikimedia Commons and media.ccc.de rows.
+
 Result recorded for 0.12.0 (Windows): release run
 [48279548692](https://github.com/noahstorm-work/media-downloader/actions/runs/48279548692)
 re-ran the checks on the v0.12.0 tag, built Windows, macOS (Apple Silicon and
