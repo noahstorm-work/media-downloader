@@ -52,6 +52,9 @@ stream, chapters or SponsorBlock data.
 | Wikimedia Commons     | `https://commons.wikimedia.org/wiki/File:Curiosity's_Seven_Minutes_of_Terror.ogv`                             | One video with formats |
 | media.ccc.de          | `https://media.ccc.de/v/jh26congress-jugend-hackt-congress-closing-ceremony`                                  | One video with formats |
 | Jamendo               | `https://www.jamendo.com/track/1297671`                                                                       | One audio track        |
+| Rutube                | `https://rutube.ru/video/44aa4994303068b6acb0f8be6cdee8f8`                                                    | One video with formats |
+| Rutube channel        | `https://rutube.ru/u/rutube/videos/`                                                                          | Playlist with entries  |
+| Medal.tv              | `https://medal.tv/clips/57707064/d1337Q2bcAOC`                                                                | One video with formats |
 
 Twitch support covers clips and past broadcasts; live streams have no end,
 so they are not queued. Kick support covers clips and channel clip listings;
@@ -71,7 +74,10 @@ enumerate entries but their titles fall back to the slug, so playlists are
 not claimed. YouTube playlists and SoundCloud profile pages are tested as
 collections; the YouTube canary reports the same cloud-IP login wall as the
 single-video row. Jamendo is tested through single tracks; album pages
-enumerate one entry without a title, so albums are not claimed.
+enumerate one entry without a title, so albums are not claimed. Rutube is
+tested through a single video and a public channel page. Medal.tv is tested
+through single clips; profile pages are not supported by the pinned
+extractor, so collections are not claimed.
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,

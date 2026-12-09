@@ -212,6 +212,18 @@ jobs:
             slug: media-ccc-de
             url: https://media.ccc.de/v/jh26congress-jugend-hackt-congress-closing-ceremony
             expect: video
+          - name: Rutube video
+            slug: rutube-video
+            url: https://rutube.ru/video/44aa4994303068b6acb0f8be6cdee8f8
+            expect: video
+          - name: Rutube channel
+            slug: rutube-channel
+            url: https://rutube.ru/u/rutube/videos/
+            expect: playlist
+          - name: Medal.tv clip
+            slug: medal-tv-clip
+            url: https://medal.tv/clips/57707064/d1337Q2bcAOC
+            expect: video
           - name: Jamendo track
             slug: jamendo-track
             url: https://www.jamendo.com/track/1297671

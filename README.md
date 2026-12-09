@@ -76,6 +76,8 @@ read many sites. We only claim support for the ones we test on every release:
 | **Wikimedia Commons** | File pages with video or audio                                                          |
 | **media.ccc.de**      | Single conference talks                                                                 |
 | **Jamendo**           | Single tracks, saved as audio                                                           |
+| **Rutube**            | Videos and channel video pages                                                          |
+| **Medal.tv**          | Single clips                                                                            |
 
 Other yt-dlp sites often work: paste the link and try. They are not covered by our tests,
 and site-specific extras such as chapters, subtitles or SponsorBlock only apply where the

@@ -6,6 +6,14 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.15.0] - 2026-12-09
+
+### Added
+
+- Rutube is a tested site for single videos and public channel pages.
+- Medal.tv is a tested site for single clips. Profile pages are not supported
+  by the pinned extractor, so collections are not claimed.
+
 ## [0.14.0] - 2026-12-09
 
 ### Added

@@ -427,6 +427,24 @@ platform entries signed by `1bf616b33a99454a` and 7 matching checksums. Only
 the cookie probe changed, so this release re-ran the package and manifest
 checks rather than another install rehearsal.
 
+Result recorded for 0.15.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
+Rutube `https://rutube.ru/video/44aa4994303068b6acb0f8be6cdee8f8` returned
+`_type: "video"` with 12 formats, and the app's video path produced a
+120,915,289-byte H.264/AAC file at 640x360 with a duration of 1842.48 s. The
+public channel page `https://rutube.ru/u/rutube/videos/` returned a 173-entry
+playlist with titles and page URLs. A missing video ID returns `HTTP Error
+404`, which the Download Doctor classifies as unavailable. Medal.tv
+`https://medal.tv/clips/57707064/d1337Q2bcAOC` returned `_type: "video"` with
+one format and downloaded as a 65,787,253-byte H.264/AAC file at 1280x720 with
+a duration of 32.85 s. A missing clip returns `HTTP Error 404`, classified as
+unavailable. Medal.tv profile pages are unsupported by the pinned extractor,
+so collections are not claimed.
+
+Candidates rejected in the same round: OK.ru downloads but a missing video
+returns `Unable to extract player`, which has no readable diagnosis. Audiomack
+fails inside the pinned extractor with a JSON parse error, and Spreaker
+episodes return a direct audio URL with no format list.
+
 Result recorded for 0.14.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
 YouTube playlist
 `https://www.youtube.com/playlist?list=PL2aBZuCeDwlS_2sGfYSvcoJZLRG069i-H`
