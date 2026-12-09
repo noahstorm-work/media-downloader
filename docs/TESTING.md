@@ -427,6 +427,19 @@ platform entries signed by `1bf616b33a99454a` and 7 matching checksums. Only
 the cookie probe changed, so this release re-ran the package and manifest
 checks rather than another install rehearsal.
 
+Result recorded for 0.12.0 (Windows): release run
+[48279548692](https://github.com/noahstorm-work/media-downloader/actions/runs/48279548692)
+re-ran the checks on the v0.12.0 tag, built Windows, macOS (Apple Silicon and
+Intel) and Linux, and passed the installer smoke gate. The draft held all 18
+expected assets. After publishing, `pnpm verify:release --tag v0.12.0`
+reported 11 platform entries signed by `1bf616b33a99454a` and 7 matching
+checksums. A canary dispatch against the same commit
+([48278942824](https://github.com/noahstorm-work/media-downloader/actions/runs/48278942824))
+passed every row. The new Rumble row reported an `HTTP Error 403` from the
+runner and is recorded as inconclusive: the site serves the same URL to a
+residential connection, so the 403 is a datacenter refusal, not a broken
+extractor. Only that row treats a 403 this way.
+
 Result recorded for 0.11.0 (Windows): release run
 [48079667640](https://github.com/noahstorm-work/media-downloader/actions/runs/48079667640)
 re-ran the checks on the v0.11.0 tag, built Windows, macOS (Apple Silicon and
