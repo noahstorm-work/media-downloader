@@ -6,6 +6,21 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.16.0] - 2026-12-09
+
+### Added
+
+- Loom share pages are a tested site. The probe now uses exactly the app's
+  default MP4 selector, so the earlier Loom rejection (which blamed the app
+  for a narrower probe selector) is corrected.
+- VK is a tested site for single videos. Channel pages fail inside the pinned
+  extractor, so collections are not claimed.
+
+### Fixed
+
+- A missing Loom recording reports `No video formats found!`, which the
+  Download Doctor now classifies as unavailable instead of an unknown error.
+
 ## [0.15.0] - 2026-12-09
 
 ### Added

@@ -477,16 +477,47 @@ unavailable. The conference page `https://media.ccc.de/c/jh26congress`
 enumerated 13 entries with page URLs, but none carried a title, so playlists
 are not claimed.
 
-Candidates rejected in the same round: Loom share pages return
-HLS video-only and audio-only formats, and the app's MP4 selector cannot merge
-them, so the download check fails with `Requested format is not available`.
-Acast episode pages return a direct audio URL with no format list, which the
+Candidates rejected in the same round: Loom share pages were rejected here
+because the probe's then-narrower selector (`bv*[ext=mp4]+ba[ext=m4a]`) could
+not merge their HLS video-only and audio-only streams. That was a probe bug,
+not an app limitation: the app's own MP4 selector merges them. See the 0.16.0
+entry below. Acast episode pages return a direct audio URL with no format list, which the
 probe cannot check. Buzzsprout episodes expose a single MP3 with embedded
 cover art, which the app treats as video rather than audio. Dailymotion
 channel pages and Bandcamp artist pages enumerate entries whose titles fall
 back to the slug, so those collections are not claimed. archive.org
 collection pages fail inside the pinned extractor with `opening play-av tag
 not found`.
+
+Result recorded for 0.16.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
+Loom `https://loom.com/share/f5c75bc9f08d46edbaf944e45ff27a1c` returned
+`_type: "video"` with four HLS formats, and the app's video path produced a
+110,151,933-byte H.264/AAC file at 1152x720 with a duration of 298.87 s. A
+missing share ID returns `No video formats found!`, which the Download Doctor
+now classifies as unavailable. The probe's video selector is now asserted
+identical to the app's default MP4 selector in `ytdlp.rs`, which is what
+exposed the earlier false rejection. VK
+`https://vk.com/video-229231756_456239094` returned `_type: "video"` with 34
+formats and downloaded as a 163,328,761-byte H.264/AAC file at 1920x1080 with a
+duration of 174.10 s. A deleted video returns `This video has been deleted and
+is no longer available`, classified as unavailable. VK channel pages fail
+inside the pinned extractor with `Unable to extract cursor data`, so
+collections are not claimed.
+
+Candidates rejected in the same round: Coub metadata returns four formats but
+the download does not produce a playable file. BitChute was not pursued
+because its public catalogue is not a suitable canary.
+
+Result recorded for 0.15.0 (Windows): release run
+[48300394935](https://github.com/noahstorm-work/media-downloader/actions/runs/48300394935)
+re-ran the checks on the v0.15.0 tag, built Windows, macOS (Apple Silicon and
+Intel) and Linux, and passed the installer smoke gate. The draft held all 18
+expected assets. After publishing, `pnpm verify:release --tag v0.15.0`
+reported 11 platform entries signed by `1bf616b33a99454a` and 7 matching
+checksums. The canary dispatch
+([48300139141](https://github.com/noahstorm-work/media-downloader/actions/runs/48300139141))
+passed every row, including the new Rutube video, Rutube channel and Medal.tv
+clip rows.
 
 Result recorded for 0.14.0 (Windows): release run
 [48295636575](https://github.com/noahstorm-work/media-downloader/actions/runs/48295636575)

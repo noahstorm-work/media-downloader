@@ -18,7 +18,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const VIDEO_SELECTOR = "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b";
+// Mirror video_selector("best", Some("mp4"), None, None) in ytdlp.rs: prefer
+// H.264/AAC, then merge any video and audio, then take the best combined file.
+export const VIDEO_SELECTOR = "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/bv*+ba/b";
 // Keep this in step with the audio branch in src-tauri/src/engine/ytdlp.rs:
 // lossy outputs must not pull a lossless source only to re-encode it.
 export const AUDIO_SELECTOR =
@@ -27,7 +29,7 @@ export const AUDIO_SELECTOR =
 const BLOCKED =
   /sign in|log ?in|private|not available in your country|geo-restricted|geo restricted|rate limit|too many requests|429|timed out|connection reset|temporary failure|ip address is blocked/i;
 const UNAVAILABLE =
-  /video unavailable|video is unavailable|not found|track not found|no longer available|http error 40[34]|http error 410|does not exist|list index out of range/i;
+  /video unavailable|video is unavailable|not found|track not found|no longer available|http error 40[34]|http error 410|does not exist|list index out of range|no video formats found/i;
 // The Download Doctor also translates "Unsupported URL" into an actionable
 // card, which is what a deleted Odysee claim returns.
 const UNSUPPORTED =

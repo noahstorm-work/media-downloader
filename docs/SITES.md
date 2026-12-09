@@ -55,6 +55,8 @@ stream, chapters or SponsorBlock data.
 | Rutube                | `https://rutube.ru/video/44aa4994303068b6acb0f8be6cdee8f8`                                                    | One video with formats |
 | Rutube channel        | `https://rutube.ru/u/rutube/videos/`                                                                          | Playlist with entries  |
 | Medal.tv              | `https://medal.tv/clips/57707064/d1337Q2bcAOC`                                                                | One video with formats |
+| Loom                  | `https://loom.com/share/f5c75bc9f08d46edbaf944e45ff27a1c`                                                     | One video with formats |
+| VK                    | `https://vk.com/video-229231756_456239094`                                                                    | One video with formats |
 
 Twitch support covers clips and past broadcasts; live streams have no end,
 so they are not queued. Kick support covers clips and channel clip listings;
@@ -77,7 +79,9 @@ single-video row. Jamendo is tested through single tracks; album pages
 enumerate one entry without a title, so albums are not claimed. Rutube is
 tested through a single video and a public channel page. Medal.tv is tested
 through single clips; profile pages are not supported by the pinned
-extractor, so collections are not claimed.
+extractor, so collections are not claimed. Loom is tested through share
+pages. VK is tested through single videos; channel pages fail inside the
+pinned extractor, so collections are not claimed.
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,
@@ -136,6 +140,12 @@ CDN link that expires.
 5. If the site needs special handling (audio-only pages, page URLs instead of
    media URLs), add a test instead of a site-specific branch where possible.
 6. Update `README.md` only after the canary has passed once.
+
+The probe's video selector must stay byte-identical to `video_selector()` in
+`src-tauri/src/engine/ytdlp.rs`; `tests/scripts/probe-site.test.mjs` asserts
+this. A mismatch once produced a false Loom rejection, because the probe's
+narrower selector could not merge HLS video-only and audio-only streams that
+the app merges without trouble.
 
 Site extractors live upstream in yt-dlp. When a site breaks, the first fix is
 usually a newer yt-dlp build, not a change in this repository. The app's

@@ -97,7 +97,8 @@ export function diagnose(rawLog: string): Diagnosis | null {
     lower.includes("clip not found") ||
     lower.includes("no longer available") ||
     lower.includes("http error 404") ||
-    lower.includes("list index out of range")
+    lower.includes("list index out of range") ||
+    lower.includes("no video formats found")
   ) {
     return { code: "unavailable", actions: ["openInBrowser", "openSettings"] };
   }

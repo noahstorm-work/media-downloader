@@ -92,6 +92,11 @@ describe("diagnose", () => {
     expect(
       diagnose("ERROR: [jamendo] 999999999: list index out of range")?.code,
     ).toBe("unavailable");
+    expect(
+      diagnose(
+        "ERROR: [loom] 00000000000000000000000000000000: No video formats found!",
+      )?.code,
+    ).toBe("unavailable");
   });
 
   it("detects a video that is blocked in the user s country", () => {

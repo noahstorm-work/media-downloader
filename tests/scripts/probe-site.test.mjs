@@ -131,6 +131,10 @@ describe("classifyFailure", () => {
       "unavailable",
     );
     assert.equal(
+      classifyFailure("ERROR: [loom] abc: No video formats found!"),
+      "unavailable",
+    );
+    assert.equal(
       classifyFailure(
         "ERROR: Unsupported URL: https://odysee.com/@Odysee:8/deleted-video:3",
       ),
@@ -279,8 +283,7 @@ describe("selectors", () => {
     );
   });
 
-  it("keeps the video probe compatible with the default MP4 path", () => {
-    assert.match(VIDEO_SELECTOR, /ext=mp4/);
-    assert.match(VIDEO_SELECTOR, /b\[ext=mp4\]\/b/);
+  it("keeps the video probe in step with the default MP4 path", () => {
+    assert.equal(VIDEO_SELECTOR, "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/bv*+ba/b");
   });
 });

@@ -224,6 +224,14 @@ jobs:
             slug: medal-tv-clip
             url: https://medal.tv/clips/57707064/d1337Q2bcAOC
             expect: video
+          - name: Loom share
+            slug: loom-share
+            url: https://loom.com/share/f5c75bc9f08d46edbaf944e45ff27a1c
+            expect: video
+          - name: VK video
+            slug: vk-video
+            url: https://vk.com/video-229231756_456239094
+            expect: video
           - name: Jamendo track
             slug: jamendo-track
             url: https://www.jamendo.com/track/1297671
