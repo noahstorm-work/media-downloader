@@ -199,6 +199,7 @@ jobs:
             slug: rumble-video
             url: https://rumble.com/v6vkenl-funny-video-funny-videos-new-funny-video-tiktok-funny-video-bangla-funny-vi.html
             expect: video
+            refusal: 403
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -214,6 +215,7 @@ jobs:
         env:
           URL: ${{ matrix.url }}
           EXPECT: ${{ matrix.expect }}
+          ALLOW_403: ${{ matrix.refusal }}
         run: |
           binary=src-tauri/binaries/yt-dlp-x86_64-unknown-linux-gnu
           chmod +x "$binary"
@@ -234,7 +236,16 @@ jobs:
           fi
 
           cat /tmp/site.err
-          if grep -qiE "sign in|log ?in|private|not available in your country|geo-restricted|geo restricted|rate limit|too many requests|429|http error 403|403: forbidden|timed out|connection reset|temporary failure|ip address is blocked" /tmp/site.err; then
+          blocked=0
+          if grep -qiE "sign in|log ?in|private|not available in your country|geo-restricted|geo restricted|rate limit|too many requests|429|timed out|connection reset|temporary failure|ip address is blocked" /tmp/site.err; then
+            blocked=1
+          fi
+          # Only rows that opt in treat a 403 as a runner refusal. Elsewhere a
+          # 403 can mean the extractor lost its token, which is a real failure.
+          if [ "$ALLOW_403" = "403" ] && grep -qiE "http error 403|403: forbidden" /tmp/site.err; then
+            blocked=1
+          fi
+          if [ "$blocked" = "1" ]; then
             echo "result=blocked" >> "$GITHUB_OUTPUT"
             echo "::warning title=Canary inconclusive::The site refused this runner; extraction was not verified."
             exit 0

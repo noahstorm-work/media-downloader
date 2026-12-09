@@ -65,7 +65,8 @@ not claimed.
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,
 not as a failed extractor. Other sites in the canary treat a sign-in wall,
-rate limit, network timeout or HTTP 403 refusal the same way, so the issue
+rate limit or network timeout the same way; Rumble's row also treats an HTTP
+403 as inconclusive because the site refuses the datacenter IP. The issue
 only opens when the extractor itself stops returning usable metadata.
 
 ## What is not supported

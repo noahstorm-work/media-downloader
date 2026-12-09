@@ -116,8 +116,9 @@ can take 30–60 seconds on a cold network; that is the extractor, not a hang.
 Entries must carry a page URL, not a signed media URL that expires.
 
 The canary records a site's sign-in wall, rate limit, network timeout or IP
-address block, or an HTTP 403 refusal, as inconclusive instead of opening
-an issue. Only a successful
+address block as inconclusive instead of opening an issue. The Rumble row
+also treats an HTTP 403 as inconclusive because the site blocks the
+datacenter IP; other rows still fail on a 403. Only a successful
 request with missing metadata is a broken extractor.
 
 `pnpm probe:site <url> --expect video --download` runs the same checks with
