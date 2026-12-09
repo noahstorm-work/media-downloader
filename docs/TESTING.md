@@ -470,6 +470,18 @@ back to the slug, so those collections are not claimed. archive.org
 collection pages fail inside the pinned extractor with `opening play-av tag
 not found`.
 
+Result recorded for 0.14.0 (Windows): release run
+[48295636575](https://github.com/noahstorm-work/media-downloader/actions/runs/48295636575)
+re-ran the checks on the v0.14.0 tag, built Windows, macOS (Apple Silicon and
+Intel) and Linux, and passed the installer smoke gate. The draft held all 18
+expected assets. After publishing, `pnpm verify:release --tag v0.14.0`
+reported 11 platform entries signed by `1bf616b33a99454a` and 7 matching
+checksums. A canary dispatch against the same commit
+([48295336094](https://github.com/noahstorm-work/media-downloader/actions/runs/48295336094))
+passed every row. The new Jamendo and SoundCloud profile rows extracted
+normally; the YouTube playlist row was inconclusive for the usual cloud-IP
+login wall.
+
 Result recorded for 0.13.0 (Windows): release run
 [48290284433](https://github.com/noahstorm-work/media-downloader/actions/runs/48290284433)
 re-ran the checks on the v0.13.0 tag, built Windows, macOS (Apple Silicon and
