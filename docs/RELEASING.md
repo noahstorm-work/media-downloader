@@ -154,6 +154,13 @@ failure: rerun the failed jobs and confirm the job actually starts. Never
 publish while that platform is missing; `finalize` refuses a manifest without
 it, and the draft should hold all 18 assets.
 
+The macOS installer check runs inside the build job through
+`scripts/smoke-macos.sh`, on the runner that just built the bundles, so a
+starved arm64 runner costs one queue wait instead of two. The release
+workflow's `smoke` job therefore checks Windows and Linux only;
+`.github/workflows/installers.yml` still checks every platform on demand,
+including macOS.
+
 `checks / e2e` can fail before it runs a single test when Playwright's browser
 download exits 100 (`Failed to install browsers`). That is a network failure
 in the runner, so rerun the job; a real test failure reports the spec and the

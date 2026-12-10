@@ -12,6 +12,13 @@ on:
         description: Release tag whose installers should be tested
         required: true
         type: string
+      # The release workflow already checks the macOS bundles on the build
+      # runner, so it skips the extra arm64 queue.
+      skip_macos:
+        description: Skip the macOS job because the build job checked it
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   # Draft releases are only visible with push access, and the release workflow
@@ -155,6 +162,7 @@ jobs:
           }
 
   macos:
+    if: ${{ inputs.skip_macos != true }}
     strategy:
       fail-fast: false
       matrix:
@@ -171,6 +179,8 @@ jobs:
       ASSET: ${{ matrix.asset }}
       ARCH: ${{ matrix.arch }}
     steps:
+      - uses: actions/checkout@v5
+
       - name: Download the disk image and updater archive
         run: |
           mkdir dist
@@ -179,41 +189,13 @@ jobs:
             --pattern "*${ASSET}.app.tar.gz" \
             --dir dist
 
-      - name: Mount the dmg and check the app
+      - name: Check the disk image and updater archive
         run: |
-          set -euo pipefail
-          expected="${TAG#v}"
-          dmg=$(find dist -name "*.dmg" -print -quit)
-          mount=$(mktemp -d)
-          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
-          trap 'hdiutil detach "$mount" -quiet || true' EXIT
-          app=$(find "$mount" -maxdepth 1 -name "*.app" -print -quit)
-          if [ -z "$app" ]; then
-            echo "The dmg did not contain an app bundle"
-            exit 1
-          fi
-          version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" \
-            "$app/Contents/Info.plist")
-          test "$version" = "$expected"
-          binary=$(find "$app/Contents/MacOS" -maxdepth 1 -type f -perm -111 | head -1)
-          file "$binary" | grep -q "$ARCH"
-          hdiutil detach "$mount" -quiet
-          trap - EXIT
-
-      - name: Extract the updater archive and check the app
-        run: |
-          set -euo pipefail
-          expected="${TAG#v}"
-          mkdir updater
-          tar -xzf dist/*.app.tar.gz -C updater
-          app=$(find updater -maxdepth 1 -name "*.app" -print -quit)
-          if [ -z "$app" ]; then
-            echo "The updater archive did not contain an app bundle"
-            exit 1
-          fi
-          version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" \
-            "$app/Contents/Info.plist")
-          test "$version" = "$expected"
+          bash scripts/smoke-macos.sh \
+            --dmg "$(find dist -name '*.dmg' -print -quit)" \
+            --updater "$(find dist -name '*.app.tar.gz' -print -quit)" \
+            --version "${TAG#v}" \
+            --arch "$ARCH"
 
   linux:
     runs-on: ubuntu-22.04

@@ -44,6 +44,7 @@ jobs:
             ytdlp_target: "aarch64-apple-darwin"
             rust_targets: "aarch64-apple-darwin"
             bundle_dir: src-tauri/target/aarch64-apple-darwin/release/bundle
+            arch: arm64
           # macos-latest is Apple Silicon. Build Intel natively on the x64
           # runner instead of cross-compiling inside the arm64 queue.
           - key: macos-intel
@@ -53,6 +54,7 @@ jobs:
             ytdlp_target: ""
             rust_targets: ""
             bundle_dir: src-tauri/target/release/bundle
+            arch: x86_64
           - key: linux
             platform: ubuntu-22.04
             args: "--config src-tauri/tauri.updater.conf.json"
@@ -124,6 +126,28 @@ jobs:
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }}
 
+      # Check the macOS installers here, on the runner that just built them:
+      # arm64 runners are scarce, and a second job would queue for one again.
+      # installers.yml keeps the same check for on-demand smoke tests.
+      - name: Check the macOS installer
+        if: ${{ matrix.key == 'macos-arm' || matrix.key == 'macos-intel' }}
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          dmg=$(find "${{ matrix.bundle_dir }}/dmg" -maxdepth 1 -name "*.dmg" -print -quit)
+          updater=$(find "${{ matrix.bundle_dir }}/macos" -maxdepth 1 -name "*.app.tar.gz" -print -quit)
+          if [ -z "$dmg" ] || [ -z "$updater" ]; then
+            echo "The macOS bundle did not produce a dmg and updater archive"
+            exit 1
+          fi
+          bash scripts/smoke-macos.sh \
+            --dmg "$dmg" \
+            --updater "$updater" \
+            --version "${TAG#v}" \
+            --arch "${{ matrix.arch }}"
+
       # Provenance lets anyone verify an installer came from this repository.
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
@@ -161,6 +185,7 @@ jobs:
     uses: ./.github/workflows/installers.yml
     with:
       tag: ${{ inputs.tag || github.ref_name }}
+      skip_macos: true
 
   finalize:
     needs: [build, smoke]
