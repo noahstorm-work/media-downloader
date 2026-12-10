@@ -1477,10 +1477,7 @@ mod tests {
             .find(|w| w[0] == "-f")
             .map(|w| w[1].clone())
             .expect("format selector");
-        assert_eq!(
-            selector,
-            "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/bv*+ba/b"
-        );
+        assert_eq!(selector, "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/bv*+ba/b");
 
         let mut mkv = video_format();
         mkv.container = Some("mkv".into());
