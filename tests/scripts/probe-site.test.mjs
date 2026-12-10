@@ -17,6 +17,8 @@ import {
   normalizeUrl,
   pickVideoStream,
   renderEvidence,
+  readableSlugTitle,
+  slugLooksLikeId,
   slugify,
   titleFromUrl,
 } from "../../scripts/probe-site.mjs";
@@ -137,6 +139,49 @@ describe("entry titles match the app", () => {
     );
     assert.equal(entryUrl({ id: "290" }), null);
   });
+
+  it("treats an id-shaped slug as missing, not readable", () => {
+    const meta = describeMetadata({
+      _type: "playlist",
+      entries: [
+        { url: "https://www.dailymotion.com/video/x7tgad0" },
+        { url: "https://www.nicovideo.jp/watch/sm9" },
+        { url: "https://soundcloud.com/forss/city-ports" },
+      ],
+    });
+    assert.equal(meta.slugEntryTitles, 1);
+    assert.equal(meta.missingEntryTitles, 2);
+  });
+});
+
+describe("slugLooksLikeId", () => {
+  it("separates title slugs from extractor ids", () => {
+    assert.equal(slugLooksLikeId("city-ports"), false);
+    assert.equal(slugLooksLikeId("tim_urban_mind"), false);
+    assert.equal(slugLooksLikeId("two.m3u8"), false);
+    assert.equal(slugLooksLikeId("beans"), false);
+    assert.equal(slugLooksLikeId("x7tgad0"), true);
+    assert.equal(slugLooksLikeId("sm9"), true);
+    assert.equal(slugLooksLikeId("dQw4w9WgXcQ"), true);
+    assert.equal(slugLooksLikeId(""), true);
+  });
+
+  it("judges the slug the app would print", () => {
+    assert.equal(
+      readableSlugTitle("https://www.dailymotion.com/video/x7tgad0"),
+      false,
+    );
+    assert.equal(
+      readableSlugTitle("https://www.nicovideo.jp/watch/sm9"),
+      false,
+    );
+    assert.equal(
+      readableSlugTitle(
+        "https://www.ted.com/talks/tim_urban_inside_the_mind_of_a_master",
+      ),
+      true,
+    );
+  });
 });
 
 describe("namingCheck", () => {
@@ -169,7 +214,7 @@ describe("namingCheck", () => {
       slugEntryTitles: 5,
     });
     assert.equal(check.ok, false);
-    assert.match(check.detail, /6 would show the id/);
+    assert.match(check.detail, /6 would show an id/);
   });
 });
 

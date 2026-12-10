@@ -133,6 +133,13 @@ export function entryUrl(entry) {
     : null;
 }
 
+/** The last path segment of a page URL, which is what names an entry. */
+export function slugOf(url) {
+  if (!url) return "";
+  const page = String(url).split(/[?#]/)[0].replace(/[/]+$/, "");
+  return page.split("/").pop() || "";
+}
+
 /**
  * Mirror of title_from_url() in ytdlp.rs. Flat listings from some extractors
  * carry no per-entry title, so the app names those entries from the page slug;
@@ -140,14 +147,32 @@ export function entryUrl(entry) {
  * displays correctly.
  */
 export function titleFromUrl(url) {
-  if (!url) return null;
-  const page = String(url).split(/[?#]/)[0].replace(/\/+$/, "");
-  const slug = page.split("/").pop() || "";
-  if (!slug || slug === "watch" || /^\d+$/.test(slug)) return null;
+  const slug = slugOf(url);
+  if (!slug || slug === "watch" || /^[0-9]+$/.test(slug)) return null;
   const words = slug.replace(/[_-]/g, " ").trim();
   if (!words) return null;
   const [first, ...rest] = [...words];
   return first.toUpperCase() + rest.join("");
+}
+
+/**
+ * A single-token slug with digits or capitals reads as an extractor id, not a
+ * name: "x7tgad0", "sm9", "dQw4w9WgXcQ". Title slugs separate words with "-" or
+ * "_" and media filenames carry a dot, so those stay readable. The check is
+ * deliberately conservative: a false positive only keeps a collection out of
+ * the support table, while a false negative promises a queue nobody can read.
+ */
+export function slugLooksLikeId(slug) {
+  if (!slug || slug === "watch") return true;
+  if (/[._-]/.test(slug)) return false;
+  return /[0-9A-Z]/.test(slug);
+}
+
+/** Whether the app's page-slug fallback produces a name and not an id. */
+export function readableSlugTitle(url) {
+  const slug = slugOf(url);
+  if (!slug || slug === "watch" || /^[0-9]+$/.test(slug)) return false;
+  return !slugLooksLikeId(slug);
 }
 
 /** Turn `--dump-single-json` output into the facts a support claim needs. */
@@ -156,10 +181,12 @@ export function describeMetadata(json) {
   const entries = Array.isArray(json.entries) ? json.entries : [];
   const entryUrls = entries.map((entry) => entryUrl(entry) || "");
   // Mirrors parse_playlist() in ytdlp.rs: an entry without a title is named
-  // from its page slug, and only an entry with neither keeps its bare id.
+  // from its page slug. A slug that is really an extractor id (Dailymotion's
+  // "x7tgad0", Niconico's "sm9") gives the queue an id-shaped name, which is
+  // no better than a bare id, so it counts as missing.
   const slugFallbacks = entries.map(
     (entry, index) =>
-      !hasEntryTitle(entry) && Boolean(titleFromUrl(entryUrls[index])),
+      !hasEntryTitle(entry) && readableSlugTitle(entryUrls[index]),
   );
   return {
     type: json._type || "unknown",
@@ -193,16 +220,18 @@ export function classifyFailure(stderr) {
 }
 
 /**
- * The queue names an entry from its title, then from the page slug, then from
- * the extractor id, so only the last case is unreadable. A long tail of ids
- * (TikTok lists a couple of pinned posts that way) is normal extractor
- * behaviour; a collection where most entries show an id is not a usable queue.
+ * The queue names an entry from its title, then from a readable page slug, then
+ * from the extractor id. "Readable" excludes id-shaped slugs: the app would
+ * print "X7tgad0" for a Dailymotion entry, which is an id with a capital
+ * letter, not a name. A long tail of id-named entries (TikTok lists a couple of
+ * pinned posts that way) is normal extractor behaviour; a collection where most
+ * entries have no name is not a usable queue.
  */
 export function namingCheck(label, meta) {
   const bare = meta.missingEntryTitles;
   const mostlyBare = meta.entryCount > 0 && bare > meta.entryCount / 2;
   const parts = [];
-  if (bare) parts.push(`${bare} would show the id`);
+  if (bare) parts.push(`${bare} would show an id, not a name`);
   if (meta.slugEntryTitles) {
     parts.push(`${meta.slugEntryTitles} use the page slug, as the app does`);
   }

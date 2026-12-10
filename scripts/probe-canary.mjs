@@ -44,6 +44,17 @@ function parseArgs(argv) {
   return options;
 }
 
+/** A dropped connection or DNS failure says nothing about the extractor. */
+export function isTransportFailure(output) {
+  return /Connection aborted|RemoteDisconnected|Remote end closed connection|Connection reset|timed out|Temporary failure in name resolution|Name or service not known|getaddrinfo|ECONNRESET|ETIMEDOUT/i.test(
+    String(output || ""),
+  );
+}
+
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 function main() {
   const options = parseArgs(process.argv);
   const rows = parseRows(fs.readFileSync(workflow, "utf8")).filter(
@@ -55,23 +66,39 @@ function main() {
   const inconclusive = [];
   for (const row of rows) {
     const started = Date.now();
-    const run = spawnSync(
-      process.execPath,
-      [
-        path.join(repoRoot, "scripts/probe-site.mjs"),
-        row.url,
-        "--expect",
-        row.expect,
-        "--timeout",
-        options.timeout,
-      ],
-      { cwd: repoRoot, encoding: "utf8", timeout: 600_000 },
-    );
-    const output = `${run.stdout || ""}${run.stderr || ""}`;
+    let attempt = 0;
+    let run;
+    let output = "";
+    // A dropped connection is the route, not a broken extractor. Retry once so
+    // the gate does not fail on a network blip; a real failure repeats.
+    do {
+      attempt += 1;
+      run = spawnSync(
+        process.execPath,
+        [
+          path.join(repoRoot, "scripts/probe-site.mjs"),
+          row.url,
+          "--expect",
+          row.expect,
+          "--timeout",
+          options.timeout,
+        ],
+        { cwd: repoRoot, encoding: "utf8", timeout: 600_000 },
+      );
+      output = `${run.stdout || ""}${run.stderr || ""}`;
+      if (run.status === 0 || !isTransportFailure(output)) break;
+      if (attempt < 2) {
+        console.log(`RETRY ${row.slug} transport error, attempt ${attempt}`);
+        sleep(5_000);
+      }
+    } while (attempt < 2);
     const seconds = Math.round((Date.now() - started) / 1000);
     const refused = row.refusal === "403" && /HTTP Error 403/i.test(output);
     if (run.status === 0) {
-      console.log(`PASS  ${row.slug} (${row.expect}) ${seconds}s`);
+      console.log(
+        `PASS  ${row.slug} (${row.expect}) ${seconds}s` +
+          (attempt > 1 ? ` after ${attempt} attempts` : ""),
+      );
     } else if (refused) {
       inconclusive.push(row.slug);
       console.log(`SKIP  ${row.slug} treated a 403 as a refusal ${seconds}s`);

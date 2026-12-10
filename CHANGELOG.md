@@ -6,6 +6,22 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [Unreleased]
+
+### Added
+
+- ARTE and 9GAG are tested sites for single videos. ARTE playlists are not
+  claimed: every entry carries the same page slug and no title, so the queue
+  would repeat one name. 9GAG covers animated posts; a static post reports
+  that the link has no video.
+
+### Fixed
+
+- `pnpm probe:site` treated an id-shaped page slug (`x7tgad0`, `sm9`) as a
+  readable entry name, so a collection of ids could pass. Only slugs that read
+  as words count now, which keeps Dailymotion channel pages out of the support
+  table.
+
 ## [0.18.0] - 2026-12-10
 
 ### Added

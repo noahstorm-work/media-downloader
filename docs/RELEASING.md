@@ -74,7 +74,8 @@ pnpm probe:canary
 
 It reads every row from `.github/workflows/canary.yml`, runs
 `scripts/probe-site.mjs` against it, and exits non-zero on the first row that
-fails. `MD_ENGINE_DIR` selects the engine folder; without it the probe uses
+fails. A dropped connection is retried once first: that is the route, not the
+extractor. `MD_ENGINE_DIR` selects the engine folder; without it the probe uses
 `src-tauri/binaries`.
 
 The local canary sweep is not optional for a release that changes the pinned

@@ -240,6 +240,14 @@ jobs:
             slug: niconico-video
             url: https://www.nicovideo.jp/watch/sm9
             expect: video
+          - name: ARTE video
+            slug: arte-video
+            url: https://www.arte.tv/en/videos/127616-000-A/arte-reportage/
+            expect: video
+          - name: 9GAG video
+            slug: 9gag-video
+            url: https://9gag.com/gag/ae5Ag7B
+            expect: video
           - name: Jamendo track
             slug: jamendo-track
             url: https://www.jamendo.com/track/1297671

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { parseRows } from "../../scripts/probe-canary.mjs";
+import { isTransportFailure, parseRows } from "../../scripts/probe-canary.mjs";
 
 describe("parseRows", () => {
   it("reads name, slug, url, expect and the optional refusal", () => {
@@ -45,5 +45,18 @@ describe("parseRows", () => {
     assert.equal(rows.length, names.length);
     assert.ok(rows.every((row) => row.url.startsWith("https://")));
     assert.ok(rows.every((row) => ["video", "playlist"].includes(row.expect)));
+  });
+});
+
+describe("isTransportFailure", () => {
+  it("recognises dropped connections but not metadata failures", () => {
+    assert.equal(
+      isTransportFailure("RemoteDisconnected: Remote end closed connection"),
+      true,
+    );
+    assert.equal(isTransportFailure("Connection aborted."), true);
+    assert.equal(isTransportFailure("HTTP Error 403: Forbidden"), false);
+    assert.equal(isTransportFailure("ERROR: Unsupported URL"), false);
+    assert.equal(isTransportFailure(""), false);
   });
 });

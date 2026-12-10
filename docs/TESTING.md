@@ -74,29 +74,10 @@ download. The nightly canary runs the metadata half against the pinned yt-dlp;
 before a release, also queue and finish one item from each site through the
 app.
 
-| Site                  | Test URL                                                                                                      | Expected               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| YouTube               | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                                                                 | One video with formats |
-| SoundCloud            | `https://soundcloud.com/forss/flickermood`                                                                    | One audio-only track   |
-| SoundCloud set        | `https://soundcloud.com/forss/sets/soulhack`                                                                  | Playlist with entries  |
-| archive.org           | `https://archive.org/details/Popeye_forPresident`                                                             | One video item         |
-| Dailymotion           | `https://www.dailymotion.com/video/x7tgad0`                                                                   | One video with formats |
-| Bandcamp              | `https://disasterpeace.bandcamp.com/track/adventure`                                                          | One audio track        |
-| Bandcamp album        | `https://disasterpeace.bandcamp.com/album/fez-ost`                                                            | Playlist with entries  |
-| Mixcloud              | `https://www.mixcloud.com/residentadvisor/ra927-sugar-free/`                                                  | One audio show         |
-| Mixcloud profile      | `https://www.mixcloud.com/mixcloud/`                                                                          | Playlist with entries  |
-| TikTok                | `https://www.tiktok.com/@tiktok/video/7714103616696667423`                                                    | One video with formats |
-| TikTok profile        | `https://www.tiktok.com/@tiktok`                                                                              | Playlist with entries  |
-| PeerTube              | `https://framatube.org/w/nS7xD7SW337zjTTqq14FPq`                                                              | One video with formats |
-| PeerTube playlist     | `https://framatube.org/w/p/2d3e1c78-91ea-445c-a70c-a4cf9ff2b578`                                              | Playlist with entries  |
-| Twitch clip           | `https://www.twitch.tv/riotgames/clip/MoralSuspiciousDeerShazBotstix-g0Eo77I1tPOwBW-i`                        | One video with formats |
-| Twitch channel videos | `https://www.twitch.tv/riotgames/videos`                                                                      | Playlist with entries  |
-| Streamable            | `https://streamable.com/moo`                                                                                  | One video with formats |
-| Kick clips            | `https://kick.com/xqc/clips`                                                                                  | Playlist with entries  |
-| TED                   | `https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity`                                       | One video with formats |
-| Odysee                | `https://odysee.com/FutureofOdyseeVideo:05dbe782f1d8588251b80365610eda80920d8278`                             | One video with formats |
-| Odysee channel        | `https://odysee.com/@Odysee:8`                                                                                | Playlist with entries  |
-| Rumble                | `https://rumble.com/v6vkenl-funny-video-funny-videos-new-funny-video-tiktok-funny-video-bangla-funny-vi.html` | One video with formats |
+The test URLs and expected shapes live in [SITES.md](SITES.md) and in the
+`sites` matrix of `.github/workflows/canary.yml`, which the nightly job and
+`pnpm probe:canary` both read. This page used to duplicate the list; it went
+stale while the real one was updated, so it now points at them instead.
 
 Use the bundled binary so the check matches what users run:
 

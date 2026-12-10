@@ -59,6 +59,8 @@ stream, chapters or SponsorBlock data.
 | Loom                  | `https://loom.com/share/f5c75bc9f08d46edbaf944e45ff27a1c`                                                     | One video with formats |
 | VK                    | `https://vk.com/video-229231756_456239094`                                                                    | One video with formats |
 | Niconico              | `https://www.nicovideo.jp/watch/sm9`                                                                          | One video with formats |
+| ARTE                  | `https://www.arte.tv/en/videos/127616-000-A/arte-reportage/`                                                  | One video with formats |
+| 9GAG                  | `https://9gag.com/gag/ae5Ag7B`                                                                                | One video with formats |
 
 Twitch support covers clips and past broadcasts; live streams have no end,
 so they are not queued. Kick support covers clips and channel clip listings;
@@ -88,6 +90,11 @@ extractor, so collections are not claimed. Loom is tested through share
 pages. VK is tested through single videos; channel pages fail inside the
 pinned extractor, so collections are not claimed. Niconico is tested through
 single videos; series and playlist pages are not claimed.
+ARTE is tested through single videos; programme playlists list entries with
+no titles and the same page slug, so the queue would repeat one name and
+playlists are not claimed. 9GAG is tested through animated posts; a static
+post reports that the link has no video. Dailymotion channels name entries by
+extractor id (`x7tgad0`), so only single videos are claimed.
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,
@@ -134,11 +141,12 @@ Then download the same URL through the app and confirm the queue completes.
 For playlists, check that each queued entry points at a page URL, not a signed
 CDN link that expires.
 
-A collection passes only when every entry gets a readable name. Some extractors
-list a collection flat and send no per-entry title; the app then names each
-entry from its page slug (`https://soundcloud.com/forss/city-ports` becomes
-"City ports"), and the probe applies the same rule. An entry that would display
-a bare id fails the probe.
+A collection must give its entries readable names. Some extractors list a
+collection flat and send no per-entry title; the app then names each entry
+from its page slug (`https://soundcloud.com/forss/city-ports` becomes
+"City ports"), and the probe applies the same rule. A slug that is really an
+extractor id (`x7tgad0`, `sm9`) counts as unnamed. A collection fails the
+probe when more than half its entries would show an id.
 
 ## Adding a site
 
