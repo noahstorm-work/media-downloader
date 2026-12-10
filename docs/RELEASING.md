@@ -154,6 +154,11 @@ failure: rerun the failed jobs and confirm the job actually starts. Never
 publish while that platform is missing; `finalize` refuses a manifest without
 it, and the draft should hold all 18 assets.
 
+`checks / e2e` can fail before it runs a single test when Playwright's browser
+download exits 100 (`Failed to install browsers`). That is a network failure
+in the runner, so rerun the job; a real test failure reports the spec and the
+assertion further up the log.
+
 ## 4. Verify the draft
 
 Before publishing, check the draft with the same eyes a user would:
