@@ -107,6 +107,21 @@ itself. The input makes `finalize` read the same tag and changelog section:
 gh workflow run release.yml --ref "$TAG" -f tag="$TAG"
 ```
 
+If `checks` fails on the tag, nothing is built and no draft exists. Fix the
+cause on `master` (a `cargo fmt` miss is the easy one to hit; run the local
+checks above, including `cargo fmt -- --check`, before tagging), then move the
+tag onto the fixed commit:
+
+```bash
+git push origin master
+git tag -d "$TAG"
+git push origin ":refs/tags/$TAG"
+git tag "$TAG"
+git push origin "$TAG"
+```
+
+Never publish a build from a commit that has not passed `checks`.
+
 A build job that fails while uploading an asset (for example a transient
 `Not Found - update-a-release-asset`) can be retried without rebuilding the
 other platforms. Already-uploaded assets are kept, and `finalize` runs after
