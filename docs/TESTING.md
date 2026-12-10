@@ -508,6 +508,19 @@ Candidates rejected in the same round: Coub metadata returns four formats but
 the download does not produce a playable file. BitChute was not pursued
 because its public catalogue is not a suitable canary.
 
+Result recorded for 0.17.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
+Niconico `https://www.nicovideo.jp/watch/sm9` returned `_type: "video"` with
+six formats, and the app's video path produced a 28,432,692-byte H.264/AAC file
+at 320x240 with a duration of 320.09 s. A missing video returns `Video
+unavailable, may not exist or was deleted`, classified as unavailable. Series
+and playlist pages are not claimed. The unused `buttonVariants` export was
+removed from the button module, so `pnpm lint` now reports no warnings.
+
+Candidates rejected in the same round: Audius track pages return a direct
+`url` with zero `formats`, so the app would show no quality choices (the same
+reason as Spreaker and Acast). Newgrounds portal pages refuse the pinned
+extractor with `HTTP Error 403`.
+
 Result recorded for 0.16.0 (Windows): release run
 [48561107266](https://github.com/noahstorm-work/media-downloader/actions/runs/48561107266)
 passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
@@ -522,10 +535,6 @@ the formatted commit (`b09cd9e`) and re-pushed. After publishing,
 passed every row, including the new Loom share and VK video rows. That canary
 ran on the parent commit; the only later change was rustfmt whitespace inside a
 test, so the extraction evidence still applies.
-
-Candidates rejected in the same probe round: Audius track pages return a direct
-`url` with zero `formats`, so the app would show no quality choices. It is
-rejected for the same reason as Spreaker and Acast.
 
 Result recorded for 0.15.0 (Windows): release run
 [48300394935](https://github.com/noahstorm-work/media-downloader/actions/runs/48300394935)

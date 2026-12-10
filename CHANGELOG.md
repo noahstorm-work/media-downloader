@@ -6,6 +6,18 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.17.0] - 2026-12-10
+
+### Added
+
+- Niconico is a tested site for single videos. Series and playlist pages are
+  not claimed.
+
+### Changed
+
+- The button module no longer exports its unused `buttonVariants` helper, so
+  `pnpm lint` runs with no warnings.
+
 ## [0.16.0] - 2026-12-09
 
 ### Added

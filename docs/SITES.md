@@ -57,6 +57,7 @@ stream, chapters or SponsorBlock data.
 | Medal.tv              | `https://medal.tv/clips/57707064/d1337Q2bcAOC`                                                                | One video with formats |
 | Loom                  | `https://loom.com/share/f5c75bc9f08d46edbaf944e45ff27a1c`                                                     | One video with formats |
 | VK                    | `https://vk.com/video-229231756_456239094`                                                                    | One video with formats |
+| Niconico              | `https://www.nicovideo.jp/watch/sm9`                                                                          | One video with formats |
 
 Twitch support covers clips and past broadcasts; live streams have no end,
 so they are not queued. Kick support covers clips and channel clip listings;
@@ -81,7 +82,8 @@ tested through a single video and a public channel page. Medal.tv is tested
 through single clips; profile pages are not supported by the pinned
 extractor, so collections are not claimed. Loom is tested through share
 pages. VK is tested through single videos; channel pages fail inside the
-pinned extractor, so collections are not claimed.
+pinned extractor, so collections are not claimed. Niconico is tested through
+single videos; series and playlist pages are not claimed.
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,
