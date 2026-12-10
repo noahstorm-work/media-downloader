@@ -508,6 +508,23 @@ Candidates rejected in the same round: Coub metadata returns four formats but
 the download does not produce a playable file. BitChute was not pursued
 because its public catalogue is not a suitable canary.
 
+Result recorded for 0.18.0 (Windows): release run
+[48603472278](https://github.com/noahstorm-work/media-downloader/actions/runs/48603472278)
+passed \`checks\` on the tag, built Windows, macOS (Apple Silicon and Intel) and
+Linux, passed all five installer smoke jobs, and left a draft with all 18
+assets. Three jobs needed reruns: \`checks / e2e\` failed before running a
+test because Playwright's browser download exited 100; the \`macos-arm\` build
+was cancelled twice by runner capacity before it started; and the arm64 smoke
+job was cancelled twice for the same reason. After publishing,
+\`pnpm verify:release --tag v0.18.0\` reported 11 platform entries signed by
+\`1bf616b33a99454a\` and 7 matching checksums, and the published
+\`latest.json\` lists version 0.18.0 with 11 platforms and no stale or
+unsigned entries. The canary dispatch
+([48603006320](https://github.com/noahstorm-work/media-downloader/actions/runs/48603006320))
+passed every row, including the new TED playlist and media.ccc.de playlist
+rows; Rumble's 403 and YouTube's cloud-IP block were reported as inconclusive,
+as before.
+
 Result recorded for 0.18.0 (Windows, bundled yt-dlp 2026.12.06 and ffmpeg 6.1.1):
 the pinned engine moved from 2026.11.23 to 2026.12.06, and all 31 canary rows
 were re-run locally through `pnpm probe:canary` before tagging: 31/31 passed.
