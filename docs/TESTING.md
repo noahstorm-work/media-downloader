@@ -508,6 +508,25 @@ Candidates rejected in the same round: Coub metadata returns four formats but
 the download does not produce a playable file. BitChute was not pursued
 because its public catalogue is not a suitable canary.
 
+Result recorded for 0.16.0 (Windows): release run
+[48561107266](https://github.com/noahstorm-work/media-downloader/actions/runs/48561107266)
+passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
+Linux, and passed the installer smoke gate. The first tag attempt
+([48559939193](https://github.com/noahstorm-work/media-downloader/actions/runs/48559939193))
+was stopped by `cargo fmt -- --check` because the new selector assertion was
+not rustfmt-formatted; no build or draft was created, so the tag was moved onto
+the formatted commit (`b09cd9e`) and re-pushed. After publishing,
+`pnpm verify:release --tag v0.16.0` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums. The canary dispatch
+([48559582814](https://github.com/noahstorm-work/media-downloader/actions/runs/48559582814))
+passed every row, including the new Loom share and VK video rows. That canary
+ran on the parent commit; the only later change was rustfmt whitespace inside a
+test, so the extraction evidence still applies.
+
+Candidates rejected in the same probe round: Audius track pages return a direct
+`url` with zero `formats`, so the app would show no quality choices. It is
+rejected for the same reason as Spreaker and Acast.
+
 Result recorded for 0.15.0 (Windows): release run
 [48300394935](https://github.com/noahstorm-work/media-downloader/actions/runs/48300394935)
 re-ran the checks on the v0.15.0 tag, built Windows, macOS (Apple Silicon and
