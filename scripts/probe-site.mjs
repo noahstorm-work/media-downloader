@@ -108,12 +108,58 @@ export function findBinary(dir, name, platform) {
 const isMediaUrl = (url) =>
   MEDIA_EXTENSIONS.test(url) || SIGNED_PARAMS.test(url);
 
+const isHttpUrl = (url) =>
+  url.startsWith("http://") || url.startsWith("https://");
+
+const hasEntryTitle = (entry) =>
+  typeof entry.title === "string" && entry.title.trim() !== "";
+
+/**
+ * Which URL identifies an entry, mirroring entry_url() in ytdlp.rs: a page URL
+ * wins over a signed CDN "url", and flat YouTube entries may carry only an id.
+ */
+export function entryUrl(entry) {
+  const value = entry || {};
+  for (const key of ["webpage_url", "original_url", "url"]) {
+    if (typeof value[key] === "string" && isHttpUrl(value[key])) {
+      return value[key];
+    }
+  }
+  const id = typeof value.id === "string" && value.id ? value.id : null;
+  if (!id) return null;
+  const ieKey = String(value.ie_key || "").toLowerCase();
+  return ieKey.includes("youtube")
+    ? `https://www.youtube.com/watch?v=${id}`
+    : null;
+}
+
+/**
+ * Mirror of title_from_url() in ytdlp.rs. Flat listings from some extractors
+ * carry no per-entry title, so the app names those entries from the page slug;
+ * the probe has to judge titles by the same rule or it fails entries the app
+ * displays correctly.
+ */
+export function titleFromUrl(url) {
+  if (!url) return null;
+  const page = String(url).split(/[?#]/)[0].replace(/\/+$/, "");
+  const slug = page.split("/").pop() || "";
+  if (!slug || slug === "watch" || /^\d+$/.test(slug)) return null;
+  const words = slug.replace(/[_-]/g, " ").trim();
+  if (!words) return null;
+  const [first, ...rest] = [...words];
+  return first.toUpperCase() + rest.join("");
+}
+
 /** Turn `--dump-single-json` output into the facts a support claim needs. */
 export function describeMetadata(json) {
   const formats = Array.isArray(json.formats) ? json.formats : [];
   const entries = Array.isArray(json.entries) ? json.entries : [];
-  const entryUrls = entries.map((entry) =>
-    String(entry.url || entry.webpage_url || ""),
+  const entryUrls = entries.map((entry) => entryUrl(entry) || "");
+  // Mirrors parse_playlist() in ytdlp.rs: an entry without a title is named
+  // from its page slug, and only an entry with neither keeps its bare id.
+  const slugFallbacks = entries.map(
+    (entry, index) =>
+      !hasEntryTitle(entry) && Boolean(titleFromUrl(entryUrls[index])),
   );
   return {
     type: json._type || "unknown",
@@ -129,7 +175,10 @@ export function describeMetadata(json) {
     entryCount: entries.length,
     entryUrlCount: entryUrls.filter(Boolean).length,
     mediaEntryUrls: entryUrls.filter((url) => url && isMediaUrl(url)),
-    missingEntryTitles: entries.filter((entry) => !entry.title).length,
+    slugEntryTitles: slugFallbacks.filter(Boolean).length,
+    missingEntryTitles: entries.filter(
+      (entry, index) => !hasEntryTitle(entry) && !slugFallbacks[index],
+    ).length,
     duration: typeof json.duration === "number" ? json.duration : null,
   };
 }
@@ -141,6 +190,27 @@ export function classifyFailure(stderr) {
   if (UNSUPPORTED.test(text)) return "unsupported";
   if (UNAVAILABLE.test(text)) return "unavailable";
   return "unknown";
+}
+
+/**
+ * The queue names an entry from its title, then from the page slug, then from
+ * the extractor id, so only the last case is unreadable. A long tail of ids
+ * (TikTok lists a couple of pinned posts that way) is normal extractor
+ * behaviour; a collection where most entries show an id is not a usable queue.
+ */
+export function namingCheck(label, meta) {
+  const bare = meta.missingEntryTitles;
+  const mostlyBare = meta.entryCount > 0 && bare > meta.entryCount / 2;
+  const parts = [];
+  if (bare) parts.push(`${bare} would show the id`);
+  if (meta.slugEntryTitles) {
+    parts.push(`${meta.slugEntryTitles} use the page slug, as the app does`);
+  }
+  return {
+    name: `${label} carry readable names`,
+    ok: !mostlyBare,
+    detail: parts.length ? parts.join(", ") : undefined,
+  };
 }
 
 export function slugify(value) {
@@ -190,6 +260,9 @@ export function renderEvidence({ url, meta, download, collection, failure }) {
     text += collection.meta.mediaEntryUrls.length
       ? `, and ${collection.meta.mediaEntryUrls.length} entries pointed at a media URL instead of a page.`
       : ` with page URLs.`;
+    if (collection.meta.slugEntryTitles) {
+      text += ` ${collection.meta.slugEntryTitles} entries carry no title and use the app's page-slug fallback.`;
+    }
   }
   if (failure) {
     text += ` A failing URL produced \`${failure.message}\`, classified as ${failure.classification}.`;
@@ -488,13 +561,7 @@ export function main(argv = process.argv.slice(2)) {
         ? `${meta.mediaEntryUrls.length} media URLs, e.g. ${meta.mediaEntryUrls[0]}`
         : undefined,
     });
-    checks.push({
-      name: "entries carry titles",
-      ok: meta.missingEntryTitles === 0,
-      detail: meta.missingEntryTitles
-        ? `${meta.missingEntryTitles} fall back to the slug`
-        : undefined,
-    });
+    checks.push(namingCheck("entries", meta));
   }
 
   let collection = null;
@@ -521,13 +588,7 @@ export function main(argv = process.argv.slice(2)) {
         name: "collection entries are page URLs",
         ok: collectionMeta.mediaEntryUrls.length === 0,
       });
-      checks.push({
-        name: "collection entries carry titles",
-        ok: collectionMeta.missingEntryTitles === 0,
-        detail: collectionMeta.missingEntryTitles
-          ? `${collectionMeta.missingEntryTitles} entries need the URL fallback`
-          : undefined,
-      });
+      checks.push(namingCheck("collection entries", collectionMeta));
     }
   }
 

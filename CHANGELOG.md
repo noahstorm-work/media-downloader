@@ -6,6 +6,37 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.18.0] - 2026-12-10
+
+### Changed
+
+- The bundled yt-dlp is 2026.12.06. Every tested site was re-probed with the
+  new build before release, and the nightly canary now matches the latest
+  upstream release.
+
+### Added
+
+- TED playlist pages and media.ccc.de conference pages are tested collections.
+  Their entries carry no per-entry titles, so the queue names them from the
+  page slug; one entry from each downloaded as a 1080p file.
+
+### Fixed
+
+- `pnpm probe:site` judged collection entries by yt-dlp's flat titles alone,
+  so collections the app already handles (SoundCloud sets, Mixcloud profiles)
+  were reported as failures. The probe now derives a name from the page slug
+  exactly like the app does, and a collection fails only when most entries
+  would show a bare id.
+
+### Changed
+
+- `pnpm probe:canary` re-runs every canary row through the probe with the
+  pinned engines, so the release gate checks entry URLs and readable names
+  instead of only "extraction succeeded".
+- SoundCloud sets are no longer a claimed collection: the flat listing returns
+  API URLs and no titles for most tracks of a set, so the queue would show
+  numeric ids. Tracks and profile pages stay supported.
+
 ## [0.17.0] - 2026-12-10
 
 ### Added

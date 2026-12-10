@@ -29,7 +29,6 @@ stream, chapters or SponsorBlock data.
 | YouTube               | `https://www.youtube.com/watch?v=jNQXAC9IVRw`                                                                 | One video with formats |
 | YouTube playlist      | `https://www.youtube.com/playlist?list=PL2aBZuCeDwlS_2sGfYSvcoJZLRG069i-H`                                    | Playlist with entries  |
 | SoundCloud            | `https://soundcloud.com/forss/flickermood`                                                                    | One audio track        |
-| SoundCloud set        | `https://soundcloud.com/forss/sets/soulhack`                                                                  | Playlist with entries  |
 | SoundCloud profile    | `https://soundcloud.com/forss`                                                                                | Playlist with entries  |
 | archive.org           | `https://archive.org/details/Popeye_forPresident`                                                             | One video item         |
 | Dailymotion           | `https://www.dailymotion.com/video/x7tgad0`                                                                   | One video with formats |
@@ -46,11 +45,13 @@ stream, chapters or SponsorBlock data.
 | Streamable            | `https://streamable.com/moo`                                                                                  | One video with formats |
 | Kick clips            | `https://kick.com/xqc/clips`                                                                                  | Playlist with entries  |
 | TED                   | `https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity`                                       | One video with formats |
+| TED playlist          | `https://www.ted.com/playlists/171/the_most_popular_talks_of_all`                                             | Playlist with entries  |
 | Odysee                | `https://odysee.com/FutureofOdyseeVideo:05dbe782f1d8588251b80365610eda80920d8278`                             | One video with formats |
 | Odysee channel        | `https://odysee.com/@Odysee:8`                                                                                | Playlist with entries  |
 | Rumble                | `https://rumble.com/v6vkenl-funny-video-funny-videos-new-funny-video-tiktok-funny-video-bangla-funny-vi.html` | One video with formats |
 | Wikimedia Commons     | `https://commons.wikimedia.org/wiki/File:Curiosity's_Seven_Minutes_of_Terror.ogv`                             | One video with formats |
 | media.ccc.de          | `https://media.ccc.de/v/jh26congress-jugend-hackt-congress-closing-ceremony`                                  | One video with formats |
+| media.ccc.de playlist | `https://media.ccc.de/c/jh26congress`                                                                         | Playlist with entries  |
 | Jamendo               | `https://www.jamendo.com/track/1297671`                                                                       | One audio track        |
 | Rutube                | `https://rutube.ru/video/44aa4994303068b6acb0f8be6cdee8f8`                                                    | One video with formats |
 | Rutube channel        | `https://rutube.ru/u/rutube/videos/`                                                                          | Playlist with entries  |
@@ -66,18 +67,21 @@ extractor returns `NOT_FOUND` for most of them, and a clip that the channel
 deletes returns the unavailable diagnosis. Streamable is a single-video host,
 so it has no collection row. PeerTube is tested through single videos and
 public playlist pages on a public instance; channel pages are not claimed
-while the pinned extractor fails on them. TED is tested through single talks;
-its playlist pages enumerate entries with page URLs but no entry titles, so
-playlists are not claimed. Odysee is tested through a single claim and a
-public channel page. Rumble is tested through single videos; its channel
+while the pinned extractor fails on them. TED is tested through single talks
+and playlist pages; the playlist lists entries named from their page slug, and
+one entry downloaded as a 1080p file. Odysee is tested through a single claim
+and a public channel page. Rumble is tested through single videos; its channel
 pages return an empty playlist in the pinned extractor, so collections are
 not claimed. Wikimedia Commons is tested through file pages; category pages
-are refused with HTTP 429 by Wikimedia's bot policy, so categories are not claimed. media.ccc.de is tested through single talks; conference pages
-enumerate entries but their titles fall back to the slug, so playlists are
-not claimed. YouTube playlists and SoundCloud profile pages are tested as
-collections; the YouTube canary reports the same cloud-IP login wall as the
-single-video row. Jamendo is tested through single tracks; album pages
-enumerate one entry without a title, so albums are not claimed. Rutube is
+are refused with HTTP 429 by Wikimedia's bot policy, so categories are not
+claimed. media.ccc.de is tested through single talks and conference pages; the
+conference page lists entries named from their page slug, and one entry
+downloaded as a 1080p file. YouTube playlists and SoundCloud profile pages are
+tested as collections; the YouTube canary reports the same cloud-IP login wall
+as the single-video row. SoundCloud sets are not claimed: the flat listing
+returns API URLs and no titles for most tracks of a set, so the queue would
+show numeric ids. Jamendo is tested through single tracks; album pages are not
+claimed. Rutube is
 tested through a single video and a public channel page. Medal.tv is tested
 through single clips; profile pages are not supported by the pinned
 extractor, so collections are not claimed. Loom is tested through share
@@ -130,6 +134,12 @@ Then download the same URL through the app and confirm the queue completes.
 For playlists, check that each queued entry points at a page URL, not a signed
 CDN link that expires.
 
+A collection passes only when every entry gets a readable name. Some extractors
+list a collection flat and send no per-entry title; the app then names each
+entry from its page slug (`https://soundcloud.com/forss/city-ports` becomes
+"City ports"), and the probe applies the same rule. An entry that would display
+a bare id fails the probe.
+
 ## Adding a site
 
 1. Pick a stable, public URL that does not need an account. Prefer an item that
@@ -138,7 +148,8 @@ CDN link that expires.
    expected shape (`video` or `playlist`).
 3. Add the URL and expected result to the table above.
 4. Run the manual check for metadata, a single download and a collection
-   download.
+   download, then `pnpm probe:canary` so the new row is checked with the same
+   bar as the rest of the table.
 5. If the site needs special handling (audio-only pages, page URLs instead of
    media URLs), add a test instead of a site-specific branch where possible.
 6. Update `README.md` only after the canary has passed once.

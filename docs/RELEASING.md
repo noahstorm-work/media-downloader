@@ -65,6 +65,23 @@ pnpm tauri build
 
 That build is unsigned and has no updater artifacts; that is expected.
 
+Then run every canary row through the probe with the pinned engines, which
+applies the same bar the support table promises:
+
+```bash
+pnpm probe:canary
+```
+
+It reads every row from `.github/workflows/canary.yml`, runs
+`scripts/probe-site.mjs` against it, and exits non-zero on the first row that
+fails. `MD_ENGINE_DIR` selects the engine folder; without it the probe uses
+`src-tauri/binaries`.
+
+The local canary sweep is not optional for a release that changes the pinned
+engine: the canary workflow only checks that extraction succeeds, so a row can
+stay green there while failing the entry-URL or readable-name checks. Every
+row must pass before `git tag`.
+
 ## 3. Tag and push
 
 ```bash

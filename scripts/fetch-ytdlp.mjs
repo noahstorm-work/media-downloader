@@ -16,7 +16,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const YTDLP_VERSION = process.env.YTDLP_VERSION || "2026.11.23";
+const YTDLP_VERSION = process.env.YTDLP_VERSION || "2026.12.06";
 const RELEASE_URL = `https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}`;
 
 const FALLBACK_TRIPLES = {

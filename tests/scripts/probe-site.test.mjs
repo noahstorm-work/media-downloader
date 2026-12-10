@@ -9,13 +9,16 @@ import {
   classifyFailure,
   describeMetadata,
   engineCandidates,
+  entryUrl,
   findBinary,
   formatCanaryRow,
   formatTableRow,
+  namingCheck,
   normalizeUrl,
   pickVideoStream,
   renderEvidence,
   slugify,
+  titleFromUrl,
 } from "../../scripts/probe-site.mjs";
 
 const tempDirs = [];
@@ -60,7 +63,7 @@ describe("describeMetadata", () => {
     assert.equal(meta.duration, 37);
   });
 
-  it("flags signed media URLs and missing titles in a collection", () => {
+  it("flags signed media URLs and counts slug-named entries separately", () => {
     const meta = describeMetadata({
       _type: "playlist",
       title: "Show",
@@ -68,14 +71,105 @@ describe("describeMetadata", () => {
         { title: "One", url: "https://site.test/one" },
         { url: "https://cdn.test/two.m3u8?expire=123" },
         { title: "Three", url: "https://site.test/three" },
+        { id: "7" },
       ],
     });
-    assert.equal(meta.entryCount, 3);
+    assert.equal(meta.entryCount, 4);
     assert.equal(meta.entryUrlCount, 3);
     assert.deepEqual(meta.mediaEntryUrls, [
       "https://cdn.test/two.m3u8?expire=123",
     ]);
+    // The app names the second entry "Two.m3u8" from its URL, so only the
+    // entry with no URL at all keeps a bare id.
+    assert.equal(meta.slugEntryTitles, 1);
     assert.equal(meta.missingEntryTitles, 1);
+  });
+});
+
+describe("entry titles match the app", () => {
+  it("derives the same readable name as parse_playlist() does", () => {
+    // The first two cases are the fixture in
+    // flat_entries_without_titles_fall_back_to_the_page_slug() in ytdlp.rs.
+    assert.equal(
+      titleFromUrl("https://soundcloud.com/forss/city-ports"),
+      "City ports",
+    );
+    assert.equal(
+      titleFromUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+      null,
+    );
+    assert.equal(titleFromUrl("https://site.test/track/2024"), null);
+    assert.equal(titleFromUrl("/"), null);
+    assert.equal(titleFromUrl("https://site.test/a-b_c/?utm=1"), "A b c");
+    assert.equal(
+      titleFromUrl("https://cdn.test/two.m3u8?expire=123"),
+      "Two.m3u8",
+    );
+    assert.equal(titleFromUrl(""), null);
+  });
+
+  it("keeps the probe rule sourced from the Rust engine", () => {
+    const rust = fs.readFileSync(
+      path.resolve("src-tauri/src/engine/ytdlp.rs"),
+      "utf8",
+    );
+    assert.ok(
+      rust.includes("fn title_from_url("),
+      "title_from_url() disappeared from ytdlp.rs",
+    );
+    assert.ok(
+      rust.includes("flat_entries_without_titles_fall_back_to_the_page_slug"),
+      "the Rust slug-title fixture is gone",
+    );
+  });
+
+  it("prefers the page URL over a signed media URL, like entry_url()", () => {
+    assert.equal(
+      entryUrl({
+        webpage_url: "https://site.test/show/one",
+        url: "https://cdn.test/one.m3u8?expire=1",
+      }),
+      "https://site.test/show/one",
+    );
+    assert.equal(
+      entryUrl({ id: "dQw4w9WgXcQ", ie_key: "Youtube" }),
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    );
+    assert.equal(entryUrl({ id: "290" }), null);
+  });
+});
+
+describe("namingCheck", () => {
+  it("accepts a long collection with a few id-named entries", () => {
+    assert.equal(
+      namingCheck("entries", {
+        entryCount: 2678,
+        missingEntryTitles: 7,
+        slugEntryTitles: 0,
+      }).ok,
+      true,
+    );
+  });
+
+  it("counts page-slug names as readable, because the app shows them", () => {
+    assert.equal(
+      namingCheck("entries", {
+        entryCount: 48,
+        missingEntryTitles: 0,
+        slugEntryTitles: 48,
+      }).ok,
+      true,
+    );
+  });
+
+  it("fails a collection where most entries would show a bare id", () => {
+    const check = namingCheck("entries", {
+      entryCount: 11,
+      missingEntryTitles: 6,
+      slugEntryTitles: 5,
+    });
+    assert.equal(check.ok, false);
+    assert.match(check.detail, /6 would show the id/);
   });
 });
 

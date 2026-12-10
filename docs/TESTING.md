@@ -508,6 +508,28 @@ Candidates rejected in the same round: Coub metadata returns four formats but
 the download does not produce a playable file. BitChute was not pursued
 because its public catalogue is not a suitable canary.
 
+Result recorded for 0.18.0 (Windows, bundled yt-dlp 2026.12.06 and ffmpeg 6.1.1):
+the pinned engine moved from 2026.11.23 to 2026.12.06, and all 31 canary rows
+were re-run locally through `pnpm probe:canary` before tagging: 31/31 passed.
+The probe now names collection entries the way the app does (title, then page
+slug, then id) and fails a collection only when more than half its entries
+would show a bare id. That cleared Mixcloud profile pages (48 entries named
+from the page slug) and the long collections with a few id-named entries (the
+TikTok profile: 1,487 entries, 2 id-named; the Twitch channel: 2,678 entries,
+7 id-named). It failed SoundCloud sets: 6 of 11 entries come back as
+`api-v2.soundcloud.com/tracks/<id>` with no title, so the queue would show
+numeric ids. Sets are no longer claimed; tracks and profiles stay supported.
+
+TED playlist `https://www.ted.com/playlists/171/the_most_popular_talks_of_all`
+returned 25 entries named from the page slug, and its second entry,
+`https://www.ted.com/talks/tim_urban_inside_the_mind_of_a_master_procrastinator`,
+returned 15 formats and downloaded as a 1,920x1,080 file; a missing talk
+returns `HTTP Error 404`, classified as unavailable. media.ccc.de
+`https://media.ccc.de/c/jh26congress` returned 13 entries named from the page
+slug, and one entry downloaded as a 2,374,400,149-byte file at 1,920x1,080
+with a duration of 2,795.04 s; a missing talk returns `HTTP Error 404`,
+classified as unavailable.
+
 Result recorded for 0.17.0 (Windows): release run
 [48571166989](https://github.com/noahstorm-work/media-downloader/actions/runs/48571166989)
 passed `checks` on the tag and built Windows, macOS (Apple Silicon and Intel)

@@ -60,7 +60,7 @@ read many sites. We only claim support for the ones we test on every release:
 | Site                  | What is tested                                                                          |
 | --------------------- | --------------------------------------------------------------------------------------- |
 | **YouTube**           | Videos, Shorts, playlists, channels, live replays, subtitles, chapters and SponsorBlock |
-| **SoundCloud**        | Tracks, sets and profile pages, saved as audio                                          |
+| **SoundCloud**        | Tracks and profile pages, saved as audio                                                |
 | **archive.org**       | Item pages with downloadable audio or video                                             |
 | **Dailymotion**       | Videos, including HLS-only streams                                                      |
 | **Bandcamp**          | Tracks and albums, saved as audio                                                       |
@@ -70,11 +70,11 @@ read many sites. We only claim support for the ones we test on every release:
 | **Twitch**            | Clips, past broadcasts and channel video pages                                          |
 | **Streamable**        | Single videos, including short clips                                                    |
 | **Kick**              | Clips and channel clip listings; live streams are not queued                            |
-| **TED**               | Talks as single videos                                                                  |
+| **TED**               | Talks and playlists                                                                     |
 | **Odysee**            | Videos and channel pages                                                                |
 | **Rumble**            | Single videos                                                                           |
 | **Wikimedia Commons** | File pages with video or audio                                                          |
-| **media.ccc.de**      | Single conference talks                                                                 |
+| **media.ccc.de**      | Talks and conference playlists                                                          |
 | **Jamendo**           | Single tracks, saved as audio                                                           |
 | **Rutube**            | Videos and channel video pages                                                          |
 | **Medal.tv**          | Single clips                                                                            |

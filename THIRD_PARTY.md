@@ -9,7 +9,7 @@ The full dependency inventory is in `pnpm-lock.yaml` and
 
 | Component | Version    | License   | Source                           |
 | --------- | ---------- | --------- | -------------------------------- |
-| yt-dlp    | 2026.11.23 | Unlicense | https://github.com/yt-dlp/yt-dlp |
+| yt-dlp    | 2026.12.06 | Unlicense | https://github.com/yt-dlp/yt-dlp |
 | Deno      | 2.9.8      | MIT       | https://github.com/denoland/deno |
 
 The yt-dlp and Deno binaries are shipped unmodified. Their license texts are in

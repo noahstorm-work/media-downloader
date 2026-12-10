@@ -1775,6 +1775,23 @@ mod tests {
     }
 
     #[test]
+    fn slug_titles_match_the_probe_rules() {
+        // scripts/probe-site.mjs mirrors these cases so a probe cannot demand
+        // a title the app never receives.
+        assert_eq!(
+            title_from_url("https://site.test/a-b_c/?utm=1").as_deref(),
+            Some("A b c")
+        );
+        assert_eq!(
+            title_from_url("https://cdn.test/two.m3u8?expire=123").as_deref(),
+            Some("Two.m3u8")
+        );
+        assert_eq!(title_from_url("https://site.test/track/2024"), None);
+        assert_eq!(title_from_url("/"), None);
+        assert_eq!(title_from_url(""), None);
+    }
+
+    #[test]
     fn playlist_entries_without_a_resolvable_url_are_skipped() {
         let value = json!({
             "id": "set",

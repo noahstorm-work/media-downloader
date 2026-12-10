@@ -123,10 +123,6 @@ jobs:
             slug: soundcloud-track
             url: https://soundcloud.com/forss/flickermood
             expect: video
-          - name: SoundCloud set
-            slug: soundcloud-set
-            url: https://soundcloud.com/forss/sets/soulhack
-            expect: playlist
           - name: SoundCloud profile
             slug: soundcloud-profile
             url: https://soundcloud.com/forss
@@ -191,6 +187,10 @@ jobs:
             slug: ted-talk
             url: https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity
             expect: video
+          - name: TED playlist
+            slug: ted-playlist
+            url: https://www.ted.com/playlists/171/the_most_popular_talks_of_all
+            expect: playlist
           - name: Odysee video
             slug: odysee-video
             url: https://odysee.com/FutureofOdyseeVideo:05dbe782f1d8588251b80365610eda80920d8278
@@ -212,6 +212,10 @@ jobs:
             slug: media-ccc-de
             url: https://media.ccc.de/v/jh26congress-jugend-hackt-congress-closing-ceremony
             expect: video
+          - name: media.ccc.de playlist
+            slug: media-ccc-de-playlist
+            url: https://media.ccc.de/c/jh26congress
+            expect: playlist
           - name: Rutube video
             slug: rutube-video
             url: https://rutube.ru/video/44aa4994303068b6acb0f8be6cdee8f8
