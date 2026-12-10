@@ -508,6 +508,19 @@ Candidates rejected in the same round: Coub metadata returns four formats but
 the download does not produce a playable file. BitChute was not pursued
 because its public catalogue is not a suitable canary.
 
+Result recorded for 0.17.0 (Windows): release run
+[48571166989](https://github.com/noahstorm-work/media-downloader/actions/runs/48571166989)
+passed `checks` on the tag and built Windows, macOS (Apple Silicon and Intel)
+and Linux. The draft held all 18 assets only after three retries: the
+`macos-arm` build job was cancelled twice by runner capacity with no runner
+assigned, and on the first full pass `smoke / windows-nsis` failed on a GitHub
+`HTTP 504` while downloading the installer and the arm64 smoke job was
+cancelled, so both smoke jobs were rerun. After publishing,
+`pnpm verify:release --tag v0.17.0` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums. The canary dispatch
+([48570832301](https://github.com/noahstorm-work/media-downloader/actions/runs/48570832301))
+passed every row, including the new Niconico video row.
+
 Result recorded for 0.17.0 (Windows, bundled yt-dlp 2026.11.23 and ffmpeg 6.1.1):
 Niconico `https://www.nicovideo.jp/watch/sm9` returned `_type: "video"` with
 six formats, and the app's video path produced a 28,432,692-byte H.264/AAC file
