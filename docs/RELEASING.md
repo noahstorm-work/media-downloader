@@ -131,6 +131,12 @@ the retried job succeeds:
 gh run rerun <run-id> --failed
 ```
 
+Apple Silicon (`macos-arm`) jobs can sit queued and then be cancelled by
+GitHub with no runner assigned and no log. That is capacity, not a build
+failure: rerun the failed jobs and confirm the job actually starts. Never
+publish while that platform is missing; `finalize` refuses a manifest without
+it, and the draft should hold all 18 assets.
+
 ## 4. Verify the draft
 
 Before publishing, check the draft with the same eyes a user would:
