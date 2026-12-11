@@ -489,6 +489,33 @@ Candidates rejected in the same round: Coub metadata returns four formats but
 the download does not produce a playable file. BitChute was not pursued
 because its public catalogue is not a suitable canary.
 
+Support-table update recorded for 2026-12-10 (Windows, bundled yt-dlp
+2026.12.06 and ffmpeg 6.1.1): ARTE and 9GAG joined the tested sites with one
+video each, and the probe stopped counting id-shaped page slugs as readable
+names. `pnpm probe:canary` passed all 33 rows locally, and canary dispatch
+[48636611828](https://github.com/noahstorm-work/media-downloader/actions/runs/48636611828)
+passed every row on GitHub's runners, including the two new ones.
+
+ARTE `https://www.arte.tv/en/videos/127616-000-A/arte-reportage/` returned
+`_type: "video"` with 17 formats (7 video, 10 audio) and the title "South
+Africa: Violins Against Poverty". ARTE's own config reports
+`geoblocking.code: "ALL"` with rights through 2028-11-06, and a 20-second
+section downloaded as a 2,033,975-byte 640x360 H.264 file. 9GAG
+`https://9gag.com/gag/ae5Ag7B` returned `_type: "video"` with one format and
+the title "Capybara Agility Training"; it downloaded as a 2,067,118-byte
+460x288 H.264 file with a duration of 44.65 s. Missing links on both sites
+return `HTTP Error 404`, which the Download Doctor classifies as unavailable.
+
+ARTE programme playlists are not claimed: `.../RC-014123/arte-reportage/`
+enumerates 100 entries, but every entry carries the same `arte-reportage` slug
+and no title, so the queue would repeat one name. Dailymotion channels are not
+claimed for the same reason: their 1,000 entries carried id slugs such as
+`x7tgad0`, which the probe now counts as unnamed. Vimeo is not claimed: the
+pinned extractor requires a login even for public videos, so it belongs to the
+cookie tier. One sweep hit a dropped connection on the Rutube channel row;
+`pnpm probe:canary` now retries a transport error once before failing, and the
+rerun passed 33/33.
+
 Result recorded for 0.18.0 (Windows): release run
 [48603472278](https://github.com/noahstorm-work/media-downloader/actions/runs/48603472278)
 passed \`checks\` on the tag, built Windows, macOS (Apple Silicon and Intel) and

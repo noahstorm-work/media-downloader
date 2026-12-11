@@ -35,6 +35,20 @@ describe("parseRows", () => {
     ]);
   });
 
+  it("keeps every canary URL in the support table", () => {
+    const yaml = fs.readFileSync(
+      path.resolve(".github/workflows/canary.yml"),
+      "utf8",
+    );
+    const sites = fs.readFileSync(path.resolve("docs/SITES.md"), "utf8");
+    for (const row of parseRows(yaml)) {
+      assert.ok(
+        sites.includes(row.url),
+        `${row.slug} is missing from docs/SITES.md`,
+      );
+    }
+  });
+
   it("covers every row in the real workflow", () => {
     const yaml = fs.readFileSync(
       path.resolve(".github/workflows/canary.yml"),

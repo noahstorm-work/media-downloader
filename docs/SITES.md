@@ -95,6 +95,8 @@ no titles and the same page slug, so the queue would repeat one name and
 playlists are not claimed. 9GAG is tested through animated posts; a static
 post reports that the link has no video. Dailymotion channels name entries by
 extractor id (`x7tgad0`), so only single videos are claimed.
+Vimeo is not claimed: the pinned extractor requires a login even for public
+videos, so it belongs to the cookie tier.
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
 pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,
