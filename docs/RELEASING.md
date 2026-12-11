@@ -149,6 +149,12 @@ the retried job succeeds:
 gh run rerun <run-id> --failed
 ```
 
+The same applies to `Attest build provenance`: an
+`InternalError: error creating tlog entry - (500) unexpected result from
+transparency log` means Sigstore is unavailable, not that the build is bad.
+Rerun the failed job once the service recovers; the platform's artifacts are
+rebuilt and attested, and the other platforms are kept.
+
 Apple Silicon (`macos-arm`) jobs can sit queued and then be cancelled by
 GitHub with no runner assigned and no log. That is capacity, not a build
 failure: rerun the failed jobs and confirm the job actually starts. Never

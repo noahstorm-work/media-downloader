@@ -516,17 +516,43 @@ cookie tier. One sweep hit a dropped connection on the Rutube channel row;
 `pnpm probe:canary` now retries a transport error once before failing, and the
 rerun passed 33/33.
 
+Result recorded for 0.19.0 (Windows): release run
+[48790032236](https://github.com/noahstorm-work/media-downloader/actions/runs/48790032236)
+passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
+Linux, passed the Windows and Linux installer smoke jobs, and left a draft with
+all 18 assets. The first attempt failed only at the arm64
+`Attest build provenance` step with
+`InternalError: error creating tlog entry - (500) unexpected result from transparency log`;
+`gh run rerun --failed` rebuilt and attested that platform, and the macOS
+installer check passed in the rerun. After publishing,
+`pnpm verify:release --tag v0.19.0` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums. The canary dispatch
+([48795017889](https://github.com/noahstorm-work/media-downloader/actions/runs/48795017889))
+passed every row, including ARTE and 9GAG; YouTube's cloud-IP block and
+Rumble's 403 were reported as inconclusive, as before.
+
+The same release changed the download scheduler for YouTube's bot check (see
+[YouTube rate limits](#youtube-rate-limits)): the pinned engines were unchanged,
+and a local `pnpm probe:canary` sweep passed 33/33 rows on 2026-12-11. The
+ignored real-engine suite passed 3/3 against the pinned yt-dlp and ffmpeg: a
+metadata lookup, an audio download that emitted progress and wrote 458,479
+bytes, and the playlist ordering, tag and M3U8 test. The fast layers were
+clean: 72 Rust unit tests, 76 Vitest tests, 55 script tests, 38 Playwright
+tests, `cargo clippy -- -D warnings`, ESLint, `tsc` and Prettier. A live bot
+wall was not reproduced; the classifier and cooldown are covered as described
+in that section.
+
 Result recorded for 0.18.0 (Windows): release run
 [48603472278](https://github.com/noahstorm-work/media-downloader/actions/runs/48603472278)
-passed \`checks\` on the tag, built Windows, macOS (Apple Silicon and Intel) and
+passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
 Linux, passed all five installer smoke jobs, and left a draft with all 18
-assets. Three jobs needed reruns: \`checks / e2e\` failed before running a
-test because Playwright's browser download exited 100; the \`macos-arm\` build
+assets. Three jobs needed reruns: `checks / e2e` failed before running a
+test because Playwright's browser download exited 100; the `macos-arm` build
 was cancelled twice by runner capacity before it started; and the arm64 smoke
 job was cancelled twice for the same reason. After publishing,
-\`pnpm verify:release --tag v0.18.0\` reported 11 platform entries signed by
-\`1bf616b33a99454a\` and 7 matching checksums, and the published
-\`latest.json\` lists version 0.18.0 with 11 platforms and no stale or
+`pnpm verify:release --tag v0.18.0` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums, and the published
+`latest.json` lists version 0.18.0 with 11 platforms and no stale or
 unsigned entries. The canary dispatch
 ([48603006320](https://github.com/noahstorm-work/media-downloader/actions/runs/48603006320))
 passed every row, including the new TED playlist and media.ccc.de playlist
