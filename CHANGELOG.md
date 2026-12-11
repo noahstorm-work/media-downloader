@@ -17,6 +17,13 @@ update notes.
 
 ### Fixed
 
+- YouTube's bot wall is handled as a rate limit instead of a stale extractor
+  or a sign-in wall. When yt-dlp reports "Sign in to confirm you're not a bot",
+  only YouTube downloads pause: two minutes at first and longer on each repeat
+  (up to an hour). The blocked item retries once automatically, later YouTube
+  starts run one at a time with a ten-second gap, and other sites in the queue
+  keep downloading. Saving cookies or a proxy retries the blocked items at
+  once, and the new Download Doctor entry points at both.
 - `pnpm probe:site` treated an id-shaped page slug (`x7tgad0`, `sm9`) as a
   readable entry name, so a collection of ids could pass. Only slugs that read
   as words count now, which keeps Dailymotion channel pages out of the support

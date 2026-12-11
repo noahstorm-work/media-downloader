@@ -12,7 +12,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::db::Database;
 use crate::engine::organizer::{build_output_path, format_index, unique_path, with_extension};
-use crate::engine::ytdlp::{is_engine_stale_error, is_transient_error, YtDlp};
+use crate::engine::ytdlp::{
+    is_bot_check_error, is_engine_stale_error, is_transient_error, is_youtube_url, YtDlp,
+};
 use crate::models::{
     AppSettings, DownloadEvent, DownloadItem, DownloadStatus, FormatSelection, MediaKind,
 };
@@ -20,6 +22,74 @@ use crate::models::{
 /// How often in-flight progress is written to SQLite. Frequent enough to keep
 /// a useful resume point after a crash, rare enough to stay off the hot path.
 const PROGRESS_SAVE_INTERVAL: Duration = Duration::from_secs(2);
+
+/// After a bot check, run one YouTube download at a time and leave this gap
+/// between starts. The yt-dlp wiki recommends 5-10 seconds between requests
+/// for exactly this reason; the gap is cheap compared with an hour-long block.
+const YOUTUBE_START_GAP: Duration = Duration::from_secs(10);
+
+/// Cooldowns for consecutive bot checks, in seconds. YouTube's guest limit
+/// clears within minutes for a short burst and can take an hour after a long
+/// one, so each further check waits longer instead of retrying in a tight loop.
+const BOT_CHECK_COOLDOWNS: [u64; 6] = [120, 300, 600, 1200, 2400, 3600];
+
+fn bot_check_cooldown(streak: u32) -> Duration {
+    let index = (streak.saturating_sub(1) as usize).min(BOT_CHECK_COOLDOWNS.len() - 1);
+    Duration::from_secs(BOT_CHECK_COOLDOWNS[index])
+}
+
+fn describe_duration(duration: Duration) -> String {
+    let minutes = duration.as_secs() / 60;
+    if minutes == 1 {
+        "1 minute".to_string()
+    } else {
+        format!("{minutes} minutes")
+    }
+}
+
+/// YouTube rate-limit state shared by every download in this session.
+#[derive(Clone, Copy, Default)]
+struct YoutubeBackoff {
+    /// No YouTube download starts before this instant.
+    blocked_until: Option<Instant>,
+    /// Earliest start for the next YouTube download while pacing is active.
+    next_start: Option<Instant>,
+    /// Consecutive bot checks; drives the cooldown length.
+    streak: u32,
+    /// A bot check turns on a slower pace for the rest of the session. The
+    /// address has just been flagged, so going straight back to three
+    /// concurrent downloads would put it there again.
+    pacing: bool,
+}
+
+/// Why a queued YouTube item may not start yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum YoutubeGate {
+    Start,
+    /// The cool-down ends at this instant.
+    WaitUntil(Instant),
+    /// Another YouTube download must finish first.
+    WaitForRunning,
+}
+
+fn youtube_gate(now: Instant, backoff: &YoutubeBackoff, youtube_running: usize) -> YoutubeGate {
+    if let Some(until) = backoff.blocked_until {
+        if now < until {
+            return YoutubeGate::WaitUntil(until);
+        }
+    }
+    if backoff.pacing {
+        if youtube_running >= 1 {
+            return YoutubeGate::WaitForRunning;
+        }
+        if let Some(start) = backoff.next_start {
+            if now < start {
+                return YoutubeGate::WaitUntil(start);
+            }
+        }
+    }
+    YoutubeGate::Start
+}
 
 pub struct ItemMeta {
     pub title: Option<String>,
@@ -49,6 +119,11 @@ pub struct DownloadManager {
     /// Serializes scheduler passes so two concurrent `add` calls cannot both
     /// start downloads and exceed the concurrency limit.
     scheduler: tokio::sync::Mutex<()>,
+    /// YouTube cool-down and pacing after a bot check.
+    youtube: Mutex<YoutubeBackoff>,
+    /// Items that already used their one automatic retry after a bot check, so
+    /// a still-blocked address does not retry forever.
+    bot_retried: Mutex<HashSet<String>>,
 }
 
 impl DownloadManager {
@@ -70,6 +145,8 @@ impl DownloadManager {
             reserved: Mutex::new(HashSet::new()),
             removed: Mutex::new(HashSet::new()),
             scheduler: tokio::sync::Mutex::new(()),
+            youtube: Mutex::new(YoutubeBackoff::default()),
+            bot_retried: Mutex::new(HashSet::new()),
         })
     }
 
@@ -289,6 +366,74 @@ impl DownloadManager {
         self.spawn_schedule();
     }
 
+    /// Record a bot check and return the cool-down before YouTube starts again.
+    fn note_bot_check(&self) -> Duration {
+        let mut backoff = self.youtube.lock();
+        backoff.streak = backoff.streak.saturating_add(1);
+        let cooldown = bot_check_cooldown(backoff.streak);
+        backoff.blocked_until = Some(Instant::now() + cooldown);
+        backoff.pacing = true;
+        cooldown
+    }
+
+    /// A YouTube download finished, so this address is serving requests again.
+    /// Reset the escalation but keep the slower pace and any cool-down that
+    /// another in-flight download just set.
+    fn note_youtube_success(&self) {
+        self.youtube.lock().streak = 0;
+    }
+
+    /// Cookies or a proxy were just configured. Drop the YouTube gate and
+    /// retry the items waiting on a bot check, so the new source is used now
+    /// instead of at the end of the cool-down.
+    pub fn release_youtube_hold(self: &Arc<Self>) {
+        {
+            let mut backoff = self.youtube.lock();
+            backoff.blocked_until = None;
+            backoff.next_start = None;
+        }
+
+        let waiting: Vec<String> = self.bot_retried.lock().iter().cloned().collect();
+        for id in waiting {
+            let failed_on_bot_check = {
+                let items = self.items.lock();
+                match items.get(&id) {
+                    Some(item) => {
+                        let guard = item.lock();
+                        guard.status == DownloadStatus::Failed
+                            && guard.error.as_deref().is_some_and(is_bot_check_error)
+                    }
+                    None => false,
+                }
+            };
+            if failed_on_bot_check {
+                self.resume(&id);
+            }
+        }
+        self.spawn_schedule();
+    }
+
+    /// Retry a bot-checked item after its cool-down. resume() ignores items the
+    /// user paused, cancelled or removed in the meantime.
+    fn schedule_resume(self: &Arc<Self>, id: String, after: Duration) {
+        let manager = self.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(after).await;
+            manager.resume(&id);
+        });
+    }
+
+    /// Wake the scheduler when a YouTube gate opens, so a queue whose only
+    /// remaining items are YouTube resumes without a user action.
+    fn schedule_wake(self: &Arc<Self>, at: Instant) {
+        let manager = self.clone();
+        let delay = at.saturating_duration_since(Instant::now());
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(delay).await;
+            manager.spawn_schedule();
+        });
+    }
+
     fn spawn_schedule(self: &Arc<Self>) {
         let manager = self.clone();
         tauri::async_runtime::spawn(async move {
@@ -300,6 +445,31 @@ impl DownloadManager {
     async fn schedule(self: &Arc<Self>) {
         let concurrency = self.settings.read().concurrency.max(1) as usize;
         loop {
+            let now = Instant::now();
+            let backoff = {
+                let mut backoff = self.youtube.lock();
+                if backoff.blocked_until.is_some_and(|until| until <= now) {
+                    backoff.blocked_until = None;
+                }
+                *backoff
+            };
+
+            // Pacing counts only YouTube downloads, and only after the first
+            // bot check. Other sites keep their full concurrency.
+            let youtube_running = if backoff.pacing {
+                self.items
+                    .lock()
+                    .values()
+                    .filter(|item| {
+                        let guard = item.lock();
+                        guard.status == DownloadStatus::Downloading && is_youtube_url(&guard.url)
+                    })
+                    .count()
+            } else {
+                0
+            };
+
+            let mut wake_at: Option<Instant> = None;
             let next = {
                 let items = self.items.lock();
                 if *self.running.lock() >= concurrency {
@@ -321,14 +491,35 @@ impl DownloadManager {
                         continue;
                     }
                     let created = guard.created_at.clone();
+                    let youtube = is_youtube_url(&guard.url);
                     drop(guard);
+
+                    if youtube {
+                        // A bot check pauses YouTube only. If this address is
+                        // blocked, starting another YouTube link just wastes
+                        // the link's one failure; other sites are unaffected.
+                        match youtube_gate(now, &backoff, youtube_running) {
+                            YoutubeGate::Start => {}
+                            YoutubeGate::WaitUntil(at) => {
+                                wake_at = Some(wake_at.map_or(at, |wake| wake.min(at)));
+                                continue;
+                            }
+                            YoutubeGate::WaitForRunning => continue,
+                        }
+                    }
+
                     if best.is_none() || created < best_created {
                         best_created = created;
                         best = Some(item.clone());
                     }
                 }
 
-                let Some(item) = best else { break };
+                let Some(item) = best else {
+                    if let Some(at) = wake_at {
+                        self.schedule_wake(at);
+                    }
+                    break;
+                };
 
                 let snapshot = {
                     let mut guard = item.lock();
@@ -337,6 +528,9 @@ impl DownloadManager {
                     guard.clone()
                 };
                 *self.running.lock() += 1;
+                if backoff.pacing && is_youtube_url(&snapshot.url) {
+                    self.youtube.lock().next_start = Some(Instant::now() + YOUTUBE_START_GAP);
+                }
                 self.persist(&snapshot);
                 self.emit_status(&snapshot);
                 item
@@ -379,6 +573,10 @@ impl DownloadManager {
                     guard.error = None;
                     guard.interrupted = false;
                     guard.updated_at = Utc::now().to_rfc3339();
+                    if is_youtube_url(&guard.url) {
+                        manager.note_youtube_success();
+                    }
+                    manager.bot_retried.lock().remove(&guard.id);
                 }
                 Err(err) => {
                     // A pause, cancel or resume that happened while the process
@@ -430,7 +628,7 @@ impl DownloadManager {
     }
 
     async fn run_download(
-        &self,
+        self: &Arc<Self>,
         item: &Arc<Mutex<DownloadItem>>,
         cancel: CancellationToken,
     ) -> Result<String> {
@@ -601,6 +799,28 @@ impl DownloadManager {
                         cancel.clone(),
                     )
                     .await;
+            }
+        }
+
+        // YouTube's bot wall is a rate limit on this address, not a broken
+        // video. Pause YouTube starts, then retry this item once after the
+        // cool-down. Cookies or a proxy set in the meantime are picked up by
+        // the retry because base_command reads them fresh.
+        let bot_check = result
+            .as_ref()
+            .err()
+            .is_some_and(|err| is_bot_check_error(&err.to_string()));
+        if bot_check && is_youtube_url(&url) && !cancel.is_cancelled() {
+            let cooldown = self.note_bot_check();
+            let _ = tx.send(DownloadEvent::Log {
+                id: id.clone(),
+                line: format!(
+                    "YouTube is limiting downloads from this network. Pausing YouTube downloads for {} and retrying once afterwards...",
+                    describe_duration(cooldown)
+                ),
+            });
+            if self.bot_retried.lock().insert(id.clone()) {
+                self.schedule_resume(id.clone(), cooldown);
             }
         }
 
@@ -830,4 +1050,83 @@ fn strip_index_token(pattern: &str) -> String {
         .replace("{index}-", "")
         .replace("{index} ", "")
         .replace("{index}", "")
+}
+
+#[cfg(test)]
+mod backoff_tests {
+    use std::time::{Duration, Instant};
+
+    use super::{bot_check_cooldown, describe_duration, youtube_gate, YoutubeBackoff, YoutubeGate};
+
+    #[test]
+    fn bot_check_cooldowns_grow_and_stop_at_an_hour() {
+        assert_eq!(bot_check_cooldown(1), Duration::from_secs(120));
+        assert_eq!(bot_check_cooldown(2), Duration::from_secs(300));
+        assert_eq!(bot_check_cooldown(3), Duration::from_secs(600));
+        assert_eq!(bot_check_cooldown(4), Duration::from_secs(1200));
+        assert_eq!(bot_check_cooldown(5), Duration::from_secs(2400));
+        assert_eq!(bot_check_cooldown(6), Duration::from_secs(3600));
+        assert_eq!(bot_check_cooldown(99), Duration::from_secs(3600));
+        // A missing streak is treated as the first check, never as zero wait.
+        assert_eq!(bot_check_cooldown(0), Duration::from_secs(120));
+    }
+
+    #[test]
+    fn cooldown_wording_reads_as_minutes() {
+        assert_eq!(describe_duration(Duration::from_secs(60)), "1 minute");
+        assert_eq!(describe_duration(Duration::from_secs(300)), "5 minutes");
+        assert_eq!(describe_duration(Duration::from_secs(3600)), "60 minutes");
+    }
+
+    #[test]
+    fn a_bot_check_holds_youtube_until_the_cooldown_ends() {
+        let now = Instant::now();
+        let backoff = YoutubeBackoff {
+            blocked_until: Some(now + Duration::from_secs(120)),
+            ..YoutubeBackoff::default()
+        };
+        assert_eq!(
+            youtube_gate(now, &backoff, 0),
+            YoutubeGate::WaitUntil(now + Duration::from_secs(120))
+        );
+        assert_eq!(
+            youtube_gate(now + Duration::from_secs(121), &backoff, 0),
+            YoutubeGate::Start
+        );
+    }
+
+    #[test]
+    fn pacing_allows_one_youtube_download_and_spaces_starts() {
+        let now = Instant::now();
+        let pacing = YoutubeBackoff {
+            pacing: true,
+            ..YoutubeBackoff::default()
+        };
+        assert_eq!(youtube_gate(now, &pacing, 0), YoutubeGate::Start);
+        assert_eq!(youtube_gate(now, &pacing, 1), YoutubeGate::WaitForRunning);
+        assert_eq!(
+            youtube_gate(now, &pacing, 0),
+            YoutubeGate::Start,
+            "a finished download releases the next one"
+        );
+
+        let spaced = YoutubeBackoff {
+            pacing: true,
+            next_start: Some(now + Duration::from_secs(10)),
+            ..YoutubeBackoff::default()
+        };
+        assert_eq!(
+            youtube_gate(now, &spaced, 0),
+            YoutubeGate::WaitUntil(now + Duration::from_secs(10))
+        );
+    }
+
+    #[test]
+    fn downloads_before_the_first_bot_check_are_not_paced() {
+        let now = Instant::now();
+        assert_eq!(
+            youtube_gate(now, &YoutubeBackoff::default(), 3),
+            YoutubeGate::Start
+        );
+    }
 }

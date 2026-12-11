@@ -80,9 +80,12 @@ claimed. media.ccc.de is tested through single talks and conference pages; the
 conference page lists entries named from their page slug, and one entry
 downloaded as a 1080p file. YouTube playlists and SoundCloud profile pages are
 tested as collections; the YouTube canary reports the same cloud-IP login wall
-as the single-video row. SoundCloud sets are not claimed: the flat listing
-returns API URLs and no titles for most tracks of a set, so the queue would
-show numeric ids. Jamendo is tested through single tracks; album pages are not
+as the single-video row. YouTube limits guest sessions to roughly 300 videos an
+hour, so after a bot check the app pauses only YouTube downloads, retries the
+blocked item once, and keeps later YouTube starts one at a time; other sites
+keep their normal concurrency. Cookies or a proxy make the retry immediate.
+SoundCloud sets are not claimed: the flat listing returns API URLs and no
+titles for most tracks of a set, so the queue would show numeric ids. Jamendo is tested through single tracks; album pages are not
 claimed. Rutube is
 tested through a single video and a public channel page. Medal.tv is tested
 through single clips; profile pages are not supported by the pinned

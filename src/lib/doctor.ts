@@ -23,6 +23,13 @@ export function diagnose(rawLog: string): Diagnosis | null {
     };
   }
 
+  // YouTube's bot wall is a rate limit on the address, not a login wall for
+  // this link. Keep it ahead of the generic sign-in match so the fix points at
+  // pacing, cookies and the network rather than a private video.
+  if (lower.includes("sign in to confirm") && lower.includes("not a bot")) {
+    return { code: "bot_check", actions: ["importCookies", "openSettings"] };
+  }
+
   // Check this before the general cookie match: a locked browser store is a
   // local problem with a different fix than "you need to sign in".
   if (

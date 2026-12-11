@@ -827,6 +827,35 @@ AppImage and rpm checks). The earlier run
 [48064315363](https://github.com/noahstorm-work/media-downloader/actions/runs/48064315363)
 passed before the rpm check was added.
 
+## YouTube rate limits
+
+A YouTube bot check is a rate limit on the address, not a broken video, so the
+queue treats it differently from a failed link. `is_bot_check_error` recognises
+the straight and typographic apostrophe forms, and `is_engine_stale_error` no
+longer includes the message, so a wall does not trigger a pointless engine
+update. The manager pauses only YouTube starts, lets the blocked item retry
+once after 2, 5, 10, 20, 40 or 60 minutes depending on how many checks came
+before, and then runs one YouTube download at a time with a ten-second gap for
+the rest of the session. Other sites keep their configured concurrency. If the
+retry is still blocked, the item stays failed with the Download Doctor entry
+and the next YouTube item waits out the extended cooldown.
+
+The gate and cooldown rules are Rust unit tests
+(`engine::manager::backoff_tests`), and the message and host classifiers are
+tested in `engine::ytdlp::output_tests`. The Download Doctor mapping is covered
+by `src/lib/doctor.test.ts` and the browser test "leads from a bot check to
+cookie setup", which follows the diagnosis to the cookie fields. On 2026-12-11,
+`pnpm test:rust` passed 72 unit tests, `pnpm exec vitest run --maxWorkers=1`
+passed 76, `pnpm exec playwright test --workers=1` passed 38, and `pnpm lint`,
+`pnpm typecheck`, `pnpm format:check` and `cargo clippy -- -D warnings` were
+clean.
+
+A live bot wall was not reproduced in this round: it depends on the address's
+request history, and provoking one would only add to it. The classifier is
+asserted against yt-dlp's exact message, including the curly apostrophe, and the
+gate is tested with injected instants. The first real block after release is
+the proof that the cooldown matches YouTube's current window.
+
 ## What stays manual
 
 CI does not download media (the canary only reads metadata), cannot verify OS

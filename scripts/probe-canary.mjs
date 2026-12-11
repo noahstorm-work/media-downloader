@@ -68,7 +68,7 @@ function main() {
     const started = Date.now();
     let attempt = 0;
     let run;
-    let output = "";
+    let output;
     // A dropped connection is the route, not a broken extractor. Retry once so
     // the gate does not fail on a network blip; a real failure repeats.
     do {

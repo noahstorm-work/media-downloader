@@ -819,6 +819,35 @@ fn cookie_error_line(text: &str) -> Option<String> {
         .map(|line| line.trim_start_matches("ERROR: ").to_string())
 }
 
+/// YouTube's bot wall, raised after too many requests from one address.
+///
+/// This is a rate limit, not a property of the video. The app cools the queue
+/// down and retries instead of treating it as a broken link; cookies or a
+/// different network lift it immediately.
+pub(crate) fn is_bot_check_error(message: &str) -> bool {
+    let message = message.to_ascii_lowercase().replace('’', "'");
+    message.contains("sign in to confirm you're not a bot")
+        || message.contains("sign in to confirm you are not a bot")
+}
+
+/// Whether a URL belongs to YouTube, and should therefore be paced after a
+/// bot check. Uses the parsed host so a search query that merely contains
+/// "youtube.com" is not mistaken for a YouTube download.
+pub(crate) fn is_youtube_url(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url.trim()) else {
+        return false;
+    };
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    let host = host.to_ascii_lowercase();
+    host == "youtu.be"
+        || host == "youtube.com"
+        || host.ends_with(".youtube.com")
+        || host == "youtube-nocookie.com"
+        || host.ends_with(".youtube-nocookie.com")
+}
+
 /// Failures worth one automatic retry: the source throttled us, the network
 /// blipped, or a fragment failed mid-transfer. Permanent problems (private,
 /// removed, unavailable video) are not retried.
@@ -858,7 +887,6 @@ pub(crate) fn is_engine_stale_error(message: &str) -> bool {
         "failed to extract any player response",
         "no video formats found",
         "requested format is not available",
-        "sign in to confirm you're not a bot",
     ]
     .iter()
     .any(|needle| message.contains(needle))
@@ -1864,9 +1892,6 @@ mod output_tests {
         assert!(is_engine_stale_error("ERROR: nsig extraction failed"));
         assert!(is_engine_stale_error("ERROR: No video formats found"));
         assert!(is_engine_stale_error(
-            "ERROR: Sign in to confirm you're not a bot"
-        ));
-        assert!(is_engine_stale_error(
             "ERROR: Requested format is not available"
         ));
     }
@@ -1879,6 +1904,50 @@ mod output_tests {
         assert!(!is_engine_stale_error("ERROR: Video unavailable"));
         assert!(!is_engine_stale_error("ERROR: HTTP Error 404: Not Found"));
         assert!(!is_engine_stale_error("ERROR: Read timed out"));
+        // A bot wall is a rate limit, not a stale extractor. Retrying it after
+        // an engine update only hammers the same address.
+        assert!(!is_engine_stale_error(
+            "ERROR: Sign in to confirm you're not a bot"
+        ));
+    }
+
+    #[test]
+    fn recognises_youtube_bot_checks() {
+        use super::is_bot_check_error;
+
+        assert!(is_bot_check_error(
+            "ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you're not a bot"
+        ));
+        assert!(is_bot_check_error(
+            "ERROR: Sign in to confirm you’re not a bot. This helps protect our community."
+        ));
+        assert!(is_bot_check_error(
+            "ERROR: [youtube] abc: Sign in to confirm you are not a bot"
+        ));
+        assert!(!is_bot_check_error(
+            "ERROR: [youtube] abc: Video unavailable"
+        ));
+        assert!(!is_bot_check_error("ERROR: Sign in to confirm your age"));
+        assert!(!is_bot_check_error(
+            "ERROR: HTTP Error 429: Too Many Requests"
+        ));
+    }
+
+    #[test]
+    fn recognises_youtube_urls() {
+        use super::is_youtube_url;
+
+        assert!(is_youtube_url(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        ));
+        assert!(is_youtube_url("https://youtu.be/dQw4w9WgXcQ"));
+        assert!(is_youtube_url("https://music.youtube.com/watch?v=abc"));
+        assert!(is_youtube_url("https://www.youtube-nocookie.com/embed/abc"));
+        assert!(!is_youtube_url("https://vimeo.com/123"));
+        assert!(!is_youtube_url(
+            "https://example.com/?next=https://youtube.com/watch?v=abc"
+        ));
+        assert!(!is_youtube_url("not a url"));
     }
 
     #[test]

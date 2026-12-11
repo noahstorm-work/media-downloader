@@ -305,6 +305,10 @@
       "title": "The site refused the request (403)",
       "message": "The site blocked this download. This usually means the format needs a newer yt-dlp, sign-in cookies, or a different player client on YouTube."
     },
+    "bot_check": {
+      "title": "YouTube is limiting this network",
+      "message": "YouTube blocked downloads from this address after too many requests. The app pauses YouTube downloads and retries once after a cool-down, while other sites keep going. Import cookies from a signed-in browser or set a proxy in Settings to clear it now."
+    },
     "auth": {
       "title": "Sign-in required",
       "message": "The site thinks this is automated traffic. Import cookies from your browser or sign in to continue."
