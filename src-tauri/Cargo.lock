@@ -2266,7 +2266,7 @@ dependencies = [
 
 [[package]]
 name = "media_downloader"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2284,12 +2284,10 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
- "tauri-plugin-fs",
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-process",
  "tauri-plugin-updater",
- "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "url",

@@ -30,15 +30,16 @@ export function UpdateBanner() {
           onClick={() => navigate("/settings#updates")}
         >
           {t("updates.review")}
-          <ArrowRight />
+          <ArrowRight aria-hidden="true" />
         </Button>
         <button
           type="button"
           onClick={dismiss}
           aria-label={t("updates.dismiss")}
+          title={t("updates.dismiss")}
           className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring rounded-md p-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
         >
-          <X className="size-4" />
+          <X className="size-4" aria-hidden="true" />
         </button>
       </div>
     </div>

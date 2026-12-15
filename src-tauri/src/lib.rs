@@ -22,7 +22,6 @@ use crate::models::AppSettings;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
@@ -66,7 +65,9 @@ pub fn run() {
                 settings.clone(),
             );
             let resume_on_launch = settings.read().resume_on_launch;
-            manager.load_existing(resume_on_launch).ok();
+            if let Err(err) = manager.load_existing(resume_on_launch) {
+                eprintln!("could not restore saved downloads: {err}");
+            }
 
             app.manage(database.clone());
             app.manage(settings.clone());

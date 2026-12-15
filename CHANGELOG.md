@@ -6,6 +6,40 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.20.0] - 2026-12-15
+
+### Added
+
+- The update card retries the step that failed: a download error retries the
+  download, an install error retries the install, and only a failed check runs
+  a fresh check. The error message names the step that failed.
+- Ctrl+V now pastes a link on Home even when the URL field is not focused.
+
+### Changed
+
+- Removed unused frontend and Rust dependencies (`@tanstack/react-query`,
+  `cmdk`, `date-fns`, `framer-motion`, `zod`, `tauri-plugin-fs`,
+  `thiserror`), dead assets and styles, and the old batch helper scripts. App
+  descriptions and the favicon are site-agnostic, and README, INSTALL and
+  TESTING match the current scripts and Linux installers.
+- Settings is split into focused section components (downloads, cookies,
+  playlists, appearance, engine, troubleshooting, updates) with the same
+  controls, labels and shortcuts.
+- yt-dlp stdout is no longer buffered twice during a download: the queue log
+  still receives every line, while the error fallback keeps only the last line.
+
+### Fixed
+
+- Keyboard and screen-reader polish: the theme button announces the current
+  theme and action, Home's playlist select-all is a labelled checkbox with a
+  mixed state, subtitle-language and audio bitrate fields have proper labels,
+  loading and status regions are announced, page language follows the selected
+  language, the error boundary uses the active language, and reduced-motion
+  preferences disable animations.
+- Queue reports failed bulk actions and clear-history dialogs instead of
+  leaving them silent, and its ETA label is translated.
+- Update banner and error states expose their status and labels consistently.
+
 ## [0.19.0] - 2026-12-11
 
 ### Added

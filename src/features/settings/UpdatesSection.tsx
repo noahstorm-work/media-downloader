@@ -20,9 +20,11 @@ export function UpdatesSection({
   const release = useUpdateStore((state) => state.release);
   const progress = useUpdateStore((state) => state.progress);
   const error = useUpdateStore((state) => state.error);
+  const errorStage = useUpdateStore((state) => state.errorStage);
   const check = useUpdateStore((state) => state.check);
   const download = useUpdateStore((state) => state.download);
   const install = useUpdateStore((state) => state.install);
+  const retry = useUpdateStore((state) => state.retry);
 
   const busy =
     status === "checking" ||
@@ -45,6 +47,7 @@ export function UpdatesSection({
         >
           <RefreshCw
             className={status === "checking" ? "animate-spin" : undefined}
+            aria-hidden="true"
           />
           {status === "checking" ? t("updates.checking") : t("updates.check")}
         </Button>
@@ -76,7 +79,7 @@ export function UpdatesSection({
             </div>
           )}
           <Button type="button" size="sm" onClick={() => void download()}>
-            <Download /> {t("updates.download")}
+            <Download aria-hidden="true" /> {t("updates.download")}
           </Button>
         </div>
       )}
@@ -115,7 +118,7 @@ export function UpdatesSection({
             </p>
           </div>
           <Button type="button" size="sm" onClick={() => void install()}>
-            <RotateCw /> {t("updates.install")}
+            <RotateCw aria-hidden="true" /> {t("updates.install")}
           </Button>
         </div>
       )}
@@ -129,7 +132,13 @@ export function UpdatesSection({
       {status === "error" && (
         <div className="space-y-2">
           <p role="alert" className="text-destructive text-sm">
-            {t("updates.error")}
+            {t(
+              errorStage === "download"
+                ? "updates.downloadError"
+                : errorStage === "install"
+                  ? "updates.installError"
+                  : "updates.error",
+            )}
           </p>
           {error && (
             <p className="text-muted-foreground text-xs break-words">{error}</p>
@@ -139,7 +148,7 @@ export function UpdatesSection({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => void check()}
+              onClick={() => void retry()}
             >
               {t("updates.retry")}
             </Button>
@@ -149,7 +158,7 @@ export function UpdatesSection({
               size="sm"
               onClick={() => void invoke("open_releases_page")}
             >
-              <Download /> {t("updates.downloadManually")}
+              <Download aria-hidden="true" /> {t("updates.downloadManually")}
             </Button>
           </div>
         </div>

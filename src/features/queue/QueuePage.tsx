@@ -224,21 +224,30 @@ export function QueuePage() {
 
   const stopMany = async (ids: string[]) => {
     if (ids.length === 0) return;
-    const ok = await confirm(t("queue.stopConfirm", { count: ids.length }), {
-      title: t("queue.stop"),
-      kind: "warning",
-    });
-    if (!ok) return;
+    try {
+      const ok = await confirm(t("queue.stopConfirm", { count: ids.length }), {
+        title: t("queue.stop"),
+        kind: "warning",
+      });
+      if (!ok) return;
+    } catch (error) {
+      toast.error(t("queue.bulkFailed"), { description: String(error) });
+      return;
+    }
     await runBulk("stop", ids);
     setSelected(new Set());
   };
 
   const clearHistory = async () => {
-    const ok = await confirm(t("queue.clearConfirm"), {
-      title: t("queue.clearHistory"),
-      kind: "warning",
-    });
-    if (ok) await clearFinished();
+    try {
+      const ok = await confirm(t("queue.clearConfirm"), {
+        title: t("queue.clearHistory"),
+        kind: "warning",
+      });
+      if (ok) await clearFinished();
+    } catch (error) {
+      toast.error(t("queue.clearFailed"), { description: String(error) });
+    }
   };
 
   return (
@@ -452,7 +461,7 @@ const QueueRow = memo(function QueueRow({
           />
         ) : (
           <div className="bg-muted flex h-14 w-24 items-center justify-center rounded">
-            <Icon className="text-muted-foreground size-5" />
+            <Icon className="text-muted-foreground size-5" aria-hidden="true" />
           </div>
         )}
         <div className="min-w-0 flex-1">
@@ -520,7 +529,7 @@ const QueueRow = memo(function QueueRow({
               {item.status === "completed"
                 ? t("queue.downloaded")
                 : item.status === "downloading"
-                  ? `${progress.toFixed(1)}% · ${formatSpeed(item.speed)} · ETA ${formatEta(item.eta)}`
+                  ? `${progress.toFixed(1)}% · ${formatSpeed(item.speed)} · ${t("queue.eta")} ${formatEta(item.eta)}`
                   : `${progress.toFixed(0)}%`}
             </span>
             <span>{formatBytes(item.downloadedSize)}</span>

@@ -37,12 +37,9 @@ imports cannot resolve and the harness exits before running a test. The
 runner passes the manifest only to the lib test build; binaries and
 integration tests keep the resource library `tauri-build` generates.
 
-On Windows the batch wrappers set up the MSVC environment:
-
-```bat
-cmd /c build-check.bat
-cmd /c test-check.bat
-```
+On Windows, run the raw `cargo` commands (`fmt`, `clippy`, `test`) from a
+shell where the MSVC linker is on `PATH` (for example a Visual Studio
+Developer PowerShell).
 
 ## Real download smoke tests
 

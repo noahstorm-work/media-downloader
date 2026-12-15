@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -69,11 +69,39 @@ export function HomePage() {
   const pasteFromClipboard = async () => {
     try {
       const text = await navigator.clipboard.readText();
-      if (text) setUrl(text.trim());
+      if (text) {
+        setUrl(text.trim());
+        urlInputRef.current?.focus();
+      }
     } catch {
       toast.error(t("home.errors.clipboard"));
     }
   };
+
+  // The empty state promises Ctrl+V anywhere. Handle paste at the window
+  // level when focus is not in a form field, so the URL lands in the input
+  // without relying on clipboard-read permission from a button click.
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const text = event.clipboardData?.getData("text/plain")?.trim();
+      if (!text) return;
+      event.preventDefault();
+      setUrl(text);
+      urlInputRef.current?.focus();
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [setUrl]);
 
   const downloadVideo = async () => {
     if (!result || !isVideo(result)) return;
@@ -132,14 +160,6 @@ export function HomePage() {
       toast.error(t("home.errors.queuePlaylist"), {
         description: String(error),
       });
-    }
-  };
-
-  const toggleAll = (playlist: PlaylistInfo) => {
-    if (selected.size === playlist.items.length) {
-      setSelected(new Set());
-    } else {
-      setSelected(new Set(playlist.items.map((item) => item.index)));
     }
   };
 
@@ -219,7 +239,7 @@ export function HomePage() {
           variant="outline"
           onClick={() => void pasteFromClipboard()}
         >
-          <ClipboardPaste />
+          <ClipboardPaste aria-hidden="true" />
           {t("home.paste")}
         </Button>
         {loading && (
@@ -232,7 +252,11 @@ export function HomePage() {
           </Button>
         )}
         <Button type="submit" disabled={loading}>
-          {loading ? <Loader2 className="animate-spin" /> : <Download />}
+          {loading ? (
+            <Loader2 className="animate-spin" aria-hidden="true" />
+          ) : (
+            <Download aria-hidden="true" />
+          )}
           {loading ? t("home.fetching") : t("home.fetch")}
         </Button>
       </form>
@@ -244,8 +268,12 @@ export function HomePage() {
       )}
 
       {loading && (
-        <div className="border-border text-muted-foreground flex items-center gap-3 rounded-lg border border-dashed p-6 text-sm">
-          <Loader2 className="size-4 animate-spin" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="border-border text-muted-foreground flex items-center gap-3 rounded-lg border border-dashed p-6 text-sm"
+        >
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           {t("home.fetchingHint")}
         </div>
       )}
@@ -352,7 +380,6 @@ export function HomePage() {
           playlist={(result as { playlist: PlaylistInfo }).playlist}
           selected={selected}
           setSelected={setSelected}
-          toggleAll={toggleAll}
           format={format}
           setFormat={setFormat}
           onDownload={() => void downloadPlaylist()}
@@ -366,7 +393,6 @@ function PlaylistView({
   playlist,
   selected,
   setSelected,
-  toggleAll,
   format,
   setFormat,
   onDownload,
@@ -374,12 +400,29 @@ function PlaylistView({
   playlist: PlaylistInfo;
   selected: Set<number>;
   setSelected: (value: Set<number>) => void;
-  toggleAll: (playlist: PlaylistInfo) => void;
   format: FormatSelection;
   setFormat: (value: FormatSelection) => void;
   onDownload: () => void;
 }) {
   const { t } = useTranslation();
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  const allSelected =
+    playlist.items.length > 0 && selected.size === playlist.items.length;
+  const someSelected = selected.size > 0 && !allSelected;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someSelected;
+    }
+  }, [someSelected]);
+
+  const toggleAll = () => {
+    setSelected(
+      allSelected
+        ? new Set()
+        : new Set(playlist.items.map((item) => item.index)),
+    );
+  };
   const totalDuration = playlist.items
     .filter((item) => selected.has(item.index))
     .reduce((sum, item) => sum + (item.duration ?? 0), 0);
@@ -394,11 +437,16 @@ function PlaylistView({
             {t("home.playlistVideos", { count: playlist.items.length })}
           </p>
         </div>
-        <Button variant="outline" onClick={() => toggleAll(playlist)}>
-          {selected.size === playlist.items.length
-            ? t("home.clearAll")
-            : t("home.selectAll")}
-        </Button>
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            ref={selectAllRef}
+            type="checkbox"
+            checked={allSelected}
+            onChange={toggleAll}
+            className="size-4"
+          />
+          {t("home.selectAll")}
+        </label>
       </div>
 
       <FormatPicker value={format} onChange={setFormat} />

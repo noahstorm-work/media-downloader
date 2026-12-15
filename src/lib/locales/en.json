@@ -10,7 +10,8 @@
     "skipToContent": "Skip to content",
     "activeDownloads_one": "{{count}} active download",
     "activeDownloads_other": "{{count}} active downloads",
-    "primary": "Main"
+    "primary": "Main",
+    "themeButton": "Theme: {{theme}}. Click to change."
   },
   "common": {
     "unknown": "Unknown",
@@ -48,7 +49,6 @@
     "playlistVideos_one": "{{count}} video",
     "playlistVideos_other": "{{count}} videos",
     "selectAll": "Select all",
-    "clearAll": "Clear all",
     "downloadSelected": "Download selected",
     "selectedSummary": "{{count}} selected · {{duration}} total",
     "errors": {
@@ -154,7 +154,9 @@
     "bulkActions": "Bulk actions",
     "downloaded": "Downloaded",
     "interrupted": "Interrupted",
-    "interruptedHint": "This download was cut off when the app closed. It continues from its saved position."
+    "interruptedHint": "This download was cut off when the app closed. It continues from its saved position.",
+    "eta": "ETA",
+    "clearFailed": "Could not clear finished downloads."
   },
   "library": {
     "title": "Library",
@@ -298,7 +300,8 @@
     "updateFfmpeg": "Update ffmpeg",
     "installingFfmpeg": "Installing ffmpeg...",
     "ffmpegDownloading": "Downloading {{engine}}... {{percent}}%",
-    "ffmpegHint": "One-click setup downloads ffmpeg 6.1.1 from github.com/eugeneware/ffmpeg-static and checks its SHA-256 before use."
+    "ffmpegHint": "One-click setup downloads ffmpeg 6.1.1 from github.com/eugeneware/ffmpeg-static and checks its SHA-256 before use.",
+    "cookiesSection": "Cookies"
   },
   "doctor": {
     "forbidden": {
@@ -400,6 +403,8 @@
     "banner": "Version {{version}} is available.",
     "review": "Review update",
     "dismiss": "Dismiss update notice",
-    "downloadManually": "Get the installer from the releases page"
+    "downloadManually": "Get the installer from the releases page",
+    "downloadError": "Could not download the update.",
+    "installError": "Could not install the update."
   }
 }

@@ -248,7 +248,10 @@ export function LibraryPage() {
           </p>
         </div>
         <div className="relative w-72 max-w-full">
-          <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+          <Search
+            className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+            aria-hidden="true"
+          />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -301,7 +304,10 @@ export function LibraryPage() {
             aria-pressed={onlyFavorites}
             onClick={() => setOnlyFavorites((value) => !value)}
           >
-            <Star className={cn(onlyFavorites && "fill-current")} />
+            <Star
+              className={cn(onlyFavorites && "fill-current")}
+              aria-hidden="true"
+            />
             {t("library.favorites")}
           </Button>
         </div>
@@ -469,7 +475,7 @@ const PlaylistFolder = memo(function PlaylistFolder({
             className="size-full object-cover"
           />
         ) : (
-          <Icon className="text-muted-foreground size-6" />
+          <Icon className="text-muted-foreground size-6" aria-hidden="true" />
         )}
       </div>
       <div className="min-w-0 flex-1">

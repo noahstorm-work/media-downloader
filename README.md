@@ -7,7 +7,7 @@ powered by **yt-dlp**.
 ## Features
 
 - Download a single video or an entire playlist from a URL, choosing which entries to keep.
-  Paste a link, drag one onto the window, or pick it from the clipboard with one click.
+  Paste a link anywhere with Ctrl+V, drag one onto the window, or pick it from the clipboard with one click.
 - A tidy library by default: everything lands under `Media Downloader/Video|Audio/Single|Playlist/...`,
   so single videos, playlists, video and audio never mix. Every token in the pattern is editable in Settings.
 - Video formats: **MP4 / MKV / WebM / MOV / AVI** (144p up to 8K, or best), with an
@@ -99,7 +99,7 @@ Grab the installer for your platform from the
 | -------- | --------------------------------------- |
 | Windows  | `.exe` (NSIS installer) or `.msi`       |
 | macOS    | `.dmg` (Apple Silicon and Intel builds) |
-| Linux    | `.AppImage` or `.deb`                   |
+| Linux    | `.AppImage`, `.deb` or `.rpm`           |
 
 The installers are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will
 ask you to confirm the first launch. [INSTALL.md](INSTALL.md) walks through that prompt,
@@ -123,7 +123,7 @@ happened.
 | -------- | --------------------------------------------------- |
 | Shell    | Tauri v2 (Rust)                                     |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui |
-| State    | Zustand, TanStack Query                             |
+| State    | Zustand                                             |
 | Engine   | yt-dlp + ffmpeg + bundled Deno (JS runtime)         |
 | Storage  | SQLite (rusqlite)                                   |
 
@@ -156,25 +156,29 @@ pnpm tauri build
 
 ## Scripts
 
-| Command                  | Description                                        |
-| ------------------------ | -------------------------------------------------- |
-| `pnpm dev`               | Start the Vite dev server                          |
-| `pnpm build`             | Type-check and build the frontend                  |
-| `pnpm tauri dev`         | Run the app in development                         |
-| `pnpm tauri build`       | Build production installers                        |
-| `pnpm fetch-deno`        | Download the Deno sidecar for this platform        |
-| `pnpm lint`              | ESLint                                             |
-| `pnpm format`            | Prettier                                           |
-| `pnpm typecheck`         | TypeScript type-check                              |
-| `pnpm test`              | Unit tests (Vitest)                                |
-| `pnpm test:scripts`      | Release tooling tests (Node test runner)           |
-| `pnpm test:e2e`          | End-to-end tests (Playwright, mocked Tauri bridge) |
-| `pnpm release:notes`     | Preview the release notes for a tag                |
-| `cmd /c build-check.bat` | `cargo check` with the MSVC environment            |
-| `cmd /c test-check.bat`  | `cargo test` with the MSVC environment             |
-| `cmd /c smoke-check.bat` | Real download smoke tests (needs network)          |
+| Command              | Description                                        |
+| -------------------- | -------------------------------------------------- |
+| `pnpm dev`           | Start the Vite dev server                          |
+| `pnpm build`         | Type-check and build the frontend                  |
+| `pnpm tauri dev`     | Run the app in development                         |
+| `pnpm tauri build`   | Build production installers                        |
+| `pnpm fetch-deno`    | Download the Deno sidecar for this platform        |
+| `pnpm fetch-engines` | Download the pinned Deno and yt-dlp sidecars       |
+| `pnpm lint`          | ESLint                                             |
+| `pnpm format`        | Prettier                                           |
+| `pnpm typecheck`     | TypeScript type-check                              |
+| `pnpm format:check`  | Check formatting without writing files             |
+| `pnpm test`          | Unit tests (Vitest)                                |
+| `pnpm test:scripts`  | Release tooling tests (Node test runner)           |
+| `pnpm test:e2e`      | End-to-end tests (Playwright, mocked Tauri bridge) |
+| `pnpm test:rust`     | Rust unit and integration tests                    |
+| `pnpm release:notes` | Preview the release notes for a tag                |
+| `pnpm probe:site`    | Check a site with the pinned yt-dlp                |
+| `pnpm probe:canary`  | Re-probe every canary row in docs/SITES.md         |
 
 The smoke tests under `src-tauri/tests/` are ignored by default so CI stays offline.
+Run them against the network with
+`cargo test --manifest-path src-tauri/Cargo.toml --test engine_smoke --locked -- --ignored --nocapture`.
 They exercise the real yt-dlp pipeline against a short Creative Commons clip, including
 playlist ordering: zero-padded file names, the `track` tag read back with `ffprobe`, and
 the generated M3U8 order. The full procedure, including the crash-and-resume rehearsal,

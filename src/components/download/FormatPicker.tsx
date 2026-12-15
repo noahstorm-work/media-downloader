@@ -255,12 +255,15 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
             />
             {bitrateIgnored ? (
               <div className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
-                {t("format.bitrate")}
-                <div className="border-input bg-muted text-muted-foreground flex h-9 items-center rounded-md border px-2 text-sm">
+                <span id="audio-bitrate-label">{t("format.bitrate")}</span>
+                <output
+                  aria-labelledby="audio-bitrate-label"
+                  className="border-input bg-muted text-muted-foreground flex h-9 items-center rounded-md border px-2 text-sm"
+                >
                   {originalAudio
                     ? t("format.originalBitrate")
                     : t("format.lossless")}
-                </div>
+                </output>
               </div>
             ) : (
               <Select
@@ -342,21 +345,23 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
           />
           {value.writeSubtitles && (
             <>
-              <input
-                value={value.subtitleLangs.join(",")}
-                onChange={(event) =>
-                  set(
-                    "subtitleLangs",
-                    event.target.value
-                      .split(",")
-                      .map((lang) => lang.trim())
-                      .filter(Boolean),
-                  )
-                }
-                aria-label={t("format.subtitleLanguages")}
-                placeholder={t("format.subtitlePlaceholder")}
-                className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
-              />
+              <label className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
+                {t("format.subtitleLanguages")}
+                <input
+                  value={value.subtitleLangs.join(",")}
+                  onChange={(event) =>
+                    set(
+                      "subtitleLangs",
+                      event.target.value
+                        .split(",")
+                        .map((lang) => lang.trim())
+                        .filter(Boolean),
+                    )
+                  }
+                  placeholder={t("format.subtitlePlaceholder")}
+                  className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
+                />
+              </label>
               <div className="grid grid-cols-2 gap-3">
                 <Select
                   label={t("format.subtitleFormat")}

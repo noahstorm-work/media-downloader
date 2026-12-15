@@ -12,6 +12,8 @@ export type UpdateStatus =
   | "installing"
   | "error";
 
+export type UpdateErrorStage = "check" | "download" | "install";
+
 export interface AvailableRelease {
   version: string;
   currentVersion: string;
@@ -27,12 +29,15 @@ interface UpdateState {
   downloadedBytes: number;
   totalBytes: number | null;
   error: string | null;
+  /** Which action failed, so Retry repeats the right step. */
+  errorStage: UpdateErrorStage | null;
   checkedAt: number | null;
   /** Set when the user closes the startup banner for this release. */
   dismissed: boolean;
   check: (options?: { silent?: boolean }) => Promise<void>;
   download: () => Promise<void>;
   install: () => Promise<void>;
+  retry: () => Promise<void>;
   dismiss: () => void;
   reset: () => void;
 }
@@ -55,6 +60,7 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
   downloadedBytes: 0,
   totalBytes: null,
   error: null,
+  errorStage: null,
   checkedAt: null,
   dismissed: false,
 
@@ -71,7 +77,12 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
     }
 
     inflight = (async () => {
-      set({ status: "checking", error: null, dismissed: false });
+      set({
+        status: "checking",
+        error: null,
+        errorStage: null,
+        dismissed: false,
+      });
       try {
         await pending?.close().catch(() => undefined);
         pending = null;
@@ -100,6 +111,7 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
         set({
           status: silent ? "idle" : "error",
           error: messageOf(error),
+          errorStage: "check",
           checkedAt: Date.now(),
         });
       } finally {
@@ -118,6 +130,7 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
       downloadedBytes: 0,
       totalBytes: null,
       error: null,
+      errorStage: null,
     });
     try {
       await update.download((event) => {
@@ -136,23 +149,38 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
           });
         }
       });
-      set({ status: "ready", progress: 100 });
+      set({ status: "ready", progress: 100, errorStage: null });
     } catch (error) {
-      set({ status: "error", error: messageOf(error) });
+      set({
+        status: "error",
+        error: messageOf(error),
+        errorStage: "download",
+      });
     }
   },
 
   install: async () => {
     if (!pending) return;
-    set({ status: "installing", error: null });
+    set({ status: "installing", error: null, errorStage: null });
     try {
       // Windows launches the installer and exits the app. macOS and Linux
       // replace the bundle in place, so the app has to restart itself.
       await pending.install();
       await relaunch();
     } catch (error) {
-      set({ status: "error", error: messageOf(error) });
+      set({
+        status: "error",
+        error: messageOf(error),
+        errorStage: "install",
+      });
     }
+  },
+
+  retry: async () => {
+    const stage = get().errorStage;
+    if (stage === "download") return get().download();
+    if (stage === "install") return get().install();
+    return get().check();
   },
 
   dismiss: () => set({ dismissed: true }),
@@ -167,6 +195,7 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
       downloadedBytes: 0,
       totalBytes: null,
       error: null,
+      errorStage: null,
       checkedAt: null,
       dismissed: false,
     });

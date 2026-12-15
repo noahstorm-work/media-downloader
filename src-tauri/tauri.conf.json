@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Media Downloader",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "identifier": "io.github.noahstorm-work.media-downloader",
   "build": {
     "beforeDevCommand": "pnpm fetch-engines && pnpm dev",
@@ -50,7 +50,7 @@
     "publisher": "Noah Storm",
     "copyright": "Copyright © 2026 Media Downloader Contributors",
     "category": "Video",
-    "shortDescription": "Download YouTube videos and playlists",
-    "longDescription": "A cross-platform desktop app for downloading YouTube videos and entire playlists, with selectable video and audio formats, an ordered library, and a queue you can pause or resume."
+    "shortDescription": "Download video, audio and playlists from supported sites",
+    "longDescription": "A cross-platform desktop app for downloading videos, tracks and playlists from supported sites, with selectable video and audio formats, an ordered library, and a queue you can pause or resume."
   }
 }

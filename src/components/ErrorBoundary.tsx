@@ -30,7 +30,10 @@ export class ErrorBoundary extends Component<Props, State> {
 
     return (
       <div className="flex h-screen items-center justify-center p-8">
-        <div className="border-border bg-card max-w-md space-y-3 rounded-lg border p-6 text-center">
+        <div
+          role="alert"
+          className="border-border bg-card max-w-md space-y-3 rounded-lg border p-6 text-center"
+        >
           <h1 className="text-lg font-semibold">{i18n.t("error.title")}</h1>
           <p className="text-muted-foreground text-sm">{error.message}</p>
           <Button

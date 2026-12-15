@@ -1,5 +1,4 @@
-import { useEffect } from "react";
-import { Suspense } from "react";
+import { useEffect, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
@@ -28,6 +27,7 @@ function PageSkeleton() {
   const { t } = useTranslation();
   return (
     <div
+      role="status"
       aria-busy="true"
       aria-live="polite"
       className="mx-auto max-w-6xl space-y-4 p-8"
@@ -87,21 +87,35 @@ export function AppShell() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const editing =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
       const routes: Record<string, string> = {
         "1": "/",
         "2": "/queue",
         "3": "/library",
         "4": "/settings",
       };
-      const target = routes[event.key];
-      if (target) {
+      const route = routes[event.key];
+      if (route) {
+        // Leave number keys alone while editing text so users can type
+        // with modifiers in forms.
+        if (editing) return;
         event.preventDefault();
-        navigate(target);
+        navigate(route);
         return;
       }
       if (event.key.toLowerCase() === "l") {
         event.preventDefault();
-        document.getElementById("url-input")?.focus();
+        const input = document.getElementById("url-input");
+        if (input instanceof HTMLInputElement) {
+          input.focus();
+          input.select();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -144,7 +158,7 @@ export function AppShell() {
       </a>
       <aside className="border-border bg-sidebar flex w-56 shrink-0 flex-col border-r">
         <div className="flex items-center gap-2 px-4 py-4 text-lg font-semibold">
-          <Download className="size-5" />
+          <Download className="size-5" aria-hidden="true" />
           {t("app.name")}
         </div>
         <nav
@@ -174,7 +188,7 @@ export function AppShell() {
                       className="bg-sidebar-primary absolute top-1/2 left-0 h-5 w-0.5 -translate-y-1/2 rounded-r-full"
                     />
                   )}
-                  <Icon className="size-4" />
+                  <Icon className="size-4" aria-hidden="true" />
                   <span className="flex-1">{label}</span>
                   {to === "/queue" && activeCount > 0 && (
                     <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[11px] leading-none">
@@ -197,10 +211,10 @@ export function AppShell() {
             type="button"
             onClick={cycleTheme}
             title={themeLabel}
-            aria-label={themeLabel}
+            aria-label={t("nav.themeButton", { theme: themeLabel })}
             className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring rounded-md p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
-            <ThemeIcon className="size-4" />
+            <ThemeIcon className="size-4" aria-hidden="true" />
           </button>
         </div>
       </aside>

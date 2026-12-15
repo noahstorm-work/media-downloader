@@ -157,6 +157,56 @@ describe("updateStore", () => {
     expect(store.getState().status).toBe("ready");
   });
 
+  it("retries a failed download without checking again", async () => {
+    const store = await loadStore();
+    mocks.check.mockResolvedValue(release());
+    await store.getState().check();
+    mocks.download.mockRejectedValueOnce(new Error("disk full"));
+    await store.getState().download();
+    expect(store.getState().errorStage).toBe("download");
+
+    mocks.check.mockClear();
+    mocks.download.mockReset();
+    mocks.download.mockResolvedValue(undefined);
+    await store.getState().retry();
+
+    expect(mocks.check).not.toHaveBeenCalled();
+    expect(mocks.download).toHaveBeenCalledTimes(1);
+    expect(store.getState().status).toBe("ready");
+    expect(store.getState().errorStage).toBeNull();
+  });
+
+  it("retries a failed install without downloading again", async () => {
+    const store = await loadStore();
+    mocks.check.mockResolvedValue(release());
+    await store.getState().check();
+    await store.getState().download();
+    mocks.install.mockRejectedValueOnce(new Error("permission denied"));
+    mocks.relaunch.mockClear();
+    await store.getState().install();
+    expect(store.getState().errorStage).toBe("install");
+
+    mocks.download.mockClear();
+    await store.getState().retry();
+
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.install).toHaveBeenCalledTimes(2);
+    expect(mocks.relaunch).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a failed check with another check", async () => {
+    const store = await loadStore();
+    mocks.check.mockRejectedValueOnce("network unreachable");
+    await store.getState().check();
+    expect(store.getState().errorStage).toBe("check");
+
+    mocks.check.mockResolvedValueOnce(null);
+    await store.getState().retry();
+
+    expect(mocks.check).toHaveBeenCalledTimes(2);
+    expect(store.getState().status).toBe("current");
+  });
+
   it("ignores a download with no release to download", async () => {
     const store = await loadStore();
 

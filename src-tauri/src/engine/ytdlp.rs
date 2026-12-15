@@ -683,7 +683,7 @@ impl YtDlp {
             }
         });
 
-        let mut raw_log = String::new();
+        let mut last_stdout_line: Option<String> = None;
         let mut total_size: Option<i64> = None;
 
         loop {
@@ -691,8 +691,10 @@ impl YtDlp {
                 line = read_line_lossy(&mut reader, &mut buffer) => {
                     match line {
                         Ok(Some(line)) => {
-                            raw_log.push_str(&line);
-                            raw_log.push('\n');
+                            let trimmed = line.trim();
+                            if !trimmed.is_empty() {
+                                last_stdout_line = Some(trimmed.to_string());
+                            }
                             let _ = tx.send(DownloadEvent::Log { id: id.to_string(), line: line.clone() });
                             if let Some(p) = parse_progress(&line) {
                                 let total = p.total.or(total_size);
@@ -731,7 +733,7 @@ impl YtDlp {
             let stderr_text = stderr_log.lock().clone();
             let detail = last_error_line(&stderr_text)
                 .or_else(|| last_non_empty_line(&stderr_text))
-                .or_else(|| last_non_empty_line(&raw_log))
+                .or_else(|| last_stdout_line.clone())
                 .unwrap_or_else(|| format!("yt-dlp exited with {status}"));
             bail!(detail);
         }

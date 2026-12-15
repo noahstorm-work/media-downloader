@@ -344,3 +344,22 @@ test("opens the export guide when the browser store is locked", async ({
     page.getByText(/Install the open-source export extension/),
   ).toBeVisible();
 });
+
+test("pastes a link from anywhere on the page", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Video, track or playlist URL").blur();
+
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    document.body.dispatchEvent(event);
+  });
+
+  const input = page.getByLabel("Video, track or playlist URL");
+  await expect(input).toHaveValue(
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  );
+  await expect(input).toBeFocused();
+});
