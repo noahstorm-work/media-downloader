@@ -239,6 +239,53 @@ test("shows overall progress for active downloads", async ({ page }) => {
   ).toHaveAttribute("aria-valuenow", "50");
 });
 
+test("counts finished files in the overall queue progress", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queued: 2 });
+  await page.goto("/queue");
+  const ids = await page.evaluate(() =>
+    window.__downloads
+      .filter((item) => (item.title ?? "").startsWith("Queued"))
+      .map((item) => item.id),
+  );
+  const [first, second] = ids;
+  await page.evaluate(
+    ([doneId, liveId]) => {
+      window.__emit({
+        type: "status",
+        data: { id: doneId, status: "downloading" },
+      });
+      window.__emit({
+        type: "completed",
+        data: { id: doneId, outputPath: "C:\\Downloads\\Queued 1.mp4" },
+      });
+      window.__emit({
+        type: "status",
+        data: { id: liveId, status: "downloading" },
+      });
+      window.__emit({
+        type: "progress",
+        data: {
+          id: liveId,
+          fraction: 50,
+          speed: 100_000,
+          eta: 5,
+          downloaded: 500_000,
+          total: 1_000_000,
+        },
+      });
+    },
+    [first, second],
+  );
+
+  const overall = page.getByRole("progressbar", { name: "Overall progress" });
+  // One finished file (100%) and one half done (50%) out of two = 75%.
+  await expect(overall).toHaveAttribute("aria-valuenow", "75");
+  await expect(page.getByText("75.0%")).toBeVisible();
+  await expect(page.getByText("1 of 2 files")).toBeVisible();
+});
+
 test("removes a history row only after the undo window", async ({ page }) => {
   await installTauriMock(page, { completed: 1 });
   await page.goto("/queue");

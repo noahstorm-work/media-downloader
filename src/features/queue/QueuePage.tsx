@@ -34,6 +34,7 @@ import { ContextMenu, ContextMenuItem } from "@/components/ui/context-menu";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
+import { runCompletion } from "@/lib/taskbar";
 import { openFile, revealFile } from "@/lib/files";
 import { useDownloadStore } from "@/stores/downloadStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -862,41 +863,46 @@ function QueueContextMenu({
   );
 }
 
-/** Overall progress across the active downloads, updated at the event rate. */
+/**
+ * Overall progress across the whole run, updated at the event rate. The
+ * percentage is the same mean the taskbar shows: finished files count as 100,
+ * running and paused files contribute their own progress, and queued or failed
+ * files count as 0. Only cancelled files drop out.
+ */
 function QueueProgress() {
   const { t } = useTranslation();
   const stats = useDownloadStore(
     useShallow((state) => {
-      let active = 0;
+      let pending = 0;
       let downloading = 0;
-      let done = 0;
+      let completed = 0;
       let total = 0;
       let speed = 0;
       for (const item of state.items) {
-        if (
-          item.status !== "queued" &&
-          item.status !== "downloading" &&
-          item.status !== "paused"
-        ) {
+        if (!state.runIds.has(item.id) || item.status === "cancelled") {
           continue;
         }
-        active += 1;
-        if (item.status === "downloading") downloading += 1;
-        done += item.downloadedSize ?? 0;
-        total += item.totalSize ?? 0;
-        speed += item.speed ?? 0;
+        total += 1;
+        if (item.status === "completed") completed += 1;
+        if (item.status === "downloading") {
+          downloading += 1;
+          speed += item.speed ?? 0;
+        }
+        if (
+          item.status === "queued" ||
+          item.status === "downloading" ||
+          item.status === "paused"
+        ) {
+          pending += 1;
+        }
       }
-      return { active, downloading, done, total, speed };
+      const percent = runCompletion(state.items, state.runIds) ?? 0;
+      return { pending, downloading, completed, total, speed, percent };
     }),
   );
 
-  if (stats.active === 0) return null;
-  const percent =
-    stats.total > 0 ? Math.min(100, (stats.done / stats.total) * 100) : 0;
-  const eta =
-    stats.speed > 0 && stats.total > stats.done
-      ? (stats.total - stats.done) / stats.speed
-      : undefined;
+  if (stats.pending === 0) return null;
+  const percent = Math.min(100, Math.max(0, stats.percent));
 
   return (
     <div className="border-border bg-card space-y-2 rounded-lg border p-4">
@@ -921,16 +927,12 @@ function QueueProgress() {
       </div>
       <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs tabular-nums">
         <span>
-          {stats.total > 0
-            ? `${formatBytes(stats.done)} / ${formatBytes(stats.total)}`
-            : formatBytes(stats.done)}
+          {t("queue.progressFiles", {
+            done: stats.completed,
+            count: stats.total,
+          })}
         </span>
         {stats.downloading > 0 && <span>{formatSpeed(stats.speed)}</span>}
-        {eta !== undefined && (
-          <span>
-            {t("queue.eta")} {formatEta(eta)}
-          </span>
-        )}
       </p>
     </div>
   );

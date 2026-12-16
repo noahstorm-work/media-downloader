@@ -12,6 +12,14 @@ update notes.
 
 - The bundled yt-dlp is 2026.12.12, which fixes the PeerTube playlist row in
   the nightly engine canary (`'bool' object has no attribute 'get'`).
+- Queueing a large playlist no longer freezes the window: the rows are saved
+  in one database transaction on a background thread, and a batch of download
+  events is folded into the queue in one pass instead of one full copy per
+  event.
+- The queue's Overall progress and the taskbar/dock progress both report the
+  whole run: finished files count as complete, active and paused files add
+  their own progress, and unfinished work restored after a restart still joins
+  the run.
 
 ## [0.21.0] - 2026-12-16
 

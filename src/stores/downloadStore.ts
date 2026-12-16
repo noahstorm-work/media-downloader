@@ -3,7 +3,8 @@ import i18n from "@/lib/i18n";
 import { sendDesktopNotification } from "@/lib/notifications";
 import { api, onDownloadEvent } from "@/lib/tauri";
 import { settleRun, syncTaskbarProgress } from "@/lib/taskbar";
-import { applyEvent } from "@/stores/downloadEvents";
+
+import { applyEvents } from "@/stores/downloadEvents";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type {
   DownloadEvent,
@@ -21,6 +22,8 @@ const taskbarRun = new Set<string>();
 
 interface DownloadState {
   items: DownloadItem[];
+  /** Ids of the downloads that belong to the run shown in the progress bars. */
+  runIds: ReadonlySet<string>;
   loaded: boolean;
   load: () => Promise<void>;
   queue: (request: QueueRequest) => Promise<void>;
@@ -42,13 +45,14 @@ interface DownloadState {
 
 export const useDownloadStore = create<DownloadState>()((set, get) => ({
   items: [],
+  runIds: new Set<string>(),
   loaded: false,
 
   load: async () => {
     const items = await api.getDownloads();
-    set({ items, loaded: true });
     settleRun(taskbarRun, items);
     syncTaskbarProgress(items, taskbarRun);
+    set({ items, runIds: new Set(taskbarRun), loaded: true });
   },
 
   queue: async (request) => {
@@ -147,10 +151,10 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
       if (buffer.length === 0) return;
       const events = buffer;
       buffer = [];
-      set((state) => ({ items: events.reduce(applyEvent, state.items) }));
-      const items = get().items;
+      const items = applyEvents(get().items, events);
       settleRun(taskbarRun, items);
       syncTaskbarProgress(items, taskbarRun);
+      set({ items, runIds: new Set(taskbarRun) });
       for (const event of events) {
         if (event.type === "completed" || event.type === "failed") {
           const item = items.find((entry) => entry.id === event.data.id);

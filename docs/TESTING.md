@@ -920,6 +920,32 @@ asserted against yt-dlp's exact message, including the curly apostrophe, and the
 gate is tested with injected instants. The first real block after release is
 the proof that the cooldown matches YouTube's current window.
 
+## Large playlists and whole-run progress
+
+Queueing a 3000-video playlist used to run `queue_playlist` synchronously on the
+main thread, commit one SQLite row per entry and emit one queued event per
+entry, and the queue folded those events with one full-array copy each. The
+command now runs on a blocking thread, writes the batch in a single
+transaction, and skips the per-entry queued events because the caller reloads
+the queue as soon as it returns. `applyEvents` folds a batch in one pass, so a
+bulk action no longer costs one queue copy per event.
+`db::tests::batch_upsert_commits_every_entry` covers a 500-row batch, and the
+Vitest suite covers a 3000-item status batch.
+
+The queue's Overall progress now uses the same whole-run mean as the taskbar:
+finished files count as 100, running and paused files contribute their own
+progress, queued and failed files count as 0, and cancelled files drop out.
+Both bars read the same run set, and unfinished rows join it when a queue is
+loaded after a restart, so restored work keeps reporting progress. The browser
+test "counts finished files in the overall queue progress" covers the 75% case
+(one finished file and one half done), and `taskbar.test.ts` covers the mean
+and the restart adoption.
+
+On 2026-12-16 the fast layers passed on Windows: `pnpm test` (84),
+`pnpm test:scripts` (55), `pnpm test:e2e` (59), `pnpm test:rust` (74 unit tests,
+1 ignored), `pnpm lint`, `pnpm typecheck`, `pnpm format:check`,
+`cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`.
+
 ## What stays manual
 
 CI does not download media (the canary only reads metadata), cannot verify OS

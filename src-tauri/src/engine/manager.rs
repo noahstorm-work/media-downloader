@@ -188,21 +188,34 @@ impl DownloadManager {
     /// Insert every playlist entry first, then schedule once. Scheduling after
     /// the batch is important: the playlist total (used for zero padding and
     /// track totals) must be known before the first item starts.
+    ///
+    /// The rows are written in one transaction and no per-entry event is
+    /// emitted: a 3000-video playlist used to cost thousands of commits and
+    /// thousands of UI updates while the window waited. The caller reloads the
+    /// queue as soon as this returns, and the scheduler still announces the
+    /// items it actually starts.
     pub fn add_batch(
         self: &Arc<Self>,
         entries: Vec<(String, FormatSelection, ItemMeta)>,
     ) -> Result<Vec<DownloadItem>> {
-        let mut items = Vec::with_capacity(entries.len());
-        for (url, format, meta) in entries {
-            items.push(self.insert(url, format, meta)?);
+        let items: Vec<DownloadItem> = entries
+            .into_iter()
+            .map(|(url, format, meta)| Self::new_item(url, format, meta))
+            .collect();
+        self.db.upsert_downloads(&items)?;
+        {
+            let mut map = self.items.lock();
+            for item in &items {
+                map.insert(item.id.clone(), Arc::new(Mutex::new(item.clone())));
+            }
         }
         self.spawn_schedule();
         Ok(items)
     }
 
-    fn insert(&self, url: String, format: FormatSelection, meta: ItemMeta) -> Result<DownloadItem> {
+    fn new_item(url: String, format: FormatSelection, meta: ItemMeta) -> DownloadItem {
         let now = Utc::now().to_rfc3339();
-        let item = DownloadItem {
+        DownloadItem {
             id: uuid::Uuid::new_v4().to_string(),
             url,
             title: meta.title,
@@ -225,7 +238,11 @@ impl DownloadManager {
             created_at: now.clone(),
             updated_at: now,
             raw_log: String::new(),
-        };
+        }
+    }
+
+    fn insert(&self, url: String, format: FormatSelection, meta: ItemMeta) -> Result<DownloadItem> {
+        let item = Self::new_item(url, format, meta);
         self.db.upsert_download(&item)?;
         self.items
             .lock()

@@ -198,6 +198,8 @@
     "noMatchesHint": "Try another search or change the status filter.",
     "resetFilters": "Clear search and filters",
     "progressOverall": "Overall progress",
+    "progressFiles_one": "{{done}} of {{count}} file",
+    "progressFiles_other": "{{done}} of {{count}} files",
     "rowActions": "More actions for {{title}}"
   },
   "library": {

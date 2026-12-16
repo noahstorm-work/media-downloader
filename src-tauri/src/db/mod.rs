@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Statement};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -34,6 +34,52 @@ pub struct FailureSummary {
     pub error: Option<String>,
     pub updated_at: String,
     pub raw_log: String,
+}
+
+const UPSERT_DOWNLOAD_SQL: &str = r#"INSERT INTO downloads (
+    id, url, title, thumbnail, uploader, duration, status, progress, speed, eta,
+    total_size, downloaded_size, format_json, output_path, error, playlist_id,
+    playlist_index, playlist_title, created_at, updated_at, raw_log, interrupted
+) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)
+ON CONFLICT(id) DO UPDATE SET
+    url=excluded.url, title=excluded.title, thumbnail=excluded.thumbnail,
+    uploader=excluded.uploader, duration=excluded.duration, status=excluded.status,
+    progress=excluded.progress, speed=excluded.speed, eta=excluded.eta,
+    total_size=excluded.total_size, downloaded_size=excluded.downloaded_size,
+    format_json=excluded.format_json, output_path=excluded.output_path,
+    error=excluded.error, playlist_id=excluded.playlist_id,
+    playlist_index=excluded.playlist_index,
+    playlist_title=excluded.playlist_title,
+    updated_at=excluded.updated_at, raw_log=excluded.raw_log,
+    interrupted=excluded.interrupted"#;
+
+fn write_download(stmt: &mut Statement<'_>, item: &DownloadItem) -> Result<()> {
+    let format_json = serde_json::to_string(&item.format)?;
+    stmt.execute(params![
+        item.id,
+        item.url,
+        item.title,
+        item.thumbnail,
+        item.uploader,
+        item.duration,
+        item.status.as_str(),
+        item.progress,
+        item.speed,
+        item.eta,
+        item.total_size,
+        item.downloaded_size,
+        format_json,
+        item.output_path,
+        item.error,
+        item.playlist_id,
+        item.playlist_index,
+        item.playlist_title,
+        item.created_at,
+        item.updated_at,
+        item.raw_log,
+        item.interrupted
+    ])?;
+    Ok(())
 }
 
 impl Database {
@@ -111,49 +157,26 @@ impl Database {
 
     pub fn upsert_download(&self, item: &DownloadItem) -> Result<()> {
         let conn = self.conn.lock().unwrap();
-        let format_json = serde_json::to_string(&item.format)?;
-        conn.execute(
-            r#"INSERT INTO downloads (
-                id, url, title, thumbnail, uploader, duration, status, progress, speed, eta,
-                total_size, downloaded_size, format_json, output_path, error, playlist_id,
-                playlist_index, playlist_title, created_at, updated_at, raw_log, interrupted
-            ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)
-            ON CONFLICT(id) DO UPDATE SET
-                url=excluded.url, title=excluded.title, thumbnail=excluded.thumbnail,
-                uploader=excluded.uploader, duration=excluded.duration, status=excluded.status,
-                progress=excluded.progress, speed=excluded.speed, eta=excluded.eta,
-                total_size=excluded.total_size, downloaded_size=excluded.downloaded_size,
-                format_json=excluded.format_json, output_path=excluded.output_path,
-                error=excluded.error, playlist_id=excluded.playlist_id,
-                playlist_index=excluded.playlist_index,
-                playlist_title=excluded.playlist_title,
-                updated_at=excluded.updated_at, raw_log=excluded.raw_log,
-                interrupted=excluded.interrupted"#,
-            params![
-                item.id,
-                item.url,
-                item.title,
-                item.thumbnail,
-                item.uploader,
-                item.duration,
-                item.status.as_str(),
-                item.progress,
-                item.speed,
-                item.eta,
-                item.total_size,
-                item.downloaded_size,
-                format_json,
-                item.output_path,
-                item.error,
-                item.playlist_id,
-                item.playlist_index,
-                item.playlist_title,
-                item.created_at,
-                item.updated_at,
-                item.raw_log,
-                item.interrupted
-            ],
-        )?;
+        let mut stmt = conn.prepare(UPSERT_DOWNLOAD_SQL)?;
+        write_download(&mut stmt, item)
+    }
+
+    /// Insert or update a batch in one transaction. Queueing a large playlist
+    /// used to commit once per entry, stalling the window for seconds; one
+    /// commit keeps the whole batch to a single disk sync.
+    pub fn upsert_downloads(&self, items: &[DownloadItem]) -> Result<()> {
+        if items.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        {
+            let mut stmt = tx.prepare(UPSERT_DOWNLOAD_SQL)?;
+            for item in items {
+                write_download(&mut stmt, item)?;
+            }
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -498,6 +521,31 @@ mod tests {
         assert_eq!(failures[0].title.as_deref(), Some("Broken"));
         assert_eq!(failures[0].error.as_deref(), Some("403"));
         assert_eq!(failures[0].raw_log, "log line");
+
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn batch_upsert_commits_every_entry() {
+        let (db, path) = temp_db("batch");
+        let items: Vec<DownloadItem> = (0..500)
+            .map(|index| sample(&format!("item-{index}"), DownloadStatus::Queued))
+            .collect();
+        db.upsert_downloads(&items).unwrap();
+        assert_eq!(db.get_downloads().unwrap().len(), 500);
+
+        // Re-upserting a changed row updates it in place rather than failing.
+        let mut changed = items[0].clone();
+        changed.status = DownloadStatus::Completed;
+        db.upsert_downloads(std::slice::from_ref(&changed)).unwrap();
+        let stored = db
+            .get_downloads()
+            .unwrap()
+            .into_iter()
+            .find(|item| item.id == changed.id)
+            .expect("updated row is stored");
+        assert_eq!(stored.status, DownloadStatus::Completed);
+        assert_eq!(db.get_downloads().unwrap().len(), 500);
 
         std::fs::remove_file(path).ok();
     }

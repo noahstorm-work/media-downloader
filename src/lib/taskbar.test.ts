@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateProgress, settleRun } from "./taskbar";
+import { aggregateProgress, runCompletion, settleRun } from "./taskbar";
 import type { DownloadItem, DownloadStatus } from "./types";
 
 function item(
@@ -73,6 +73,18 @@ describe("aggregateProgress", () => {
       null,
     );
   });
+
+  it("keeps a decimal completion for the in-app bar", () => {
+    const items = [
+      item("done", "completed", 100),
+      item("live-1", "downloading", 50),
+      item("live-2", "downloading", 25),
+      item("waiting", "queued", 0),
+    ];
+    // (100 + 50 + 25 + 0) / 4 = 43.75
+    expect(runCompletion(items)).toBeCloseTo(43.75);
+    expect(aggregateProgress(items)).toBe(44);
+  });
 });
 
 describe("settleRun", () => {
@@ -123,5 +135,18 @@ describe("settleRun", () => {
     const run = new Set<string>();
     settleRun(run, [item("old", "completed", 100)]);
     expect(run.size).toBe(0);
+  });
+
+  it("adopts unfinished work loaded without a tracked run", () => {
+    const run = new Set<string>();
+    settleRun(run, [
+      item("history", "completed", 100),
+      item("live", "downloading", 20),
+      item("waiting", "queued", 0),
+    ]);
+
+    // A queue restored after a restart still reports whole-run progress, while
+    // completed history from earlier runs stays out of the denominator.
+    expect([...run].sort()).toEqual(["live", "waiting"]);
   });
 });

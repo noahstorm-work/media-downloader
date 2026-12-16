@@ -61,6 +61,19 @@ function progressOf(item: DownloadItem): number {
   return 0;
 }
 
+export function runCompletion(
+  items: DownloadItem[],
+  runIds?: ReadonlySet<string>,
+): number | null {
+  const scope = (
+    runIds ? items.filter((item) => runIds.has(item.id)) : items
+  ).filter((item) => item.status !== "cancelled");
+  if (scope.length === 0) return null;
+
+  const total = scope.reduce((sum, item) => sum + progressOf(item), 0);
+  return total / scope.length;
+}
+
 export function aggregateProgress(
   items: DownloadItem[],
   runIds?: ReadonlySet<string>,
@@ -69,10 +82,10 @@ export function aggregateProgress(
     runIds ? items.filter((item) => runIds.has(item.id)) : items
   ).filter((item) => item.status !== "cancelled");
   const active = scope.some((item) => item.status === "downloading");
-  if (!active || scope.length === 0) return null;
+  if (!active) return null;
 
-  const total = scope.reduce((sum, item) => sum + progressOf(item), 0);
-  return Math.round(total / scope.length);
+  const completion = runCompletion(scope);
+  return completion === null ? null : Math.round(completion);
 }
 
 /**
@@ -85,13 +98,19 @@ export function settleRun(runIds: Set<string>, items: DownloadItem[]): void {
   for (const id of runIds) {
     if (!liveIds.has(id)) runIds.delete(id);
   }
-  const pending = items.some(
-    (item) =>
-      runIds.has(item.id) &&
-      (item.status === "queued" ||
-        item.status === "downloading" ||
-        item.status === "paused"),
-  );
+  // Unfinished work always belongs to the current run, even when this queue
+  // was loaded from disk after a restart instead of being queued this session.
+  let pending = false;
+  for (const item of items) {
+    if (
+      item.status === "queued" ||
+      item.status === "downloading" ||
+      item.status === "paused"
+    ) {
+      runIds.add(item.id);
+      pending = true;
+    }
+  }
   if (!pending) runIds.clear();
 }
 

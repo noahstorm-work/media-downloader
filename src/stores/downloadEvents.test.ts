@@ -4,7 +4,7 @@ import {
   type DownloadEvent,
   type DownloadItem,
 } from "@/lib/types";
-import { applyEvent } from "./downloadEvents";
+import { applyEvent, applyEvents } from "./downloadEvents";
 
 const item = (overrides: Partial<DownloadItem> = {}): DownloadItem => ({
   id: "a",
@@ -121,5 +121,66 @@ describe("resume markers", () => {
     });
 
     expect(stopped.interrupted).toBe(false);
+  });
+});
+
+describe("applyEvents", () => {
+  it("folds a batch in one pass and keeps each item's event order", () => {
+    const items = [
+      item({ id: "a", status: "queued" }),
+      item({ id: "b", status: "queued" }),
+      item({ id: "c", status: "queued" }),
+    ];
+    const next = applyEvents(items, [
+      { type: "status", data: { id: "a", status: "downloading" } },
+      { type: "progress", data: { id: "a", fraction: 25 } },
+      { type: "status", data: { id: "b", status: "downloading" } },
+      { type: "completed", data: { id: "a", outputPath: "C:/out.mp4" } },
+    ]);
+
+    expect(next[0]).toMatchObject({
+      id: "a",
+      status: "completed",
+      progress: 100,
+      outputPath: "C:/out.mp4",
+    });
+    expect(next[1]).toMatchObject({ id: "b", status: "downloading" });
+    // Untouched items keep their identity, as do the items array itself when
+    // no event matched.
+    expect(next[2]).toBe(items[2]);
+    const untouched = applyEvents(items, [
+      { type: "progress", data: { id: "missing", fraction: 50 } },
+    ]);
+    expect(untouched).toBe(items);
+    expect(applyEvents(items, [])).toBe(items);
+  });
+
+  it("matches applying the events one at a time", () => {
+    const items = [
+      item({ id: "a", status: "failed", rawLog: "old\n" }),
+      item({ id: "b", status: "downloading", progress: 10 }),
+    ];
+    const events: DownloadEvent[] = [
+      { type: "status", data: { id: "a", status: "queued" } },
+      { type: "log", data: { id: "b", line: "[download] 20%" } },
+      { type: "started", data: { id: "a", totalSize: 1024 } },
+      { type: "progress", data: { id: "a", fraction: 5, total: 1024 } },
+      { type: "failed", data: { id: "b", error: "boom", rawLog: "log" } },
+    ];
+    const batched = applyEvents(items, events);
+    const sequential = events.reduce(applyEvent, items);
+    expect(batched).toEqual(sequential);
+  });
+
+  it("handles a bulk status change over a large queue", () => {
+    const items = Array.from({ length: 3000 }, (_, index) =>
+      item({ id: `item-${index}`, status: "queued" }),
+    );
+    const events: DownloadEvent[] = items.map((entry) => ({
+      type: "status",
+      data: { id: entry.id, status: "paused" },
+    }));
+    const next = applyEvents(items, events);
+    expect(next.every((entry) => entry.status === "paused")).toBe(true);
   });
 });

@@ -58,28 +58,41 @@ pub fn queue_download(
         .map_err(|err| err.to_string())
 }
 
+// Queueing a large playlist writes one database row per entry. Run it on a
+// blocking thread so the window keeps repainting and responding while a
+// 3000-video playlist is saved and handed to the scheduler.
 #[tauri::command]
-pub fn queue_playlist(
+pub async fn queue_playlist(
     manager: State<'_, Arc<DownloadManager>>,
     request: QueuePlaylistRequest,
 ) -> Result<Vec<DownloadItem>, String> {
-    let entries = request
-        .items
-        .into_iter()
-        .map(|entry| {
-            let meta = ItemMeta {
-                title: entry.title,
-                thumbnail: entry.thumbnail,
-                uploader: entry.uploader,
-                duration: entry.duration,
-                playlist_id: Some(request.playlist_id.clone()),
-                playlist_title: request.playlist_title.clone(),
-                playlist_index: Some(entry.index),
-            };
-            (entry.url, request.format.clone(), meta)
-        })
-        .collect();
-    manager.add_batch(entries).map_err(|err| err.to_string())
+    let manager = manager.inner().clone();
+    let QueuePlaylistRequest {
+        playlist_id,
+        playlist_title,
+        format,
+        items,
+    } = request;
+    tauri::async_runtime::spawn_blocking(move || {
+        let entries = items
+            .into_iter()
+            .map(|entry| {
+                let meta = ItemMeta {
+                    title: entry.title,
+                    thumbnail: entry.thumbnail,
+                    uploader: entry.uploader,
+                    duration: entry.duration,
+                    playlist_id: Some(playlist_id.clone()),
+                    playlist_title: playlist_title.clone(),
+                    playlist_index: Some(entry.index),
+                };
+                (entry.url, format.clone(), meta)
+            })
+            .collect();
+        manager.add_batch(entries).map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
