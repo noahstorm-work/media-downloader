@@ -6,6 +6,13 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [Unreleased]
+
+### Fixed
+
+- The bundled yt-dlp is 2026.12.12, which fixes the PeerTube playlist row in
+  the nightly engine canary (`'bool' object has no attribute 'get'`).
+
 ## [0.21.0] - 2026-12-16
 
 ### Added

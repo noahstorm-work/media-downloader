@@ -513,6 +513,14 @@ cookie tier. One sweep hit a dropped connection on the Rutube channel row;
 `pnpm probe:canary` now retries a transport error once before failing, and the
 rerun passed 33/33.
 
+Engine bump recorded for 2026-12-16 (Windows, bundled yt-dlp 2026.12.12):
+the nightly canary's PeerTube playlist row
+(`https://framatube.org/w/p/2d3e1c78-91ea-445c-a70c-a4cf9ff2b578`) failed with
+the 2026.12.06 pin and `'bool' object has no attribute 'get'` (issue #8). The
+pin moved to 2026.12.12, and both PeerTube rows passed locally through
+`pnpm probe:canary --only peertube-video` and `--only peertube-playlist`
+(16 s and 19 s). No other canary row changed.
+
 Result recorded for 0.21.0 (Windows): release run
 [49822637566](https://github.com/noahstorm-work/media-downloader/actions/runs/49822637566)
 passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
