@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -15,10 +16,13 @@ import {
   Download,
   FileVideo,
   FolderOpen,
+  Link,
+  MoreHorizontal,
   Music,
   Pause,
   Play,
   RotateCcw,
+  Search,
   Square,
   Trash2,
   X,
@@ -26,6 +30,7 @@ import {
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuItem } from "@/components/ui/context-menu";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
@@ -38,6 +43,11 @@ import type { DownloadItem } from "@/lib/types";
 interface QueueState {
   items: DownloadItem[];
 }
+
+type StatusFilter = "all" | "active" | "failed" | "completed";
+
+/** How long a row stays undoable before it is really deleted. */
+const REMOVE_UNDO_MS = 6000;
 
 // The page only subscribes to ids, so progress events (which change an item
 // object) never re-render the whole list. Each row subscribes to its own item.
@@ -53,20 +63,43 @@ const selectStoppedIds = (state: QueueState) =>
   state.items
     .filter((item) => item.status === "cancelled")
     .map((item) => item.id);
-// Rows the bulk actions can do something with: everything but completed.
-const selectActionableIds = (state: QueueState) =>
+const selectCompletedIds = (state: QueueState) =>
   state.items
-    .filter((item) => item.status !== "completed")
+    .filter((item) => item.status === "completed")
     .map((item) => item.id);
 
-/** One row of the virtualized queue: a download card or the history heading. */
+/** One row of the virtualized queue: a download card or a section heading. */
 type QueueListRow =
   | { kind: "item"; key: string; id: string; selectable: boolean }
-  | { kind: "history"; key: string; label: string };
+  | { kind: "heading"; key: string; label: string };
 
 /** The element that actually scrolls the page (see AppShell). */
 function getScrollElement() {
   return document.getElementById("main-scroll");
+}
+
+function dayKey(updatedAt?: string): string {
+  const parsed = updatedAt ? new Date(updatedAt) : new Date();
+  const date = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+function dayLabel(updatedAt: string | undefined, t: (key: string) => string) {
+  const parsed = updatedAt ? new Date(updatedAt) : new Date();
+  const date = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const startOfDay = (value: Date) =>
+    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const days = Math.round(
+    (startOfDay(new Date()) - startOfDay(date)) / 86_400_000,
+  );
+  if (days === 0) return t("queue.today");
+  if (days === 1) return t("queue.yesterday");
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year:
+      date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+  });
 }
 
 export function QueuePage() {
@@ -77,25 +110,42 @@ export function QueuePage() {
   const failedIds = useDownloadStore(useShallow(selectFailedIds));
   const pausedIds = useDownloadStore(useShallow(selectPausedIds));
   const stoppedIds = useDownloadStore(useShallow(selectStoppedIds));
-  const actionableIds = useDownloadStore(useShallow(selectActionableIds));
+  const completedIds = useDownloadStore(useShallow(selectCompletedIds));
   const clearFinished = useDownloadStore((state) => state.clearFinished);
   const pauseMany = useDownloadStore((state) => state.pauseMany);
   const resumeMany = useDownloadStore((state) => state.resumeMany);
   const cancelMany = useDownloadStore((state) => state.cancelMany);
   const downloadDir = useSettingsStore((state) => state.settings.downloadDir);
 
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    id: string;
+  } | null>(null);
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const openContextMenu = useCallback((event: React.MouseEvent, id: string) => {
+    event.preventDefault();
+    setContextMenu({ x: event.clientX, y: event.clientY, id });
+  }, []);
   const [selected, setSelected] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const selectAllRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
 
-  // Rows can vanish (cleared, removed) while selected, so ignore stale ids.
-  const selectedIds = useMemo(
-    () => actionableIds.filter((id) => selected.has(id)),
-    [actionableIds, selected],
+  // A row is hidden immediately but only deleted after the toast expires, so
+  // "Undo" can put it back without touching the database twice.
+  const [pendingRemove, setPendingRemove] = useState<ReadonlySet<string>>(
+    () => new Set(),
   );
+  const pendingRemoveRef = useRef<Set<string>>(new Set());
+  const removeTimersRef = useRef<Map<string, number>>(new Map());
+
+  const normalized = query.trim().toLowerCase();
 
   const pausedSet = useMemo(() => new Set(pausedIds), [pausedIds]);
   const pausableAll = useMemo(
@@ -111,6 +161,103 @@ export function QueuePage() {
   const resumableSet = useMemo(() => new Set(resumableAll), [resumableAll]);
   const stoppableSet = useMemo(() => new Set(activeIds), [activeIds]);
 
+  // Build the visible rows from the ids the store exposes. Search fields are
+  // read on demand instead of subscribed to, so a progress flush never
+  // rebuilds the list.
+  const rows = useMemo(() => {
+    const meta = new Map(
+      useDownloadStore.getState().items.map((item) => [item.id, item]),
+    );
+    const matches = (id: string) => {
+      if (!normalized) return true;
+      const item = meta.get(id);
+      if (!item) return false;
+      return [item.title, item.uploader, item.playlistTitle].some((value) =>
+        value?.toLowerCase().includes(normalized),
+      );
+    };
+
+    const next: QueueListRow[] = [];
+    const showActive = statusFilter === "all" || statusFilter === "active";
+    const showFinished = statusFilter !== "active";
+
+    if (showActive) {
+      for (const id of activeIds) {
+        if (pendingRemove.has(id) || !matches(id)) continue;
+        next.push({ kind: "item", key: `active:${id}`, id, selectable: true });
+      }
+    }
+
+    if (showFinished) {
+      const failedSet = new Set(failedIds);
+      const completedSet = new Set(completedIds);
+      const selectableSet = new Set([...failedIds, ...stoppedIds]);
+      const buckets = new Map<string, string[]>();
+      for (const id of finishedIds) {
+        if (pendingRemove.has(id) || !matches(id)) continue;
+        if (statusFilter === "failed" && !failedSet.has(id)) continue;
+        if (statusFilter === "completed" && !completedSet.has(id)) continue;
+        const key = dayKey(meta.get(id)?.updatedAt);
+        const bucket = buckets.get(key);
+        if (bucket) bucket.push(id);
+        else buckets.set(key, [id]);
+      }
+
+      if (buckets.size > 0) {
+        next.push({
+          kind: "heading",
+          key: "history",
+          label: t("queue.history"),
+        });
+        for (const [key, ids] of buckets) {
+          const first = meta.get(ids[0] ?? "");
+          next.push({
+            kind: "heading",
+            key: `day:${key}`,
+            label: dayLabel(first?.updatedAt, t),
+          });
+          for (const id of ids) {
+            next.push({
+              kind: "item",
+              key: `finished:${id}`,
+              id,
+              selectable: selectableSet.has(id),
+            });
+          }
+        }
+      }
+    }
+
+    return next;
+  }, [
+    activeIds,
+    completedIds,
+    failedIds,
+    finishedIds,
+    normalized,
+    pendingRemove,
+    statusFilter,
+    stoppedIds,
+    t,
+  ]);
+
+  const selectableVisible = useMemo(
+    () =>
+      rows
+        .filter(
+          (row): row is Extract<QueueListRow, { kind: "item" }> =>
+            row.kind === "item" && row.selectable,
+        )
+        .map((row) => row.id),
+    [rows],
+  );
+
+  // Rows can vanish (cleared, removed) while selected, so ignore stale ids.
+  const selectedIds = useMemo(
+    () => selectableVisible.filter((id) => selected.has(id)),
+    [selectableVisible, selected],
+  );
+
   // With a selection the buttons act on it; otherwise they act on everything.
   const usingSelection = selectedIds.length > 0;
   const pausable = usingSelection
@@ -124,7 +271,8 @@ export function QueuePage() {
     : activeIds;
 
   const allSelected =
-    actionableIds.length > 0 && selectedIds.length === actionableIds.length;
+    selectableVisible.length > 0 &&
+    selectableVisible.every((id) => selected.has(id));
 
   useEffect(() => {
     if (selectAllRef.current) {
@@ -132,37 +280,11 @@ export function QueuePage() {
         selectedIds.length > 0 && !allSelected;
     }
   }, [selectedIds.length, allSelected]);
-
-  // A long history otherwise mounts a card per finished file, and every
-  // progress flush (10 Hz) has to walk all of them. Virtualizing keeps the
-  // mounted row count constant no matter how many files were downloaded.
-  const rows = useMemo(() => {
-    const next: QueueListRow[] = activeIds.map((id) => ({
-      kind: "item",
-      key: `active:${id}`,
-      id,
-      selectable: true,
-    }));
-    if (finishedIds.length > 0) {
-      next.push({ kind: "history", key: "history", label: t("queue.history") });
-      const selectable = new Set([...failedIds, ...stoppedIds]);
-      for (const id of finishedIds) {
-        next.push({
-          kind: "item",
-          key: `finished:${id}`,
-          id,
-          selectable: selectable.has(id),
-        });
-      }
-    }
-    return next;
-  }, [activeIds, failedIds, finishedIds, stoppedIds, t]);
-
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual is safe here.
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement,
-    estimateSize: (index) => (rows[index]?.kind === "history" ? 40 : 128),
+    estimateSize: (index) => (rows[index]?.kind === "heading" ? 40 : 128),
     overscan: 4,
     scrollMargin,
   });
@@ -201,12 +323,14 @@ export function QueuePage() {
   }, []);
 
   const toggleAll = useCallback(() => {
-    setSelected((current) =>
-      actionableIds.every((id) => current.has(id))
-        ? new Set()
-        : new Set(actionableIds),
-    );
-  }, [actionableIds]);
+    setSelected((current) => {
+      const next = new Set(current);
+      const every = selectableVisible.every((id) => next.has(id));
+      if (every) for (const id of selectableVisible) next.delete(id);
+      else for (const id of selectableVisible) next.add(id);
+      return next;
+    });
+  }, [selectableVisible]);
 
   const runBulk = async (
     action: "pause" | "resume" | "stop",
@@ -217,6 +341,13 @@ export function QueuePage() {
       if (action === "pause") await pauseMany(ids);
       else if (action === "resume") await resumeMany(ids);
       else await cancelMany(ids);
+      const key =
+        action === "pause"
+          ? "pausedCount"
+          : action === "resume"
+            ? "resumedCount"
+            : "stoppedCount";
+      toast.success(t(`queue.${key}` as const, { count: ids.length }));
     } catch (error) {
       toast.error(t("queue.bulkFailed"), { description: String(error) });
     }
@@ -238,24 +369,129 @@ export function QueuePage() {
     setSelected(new Set());
   };
 
+  const beginRemove = useCallback(
+    (id: string) => {
+      if (pendingRemoveRef.current.has(id)) return;
+      const item = useDownloadStore
+        .getState()
+        .items.find((entry) => entry.id === id);
+      const label = item?.title ?? item?.url;
+      pendingRemoveRef.current.add(id);
+      setPendingRemove(new Set(pendingRemoveRef.current));
+
+      const commit = () => {
+        removeTimersRef.current.delete(id);
+        pendingRemoveRef.current.delete(id);
+        void useDownloadStore
+          .getState()
+          .remove(id)
+          .catch((error) => {
+            toast.error(t("queue.bulkFailed"), {
+              description: String(error),
+            });
+          })
+          .finally(() => setPendingRemove(new Set(pendingRemoveRef.current)));
+      };
+
+      const timer = window.setTimeout(commit, REMOVE_UNDO_MS);
+      removeTimersRef.current.set(id, timer);
+
+      toast(
+        label
+          ? t("queue.removed", { title: label })
+          : t("queue.removedFallback"),
+        {
+          duration: REMOVE_UNDO_MS,
+          action: {
+            label: t("common.undo"),
+            onClick: () => {
+              const pendingTimer = removeTimersRef.current.get(id);
+              if (pendingTimer !== undefined) window.clearTimeout(pendingTimer);
+              removeTimersRef.current.delete(id);
+              pendingRemoveRef.current.delete(id);
+              setPendingRemove(new Set(pendingRemoveRef.current));
+            },
+          },
+        },
+      );
+    },
+    [t],
+  );
+
+  const requestRemove = useCallback(
+    async (id: string) => {
+      const item = useDownloadStore
+        .getState()
+        .items.find((entry) => entry.id === id);
+      if (!item) return;
+      const active =
+        item.status === "queued" ||
+        item.status === "downloading" ||
+        item.status === "paused";
+      if (active) {
+        try {
+          const ok = await confirm(
+            t("queue.removeActiveConfirm", { title: item.title ?? item.url }),
+            { title: t("common.remove"), kind: "warning" },
+          );
+          if (!ok) return;
+        } catch {
+          return;
+        }
+      }
+      beginRemove(id);
+    },
+    [beginRemove, t],
+  );
+
   const clearHistory = async () => {
     try {
-      const ok = await confirm(t("queue.clearConfirm"), {
-        title: t("queue.clearHistory"),
-        kind: "warning",
-      });
+      const ok = await confirm(
+        t("queue.clearConfirm", { count: finishedIds.length }),
+        { title: t("queue.clearHistory"), kind: "warning" },
+      );
       if (ok) await clearFinished();
     } catch (error) {
       toast.error(t("queue.clearFailed"), { description: String(error) });
     }
   };
 
+  const resetFilters = () => {
+    setQuery("");
+    setStatusFilter("all");
+  };
+
+  const filters: { value: StatusFilter; label: string; count: number }[] = [
+    {
+      value: "all",
+      label: t("queue.filterAll"),
+      count: activeIds.length + finishedIds.length,
+    },
+    {
+      value: "active",
+      label: t("queue.filterActive"),
+      count: activeIds.length,
+    },
+    {
+      value: "failed",
+      label: t("queue.filterFailed"),
+      count: failedIds.length,
+    },
+    {
+      value: "completed",
+      label: t("queue.filterCompleted"),
+      count: completedIds.length,
+    },
+  ];
+
+  const hasAny = activeIds.length > 0 || finishedIds.length > 0;
+
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{t("queue.title")}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <p className="text-muted-foreground mt-1 text-sm tabular-nums">
             {t("queue.summary", {
               active: activeIds.length,
               finished: finishedIds.length,
@@ -294,11 +530,76 @@ export function QueuePage() {
         </div>
       </header>
 
-      {actionableIds.length > 0 && (
+      {hasAny && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-0 flex-1 sm:max-w-sm">
+            <Search
+              className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+              aria-hidden="true"
+            />
+            <input
+              ref={searchRef}
+              data-search-input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && query) {
+                  event.preventDefault();
+                  setQuery("");
+                }
+              }}
+              placeholder={t("queue.searchPlaceholder")}
+              aria-label={t("queue.searchPlaceholder")}
+              className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border pr-9 pl-9 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  searchRef.current?.focus();
+                }}
+                aria-label={t("queue.clearSearch")}
+                title={t("queue.clearSearch")}
+                className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <div
+            role="group"
+            aria-label={t("queue.filterLabel")}
+            className="border-border flex gap-1 rounded-md border p-1"
+          >
+            {filters.map((filter) => (
+              <Button
+                key={filter.value}
+                size="sm"
+                variant={statusFilter === filter.value ? "secondary" : "ghost"}
+                aria-pressed={statusFilter === filter.value}
+                onClick={() => setStatusFilter(filter.value)}
+              >
+                {filter.label}
+                <span
+                  aria-hidden="true"
+                  className="ml-1 text-xs tabular-nums opacity-70"
+                >
+                  {filter.count}
+                </span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <QueueProgress />
+
+      {selectableVisible.length > 0 && (
         <div
           role="group"
           aria-label={t("queue.bulkActions")}
-          className="border-border bg-card flex flex-wrap items-center gap-3 rounded-lg border px-4 py-2.5"
+          className="border-border bg-card sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-2.5"
         >
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -312,7 +613,7 @@ export function QueuePage() {
             {t("queue.selectAll")}
           </label>
           {usingSelection && (
-            <span className="text-muted-foreground text-xs">
+            <span className="text-muted-foreground text-xs tabular-nums">
               {t("queue.selected", { count: selectedIds.length })}
             </span>
           )}
@@ -348,7 +649,7 @@ export function QueuePage() {
         </div>
       )}
 
-      {activeIds.length === 0 && finishedIds.length === 0 && (
+      {!hasAny && (
         <div className="border-border bg-card/50 flex flex-col items-center rounded-xl border border-dashed p-10 text-center">
           <div className="bg-muted text-muted-foreground flex size-12 items-center justify-center rounded-full">
             <Download className="size-5" aria-hidden="true" />
@@ -361,6 +662,28 @@ export function QueuePage() {
           </p>
           <Button className="mt-4" onClick={() => navigate("/")}>
             <Download /> {t("queue.emptyAction")}
+          </Button>
+        </div>
+      )}
+
+      {hasAny && rows.length === 0 && (
+        <div className="border-border bg-card/50 flex flex-col items-center rounded-xl border border-dashed p-10 text-center">
+          <div className="bg-muted text-muted-foreground flex size-12 items-center justify-center rounded-full">
+            <Search className="size-5" aria-hidden="true" />
+          </div>
+          <p className="text-foreground mt-3 text-sm font-medium">
+            {t("queue.noMatchesTitle")}
+          </p>
+          <p className="text-muted-foreground mt-1 max-w-sm text-sm">
+            {t("queue.noMatchesHint")}
+          </p>
+          <Button
+            className="mt-4"
+            variant="outline"
+            size="sm"
+            onClick={resetFilters}
+          >
+            <X /> {t("queue.resetFilters")}
           </Button>
         </div>
       )}
@@ -386,7 +709,7 @@ export function QueuePage() {
                   transform: `translateY(${row.start - scrollMargin}px)`,
                 }}
               >
-                {entry.kind === "history" ? (
+                {entry.kind === "heading" ? (
                   <h2 className="text-muted-foreground px-1 pt-1 text-sm font-medium">
                     {entry.label}
                   </h2>
@@ -395,6 +718,8 @@ export function QueuePage() {
                     id={entry.id}
                     checked={selected.has(entry.id)}
                     onToggle={entry.selectable ? toggle : undefined}
+                    onRemove={requestRemove}
+                    onContextMenu={openContextMenu}
                   />
                 )}
               </div>
@@ -402,18 +727,32 @@ export function QueuePage() {
           })}
         </div>
       )}
+
+      {contextMenu && (
+        <QueueContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          id={contextMenu.id}
+          onClose={closeContextMenu}
+          onRemove={requestRemove}
+        />
+      )}
     </div>
   );
 }
 
-const QueueRow = memo(function QueueRow({
+function QueueContextMenu({
+  x,
+  y,
   id,
-  checked,
-  onToggle,
+  onClose,
+  onRemove,
 }: {
+  x: number;
+  y: number;
   id: string;
-  checked?: boolean;
-  onToggle?: (id: string) => void;
+  onClose: () => void;
+  onRemove: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const item = useDownloadStore((state) =>
@@ -422,7 +761,279 @@ const QueueRow = memo(function QueueRow({
   const pause = useDownloadStore((state) => state.pause);
   const resume = useDownloadStore((state) => state.resume);
   const cancel = useDownloadStore((state) => state.cancel);
-  const remove = useDownloadStore((state) => state.remove);
+  if (!item) return null;
+  const title = item.title ?? item.url;
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(item.url);
+      toast.success(t("common.copied"));
+    } catch {
+      // Clipboard permission can be denied; nothing else to do.
+    }
+  };
+  const active =
+    item.status === "queued" ||
+    item.status === "downloading" ||
+    item.status === "paused";
+  return (
+    <ContextMenu
+      x={x}
+      y={y}
+      label={t("queue.rowActions", { title })}
+      onClose={onClose}
+    >
+      {item.status === "completed" && item.outputPath && (
+        <>
+          <ContextMenuItem
+            icon={FileVideo}
+            onClick={() => {
+              onClose();
+              void openFile(item.outputPath!);
+            }}
+          >
+            {t("queue.openFile")}
+          </ContextMenuItem>
+          <ContextMenuItem
+            icon={FolderOpen}
+            onClick={() => {
+              onClose();
+              void revealFile(item.outputPath!);
+            }}
+          >
+            {t("queue.revealInFolder")}
+          </ContextMenuItem>
+        </>
+      )}
+      {item.status === "downloading" && (
+        <ContextMenuItem
+          icon={Pause}
+          onClick={() => {
+            onClose();
+            void pause(item.id);
+          }}
+        >
+          {t("queue.pause")}
+        </ContextMenuItem>
+      )}
+      {(item.status === "paused" ||
+        item.status === "failed" ||
+        item.status === "cancelled") && (
+        <ContextMenuItem
+          icon={Play}
+          onClick={() => {
+            onClose();
+            void resume(item.id);
+          }}
+        >
+          {t("queue.resume")}
+        </ContextMenuItem>
+      )}
+      {active && (
+        <ContextMenuItem
+          icon={X}
+          onClick={() => {
+            onClose();
+            void cancel(item.id);
+          }}
+        >
+          {t("queue.cancel")}
+        </ContextMenuItem>
+      )}
+      <ContextMenuItem
+        icon={Link}
+        onClick={() => {
+          onClose();
+          void copyLink();
+        }}
+      >
+        {t("common.copyLink")}
+      </ContextMenuItem>
+      <ContextMenuItem
+        icon={Trash2}
+        destructive
+        onClick={() => {
+          onClose();
+          void onRemove(item.id);
+        }}
+      >
+        {t("common.remove")}
+      </ContextMenuItem>
+    </ContextMenu>
+  );
+}
+
+/** Overall progress across the active downloads, updated at the event rate. */
+function QueueProgress() {
+  const { t } = useTranslation();
+  const stats = useDownloadStore(
+    useShallow((state) => {
+      let active = 0;
+      let downloading = 0;
+      let done = 0;
+      let total = 0;
+      let speed = 0;
+      for (const item of state.items) {
+        if (
+          item.status !== "queued" &&
+          item.status !== "downloading" &&
+          item.status !== "paused"
+        ) {
+          continue;
+        }
+        active += 1;
+        if (item.status === "downloading") downloading += 1;
+        done += item.downloadedSize ?? 0;
+        total += item.totalSize ?? 0;
+        speed += item.speed ?? 0;
+      }
+      return { active, downloading, done, total, speed };
+    }),
+  );
+
+  if (stats.active === 0) return null;
+  const percent =
+    stats.total > 0 ? Math.min(100, (stats.done / stats.total) * 100) : 0;
+  const eta =
+    stats.speed > 0 && stats.total > stats.done
+      ? (stats.total - stats.done) / stats.speed
+      : undefined;
+
+  return (
+    <div className="border-border bg-card space-y-2 rounded-lg border p-4">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span className="font-medium">{t("queue.progressOverall")}</span>
+        <span className="text-muted-foreground tabular-nums">
+          {percent.toFixed(1)}%
+        </span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={t("queue.progressOverall")}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(percent)}
+        className="bg-muted h-2 overflow-hidden rounded-full"
+      >
+        <div
+          className="bg-primary h-full rounded-full transition-[width] duration-300"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs tabular-nums">
+        <span>
+          {stats.total > 0
+            ? `${formatBytes(stats.done)} / ${formatBytes(stats.total)}`
+            : formatBytes(stats.done)}
+        </span>
+        {stats.downloading > 0 && <span>{formatSpeed(stats.speed)}</span>}
+        {eta !== undefined && (
+          <span>
+            {t("queue.eta")} {formatEta(eta)}
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}
+
+function RowMenu({
+  label,
+  children,
+}: {
+  label: string;
+  children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <MoreHorizontal />
+      </Button>
+      {open && (
+        <div
+          role="menu"
+          className="border-border bg-popover text-popover-foreground absolute right-0 z-30 mt-1 min-w-44 rounded-md border p-1 shadow-md"
+        >
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MenuItem({
+  icon: Icon,
+  children,
+  onClick,
+  destructive,
+}: {
+  icon: typeof FileVideo;
+  children: ReactNode;
+  onClick: () => void;
+  destructive?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className={cn(
+        "focus-visible:ring-ring hover:bg-accent flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none",
+        destructive && "text-destructive hover:bg-destructive/10",
+      )}
+    >
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      {children}
+    </button>
+  );
+}
+
+const QueueRow = memo(function QueueRow({
+  id,
+  checked,
+  onToggle,
+  onRemove,
+  onContextMenu,
+}: {
+  id: string;
+  checked?: boolean;
+  onToggle?: (id: string) => void;
+  onRemove: (id: string) => void;
+  onContextMenu?: (event: React.MouseEvent, id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const item = useDownloadStore((state) =>
+    state.items.find((entry) => entry.id === id),
+  );
+  const pause = useDownloadStore((state) => state.pause);
+  const resume = useDownloadStore((state) => state.resume);
+  const cancel = useDownloadStore((state) => state.cancel);
 
   if (!item) return null;
 
@@ -433,10 +1044,12 @@ const QueueRow = memo(function QueueRow({
     item.status === "queued" ||
     item.status === "downloading" ||
     item.status === "paused";
+  const title = item.title ?? item.url;
 
   return (
     <div
       data-testid="queue-row"
+      onContextMenu={(event) => onContextMenu?.(event, item.id)}
       className="border-border bg-card rounded-lg border p-4"
     >
       <div className="flex items-start gap-3">
@@ -445,9 +1058,7 @@ const QueueRow = memo(function QueueRow({
             type="checkbox"
             checked={checked ?? false}
             onChange={() => onToggle(item.id)}
-            aria-label={t("queue.selectRow", {
-              title: item.title ?? item.url,
-            })}
+            aria-label={t("queue.selectRow", { title })}
             className="mt-1 size-4 shrink-0"
           />
         )}
@@ -466,9 +1077,7 @@ const QueueRow = memo(function QueueRow({
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="truncate text-sm font-medium">
-              {item.title ?? item.url}
-            </h3>
+            <h3 className="truncate text-sm font-medium">{title}</h3>
             <span className="flex shrink-0 items-center gap-1">
               {item.interrupted && (
                 <span
@@ -512,11 +1121,11 @@ const QueueRow = memo(function QueueRow({
               aria-valuemax={100}
               aria-valuenow={Math.round(progress)}
               aria-valuetext={`${Math.round(progress)}%`}
-              aria-label={item.title ?? item.url}
+              aria-label={title}
             >
               <div
                 className={cn(
-                  "h-full rounded-full transition-all",
+                  "h-full rounded-full transition-[width] duration-300",
                   item.status === "failed" ? "bg-red-500" : "bg-primary",
                 )}
                 style={{ width: `${progress}%` }}
@@ -524,7 +1133,7 @@ const QueueRow = memo(function QueueRow({
             </div>
           )}
 
-          <div className="text-muted-foreground mt-1 flex items-center justify-between text-xs">
+          <div className="text-muted-foreground mt-1 flex items-center justify-between text-xs tabular-nums">
             <span>
               {item.status === "completed"
                 ? t("queue.downloaded")
@@ -553,7 +1162,7 @@ const QueueRow = memo(function QueueRow({
           )}
         </div>
 
-        <div className="flex shrink-0 gap-1">
+        <div className="flex shrink-0 items-start gap-1">
           {item.status === "downloading" && (
             <Button
               variant="ghost"
@@ -589,38 +1198,44 @@ const QueueRow = memo(function QueueRow({
               <X />
             </Button>
           )}
-          {item.status === "completed" && item.outputPath && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("queue.openFile")}
-                title={t("queue.openFile")}
-                onClick={() => void openFile(item.outputPath!)}
-              >
-                <FileVideo />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("queue.revealInFolder")}
-                title={t("queue.revealInFolder")}
-                onClick={() => void revealFile(item.outputPath!)}
-              >
-                <FolderOpen />
-              </Button>
-            </>
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => void remove(item.id)}
-            aria-label={t("common.remove")}
-            title={t("common.remove")}
-            className="hover:text-destructive"
-          >
-            <Trash2 />
-          </Button>
+          <RowMenu label={t("queue.rowActions", { title })}>
+            {(close) => (
+              <>
+                {item.status === "completed" && item.outputPath && (
+                  <>
+                    <MenuItem
+                      icon={FileVideo}
+                      onClick={() => {
+                        close();
+                        void openFile(item.outputPath!);
+                      }}
+                    >
+                      {t("queue.openFile")}
+                    </MenuItem>
+                    <MenuItem
+                      icon={FolderOpen}
+                      onClick={() => {
+                        close();
+                        void revealFile(item.outputPath!);
+                      }}
+                    >
+                      {t("queue.revealInFolder")}
+                    </MenuItem>
+                  </>
+                )}
+                <MenuItem
+                  icon={Trash2}
+                  destructive
+                  onClick={() => {
+                    close();
+                    void onRemove(item.id);
+                  }}
+                >
+                  {t("common.remove")}
+                </MenuItem>
+              </>
+            )}
+          </RowMenu>
         </div>
       </div>
     </div>

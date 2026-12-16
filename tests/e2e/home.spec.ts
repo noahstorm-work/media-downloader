@@ -47,13 +47,13 @@ test("keeps the lookup and the link when switching tabs", async ({ page }) => {
   await page.getByLabel("Video, track or playlist URL").fill(url);
   await page.getByRole("button", { name: "Fetch" }).click();
   await expect(
-    page.getByText("Fetching formats... Large playlists can take a minute."),
+    page.getByText("Fetching formats… Large playlists can take a minute."),
   ).toBeVisible();
 
   await page.getByRole("link", { name: "Library" }).click();
   await expect(page).toHaveURL(/\/library$/);
   await page.waitForTimeout(800);
-  await page.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("link", { name: "Download" }).click();
 
   await expect(page.getByLabel("Video, track or playlist URL")).toHaveValue(
     url,
@@ -80,7 +80,7 @@ test("cancels an in-flight lookup", async ({ page }) => {
     .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Fetch" }).click();
   await expect(
-    page.getByText("Fetching formats... Large playlists can take a minute."),
+    page.getByText("Fetching formats… Large playlists can take a minute."),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Cancel" }).click();
@@ -361,5 +361,176 @@ test("pastes a link from anywhere on the page", async ({ page }) => {
   await expect(input).toHaveValue(
     "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
   );
+  await expect(input).toBeFocused();
+});
+
+test("pastes several links at once and queues them all", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Paste a link to begin.")).toBeVisible();
+  // Let React finish attaching the window paste listener.
+  await page.waitForTimeout(100);
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData(
+      "text/plain",
+      "https://www.youtube.com/watch?v=one https://www.youtube.com/watch?v=two https://www.youtube.com/watch?v=one",
+    );
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    document.body.dispatchEvent(event);
+  });
+
+  const region = page.getByRole("region", { name: "Several links pasted" });
+  await expect(region).toBeVisible();
+  await expect(region.getByText("2 links pasted")).toBeVisible();
+  await expect(
+    region.getByText("https://www.youtube.com/watch?v=one"),
+  ).toBeVisible();
+  await expect(
+    region.getByText("https://www.youtube.com/watch?v=two"),
+  ).toBeVisible();
+  await expect(page.getByLabel("Video, track or playlist URL")).toHaveValue("");
+
+  await region.getByRole("button", { name: "Queue all" }).click();
+  await expect(page).toHaveURL(/\/queue$/);
+  await expect(page.getByText("Queued 2 links.")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.__queueRequests?.map((r) => r.url)))
+    .toEqual([
+      "https://www.youtube.com/watch?v=one",
+      "https://www.youtube.com/watch?v=two",
+    ]);
+  await expect
+    .poll(() => page.evaluate(() => window.__downloads.length))
+    .toBe(2);
+});
+
+test("watches the clipboard for links", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__clipboardText = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        readText: async () => window.__clipboardText ?? "",
+        writeText: async () => undefined,
+      },
+    });
+  });
+  await page.goto("/");
+
+  const watch = page.getByRole("button", { name: "Watch clipboard" });
+  await expect(watch).toHaveAttribute("aria-pressed", "false");
+  await watch.click();
+  await expect(watch).toHaveAttribute("aria-pressed", "true");
+
+  await page.evaluate(() => {
+    window.__clipboardText = "https://www.youtube.com/watch?v=clip";
+  });
+  await expect(page.getByLabel("Video, track or playlist URL")).toHaveValue(
+    "https://www.youtube.com/watch?v=clip",
+  );
+  await watch.click();
+  await expect(watch).toHaveAttribute("aria-pressed", "false");
+});
+
+test("stops watching when clipboard access is denied", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        readText: async () => {
+          throw new Error("denied");
+        },
+        writeText: async () => undefined,
+      },
+    });
+  });
+  await page.goto("/");
+
+  const watch = page.getByRole("button", { name: "Watch clipboard" });
+  await watch.click();
+  await expect(
+    page.getByText(
+      "Could not read the clipboard. Allow clipboard access or paste manually.",
+    ),
+  ).toBeVisible();
+  await expect(watch).toHaveAttribute("aria-pressed", "false");
+});
+
+test("filters and range-selects a large playlist", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        return {
+          playlist: {
+            id: "pl-large",
+            title: "Road Trip",
+            uploader: "Seed Channel",
+            itemCount: 120,
+            items: Array.from({ length: 120 }, (_, index) => ({
+              id: `track-${index + 1}`,
+              title: `Track ${index + 1}`,
+              webpageUrl: `https://www.youtube.com/watch?v=track${index + 1}`,
+              duration: 60,
+              uploader: "Seed Channel",
+              index: index + 1,
+            })),
+          },
+        };
+      }
+      return original(cmd, args);
+    };
+  });
+
+  await page
+    .getByLabel("Video, track or playlist URL")
+    .fill("https://www.youtube.com/playlist?list=PL123");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await expect(page.getByRole("heading", { name: "Road Trip" })).toBeVisible();
+  await expect(page.getByText("120 videos")).toBeVisible();
+  await expect(page.getByText("120 selected · 2:00:00 total")).toBeVisible();
+  await page.getByRole("button", { name: "Clear selection" }).click();
+  await expect(page.getByText("0 selected · 0:00 total")).toBeVisible();
+
+  const checkboxes = page.locator(
+    'input[type="checkbox"][aria-label^="Select Track"]',
+  );
+  await expect(checkboxes.first()).toBeVisible();
+  expect(await checkboxes.count()).toBeLessThan(40);
+
+  const filter = page.getByLabel("Filter by title");
+  await filter.fill("Track 120");
+  await expect(page.getByLabel("Select Track 120")).toBeVisible();
+  await expect(checkboxes).toHaveCount(1);
+  await page.getByLabel("Select Track 120").check();
+  await expect(page.getByText("1 selected · 1:00 total")).toBeVisible();
+  await page.getByRole("button", { name: "Clear selection" }).click();
+  await expect(page.getByText("0 selected · 0:00 total")).toBeVisible();
+
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await expect(filter).toHaveValue("");
+  await page
+    .getByRole("checkbox", { name: "Select Track 1", exact: true })
+    .check();
+  await page
+    .getByRole("checkbox", { name: "Select Track 5", exact: true })
+    .click({ modifiers: ["Shift"] });
+  await expect(page.getByText("5 selected · 5:00 total")).toBeVisible();
+
+  await filter.fill("zzz");
+  await expect(page.getByText("No videos match this filter.")).toBeVisible();
+});
+
+test("focuses the URL field with Ctrl+L and Ctrl+F", async ({ page }) => {
+  await page.goto("/");
+  const input = page.getByLabel("Video, track or playlist URL");
+  await page.getByRole("heading", { name: "Download" }).click();
+
+  await page.keyboard.press("Control+l");
+  await expect(input).toBeFocused();
+  await input.blur();
+  await page.keyboard.press("Control+f");
   await expect(input).toBeFocused();
 });

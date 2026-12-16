@@ -6,6 +6,43 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.21.0] - 2026-12-16
+
+### Added
+
+- Per-notification settings: notifications for finished downloads and for
+  failed downloads can be turned on or off independently in Settings, and a
+  test button checks that the system allows notifications.
+- Queue search and status filters, day grouping for finished downloads,
+  right-click and row actions, bulk-action toasts that report what changed
+  with undo for removals, and overall progress for active downloads in the
+  taskbar.
+- Library filters (search, type, sort and favorites) now live in the URL, so a
+  filtered view survives a reload. Missing files are detected and shown with a
+  banner and badge; `Remove missing` confirms before removing them, and
+  `Download again` re-queues a card.
+- Pasting several links at once offers to queue them all, and an optional
+  clipboard watcher fills the URL field when a supported link is copied.
+- Large playlists are virtualized, with a title filter and Shift-click range
+  selection. Ctrl+F focuses the active search field, and Ctrl+L focuses the
+  URL field.
+- Right-click context menus on Queue rows and Library cards.
+
+### Changed
+
+- Settings uses a sticky section navigation that mirrors the URL hash, and
+  warns before leaving with unsaved changes.
+- Copy and style polish: ellipses, curly quotes and en dashes in the
+  interface, tabular numbers for changing values, 44px touch targets, and the
+  Home tab is labelled Download.
+
+### Fixed
+
+- Shift-click range selection in playlists is no longer undone by the clicked
+  checkbox's own toggle.
+- Engine rows show `Loading…` until their status resolves instead of a
+  transient "Not found" flash.
+
 ## [0.20.0] - 2026-12-15
 
 ### Added

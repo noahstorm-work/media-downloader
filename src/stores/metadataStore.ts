@@ -20,7 +20,9 @@ interface MetadataState {
   selected: Set<number>;
   setUrl: (url: string) => void;
   setFormat: (format: FormatSelection) => void;
-  setSelected: (selected: Set<number>) => void;
+  setSelected: (
+    selected: Set<number> | ((current: Set<number>) => Set<number>),
+  ) => void;
   fetch: (input?: string) => Promise<void>;
   cancel: () => Promise<void>;
   reset: () => void;
@@ -44,7 +46,11 @@ export const useMetadataStore = create<MetadataState>()((set, get) => ({
     saveFormatPreference(format);
     set({ format });
   },
-  setSelected: (selected) => set({ selected }),
+  setSelected: (selected) =>
+    set((state) => ({
+      selected:
+        typeof selected === "function" ? selected(state.selected) : selected,
+    })),
 
   fetch: async (input) => {
     const url = (input ?? get().url).trim();

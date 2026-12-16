@@ -115,6 +115,7 @@ pub fn run() {
             commands::resume_downloads,
             commands::cancel_downloads,
             commands::remove_download,
+            commands::missing_downloads,
             commands::get_settings,
             commands::save_settings,
             commands::engine_status,

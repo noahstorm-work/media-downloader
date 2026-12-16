@@ -8,6 +8,9 @@ declare global {
       title?: string;
       status: string;
       outputPath?: string;
+      uploader?: string;
+      updatedAt?: string;
+      format?: { kind?: string };
     }>;
     __emit: (payload: unknown) => void;
     /** Set before the app loads to make the updater report a release. */
@@ -19,6 +22,22 @@ declare global {
       date: string;
     } | null;
     __updateInstalled?: boolean;
+    __missingDownloads?: string[];
+    __queueRequests?: Array<{
+      url?: string;
+      title?: string;
+      format?: { kind?: string };
+    }>;
+    __lastMessage?: { message?: string; title?: string };
+    __mockMessageResponse?: string;
+    __notifications?: Array<{ title: string; body?: string }>;
+    __copied?: string;
+    __clipboardText?: string;
+    __lastSavedSettings?: {
+      notifyOnComplete?: boolean;
+      notifyOnFailed?: boolean;
+      resumeOnLaunch?: boolean;
+    };
     __TAURI_INTERNALS__: {
       invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
       transformCallback: (callback: (event: unknown) => void) => number;

@@ -136,6 +136,12 @@ pub fn remove_download(manager: State<'_, Arc<DownloadManager>>, id: String) -> 
     manager.remove(&id).map_err(|err| err.to_string())
 }
 
+/// Completed ids whose file is no longer on disk.
+#[tauri::command]
+pub fn missing_downloads(manager: State<'_, Arc<DownloadManager>>) -> Vec<String> {
+    manager.missing_outputs()
+}
+
 #[tauri::command]
 pub fn clear_finished(manager: State<'_, Arc<DownloadManager>>) -> Result<(), String> {
     manager.clear_finished().map_err(|err| err.to_string())

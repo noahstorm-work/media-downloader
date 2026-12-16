@@ -233,6 +233,10 @@ export interface AppSettings {
   resumeOnLaunch: boolean;
   /** Check GitHub for a newer release once at launch. */
   autoCheckUpdates: boolean;
+  /** Send a desktop notification when a download finishes. */
+  notifyOnComplete: boolean;
+  /** Send a desktop notification when a download fails. */
+  notifyOnFailed: boolean;
 }
 
 export type CookieCheckStatus =

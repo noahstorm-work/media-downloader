@@ -42,6 +42,7 @@ export async function installTauriMock(
   page: Page,
   options: {
     completed?: number;
+    audio?: number;
     queued?: number;
     playlist?: number;
     queuedPlaylist?: number;
@@ -49,9 +50,18 @@ export async function installTauriMock(
   } = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ video, completed, queued, playlist, queuedPlaylist, interrupted }) => {
+    ({
+      video,
+      completed,
+      audio,
+      queued,
+      playlist,
+      queuedPlaylist,
+      interrupted,
+    }) => {
       const downloads: MockDownload[] = [];
       const callbacks = new Map<number, (event: unknown) => void>();
+      const eventListeners = new Map<number, (event: unknown) => void>();
       let nextId = 1;
 
       const settings = {
@@ -82,6 +92,8 @@ export async function installTauriMock(
         closeToTray: false,
         resumeOnLaunch: true,
         autoCheckUpdates: true,
+        notifyOnComplete: true,
+        notifyOnFailed: true,
       };
 
       for (let index = 0; index < completed; index += 1) {
@@ -95,7 +107,10 @@ export async function installTauriMock(
           progress: 100,
           totalSize: 1_000_000,
           downloadedSize: 1_000_000,
-          format: settings.defaultFormat,
+          format:
+            index < audio
+              ? { ...settings.defaultFormat, kind: "audio" }
+              : settings.defaultFormat,
           outputPath: `C:\\Downloads\\Video ${index + 1}.mp4`,
           createdAt: new Date(
             Date.UTC(2026, 0, 1, 0, 0, completed - index),
@@ -311,21 +326,36 @@ export async function installTauriMock(
           ).__openedReleasesPage = true;
           return null;
         },
-        queue_download: () => {
+        queue_download: (args) => {
+          const request = (args?.request ?? {}) as {
+            url?: string;
+            title?: string;
+            thumbnail?: string;
+            uploader?: string;
+            duration?: number;
+            format?: typeof settings.defaultFormat;
+            playlistId?: string;
+            playlistIndex?: number;
+            playlistTitle?: string;
+          };
+          const state = window as unknown as { __queueRequests?: unknown[] };
+          state.__queueRequests = [...(state.__queueRequests ?? []), request];
           const item: MockDownload = {
             id: `item-${nextId}`,
-            url: video.webpageUrl,
-            title: video.title,
-            thumbnail: "",
-            uploader: video.uploader,
-            duration: video.duration,
+            url: request.url ?? video.webpageUrl,
+            title: request.title ?? video.title,
+            thumbnail: request.thumbnail ?? "",
+            uploader: request.uploader ?? video.uploader,
+            duration: request.duration ?? video.duration,
             status: "queued",
             progress: 0,
             totalSize: 1_000_000,
             downloadedSize: 0,
-            format: settings.defaultFormat,
+            format: request.format ?? settings.defaultFormat,
             interrupted: false,
-            playlistTitle: undefined,
+            playlistId: request.playlistId,
+            playlistIndex: request.playlistIndex,
+            playlistTitle: request.playlistTitle,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
             rawLog: "",
@@ -346,15 +376,47 @@ export async function installTauriMock(
           bulkStatus(args, ["queued", "downloading", "paused"], "cancelled"),
         // plugin-dialog's confirm() sends a "message" command and compares
         // the clicked label with the Ok label.
-        message: () => "Ok",
-        remove_download: () => null,
-        clear_finished: () => null,
+        message: (args) => {
+          const state = window as unknown as {
+            __lastMessage?: { message?: string; title?: string };
+            __mockMessageResponse?: string;
+          };
+          state.__lastMessage = args as { message?: string; title?: string };
+          return state.__mockMessageResponse ?? "Ok";
+        },
+        // plugin-notification asks before showing a desktop notification.
+        is_permission_granted: () => true,
+        request_permission: () => "granted",
+        remove_download: (args) => {
+          const index = downloads.findIndex((item) => item.id === args?.id);
+          if (index >= 0) downloads.splice(index, 1);
+          return null;
+        },
+        missing_downloads: () => {
+          const state = window as unknown as { __missingDownloads?: string[] };
+          return state.__missingDownloads ?? [];
+        },
+        clear_finished: (args) => {
+          // Honour ids when given; otherwise clear every finished row.
+          const ids = args?.ids as string[] | undefined;
+          for (let index = downloads.length - 1; index >= 0; index -= 1) {
+            const status = downloads[index].status;
+            const finished =
+              status === "completed" ||
+              status === "failed" ||
+              status === "cancelled";
+            if (finished && (!ids || ids.includes(downloads[index].id))) {
+              downloads.splice(index, 1);
+            }
+          }
+          return null;
+        },
       };
 
       // Test-only handles; see tests/e2e/global.d.ts.
       window.__downloads = downloads;
       window.__emit = (payload: unknown) => {
-        for (const handler of callbacks.values()) {
+        for (const handler of eventListeners.values()) {
           handler({ payload });
         }
       };
@@ -366,7 +428,7 @@ export async function installTauriMock(
             nextId += 1;
             const handler = callbacks.get((args?.handler as number) ?? -1);
             if (handler) {
-              callbacks.set(id, handler);
+              eventListeners.set(id, handler);
             }
             return id;
           }
@@ -396,13 +458,14 @@ export async function installTauriMock(
       // separate global, not through __TAURI_INTERNALS__.
       window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
         unregisterListener: (_event: string, id: number) => {
-          callbacks.delete(id);
+          eventListeners.delete(id);
         },
       };
     },
     {
       video: MOCK_VIDEO,
       completed: options.completed ?? 0,
+      audio: options.audio ?? 0,
       queued: options.queued ?? 0,
       playlist: options.playlist ?? 0,
       queuedPlaylist: options.queuedPlaylist ?? 0,

@@ -1,8 +1,24 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { toast } from "sonner";
-import { ClipboardPaste, Download, Loader2, RotateCcw, X } from "lucide-react";
+import {
+  ClipboardCheck,
+  ClipboardPaste,
+  Download,
+  Loader2,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { FormatPicker } from "@/components/download/FormatPicker";
@@ -23,6 +39,21 @@ function isVideo(result: MetadataResult): result is { video: MediaInfo } {
   return "video" in result;
 }
 
+/** Pull links out of pasted text, keeping their order and dropping repeats. */
+function extractLinks(text: string): string[] {
+  const seen = new Set<string>();
+  const links: string[] = [];
+  for (const token of text.split(/\s+/)) {
+    const cleaned = token.replace(/^[<("']+|[>)"',.]+$/g, "");
+    if (!/^https?:\/\//i.test(cleaned) && !/^www\./i.test(cleaned)) continue;
+    const link = /^www\./i.test(cleaned) ? "https://" + cleaned : cleaned;
+    if (seen.has(link)) continue;
+    seen.add(link);
+    links.push(link);
+  }
+  return links;
+}
+
 export function HomePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -39,10 +70,32 @@ export function HomePage() {
   const cancelFetch = useMetadataStore((state) => state.cancel);
   const reset = useMetadataStore((state) => state.reset);
   const queue = useDownloadStore((state) => state.queue);
+  const queueMany = useDownloadStore((state) => state.queueMany);
   const queuePlaylist = useDownloadStore((state) => state.queuePlaylist);
   const [dragging, setDragging] = useState(false);
+  const [pendingLinks, setPendingLinks] = useState<string[]>([]);
+  const [watchClipboard, setWatchClipboard] = useState(false);
   const urlInputRef = useRef<HTMLInputElement>(null);
   const diagnosis = error ? diagnose(error) : null;
+
+  // Pasting several links at once offers to queue them all instead of
+  // silently truncating to one. A single link keeps the usual fetch flow.
+  const applyText = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      const links = extractLinks(trimmed);
+      if (links.length > 1) {
+        setPendingLinks(links);
+        setUrl("");
+      } else {
+        setPendingLinks([]);
+        setUrl(links[0] ?? trimmed);
+      }
+      urlInputRef.current?.focus();
+    },
+    [setUrl],
+  );
 
   const isUrlDrag = (event: DragEvent<HTMLElement>) => {
     const types = Array.from(event.dataTransfer.types);
@@ -53,29 +106,80 @@ export function HomePage() {
     event.preventDefault();
     setDragging(false);
     // Browsers send "text/uri-list" for dragged links and "text/plain" for
-    // dragged text; take the first real line and ignore uri-list comments.
+    // dragged text; ignore uri-list comments and blank lines.
     const raw =
       event.dataTransfer.getData("text/uri-list") ||
       event.dataTransfer.getData("text/plain");
-    const link = raw
+    const text = raw
       .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find((line) => line && !line.startsWith("#"));
-    if (!link) return;
-    setUrl(link);
-    urlInputRef.current?.focus();
+      .filter((line) => line && !line.startsWith("#"))
+      .join("\n");
+    if (!text.trim()) return;
+    applyText(text);
   };
 
   const pasteFromClipboard = async () => {
     try {
       const text = await navigator.clipboard.readText();
-      if (text) {
-        setUrl(text.trim());
-        urlInputRef.current?.focus();
-      }
+      if (text) applyText(text);
     } catch {
       toast.error(t("home.errors.clipboard"));
     }
+  };
+
+  // Optional clipboard watching: when a link is copied, fill the field
+  // without needing to switch back and click Paste.
+  useEffect(() => {
+    if (!watchClipboard) return;
+    let cancelled = false;
+    let last = "";
+    let timer: number | undefined;
+    const tick = async () => {
+      if (cancelled) return;
+      if (document.visibilityState === "visible") {
+        try {
+          const text = (await navigator.clipboard.readText()).trim();
+          if (text && text !== last) {
+            last = text;
+            const links = extractLinks(text);
+            if (links.length > 0) applyText(text);
+          }
+        } catch {
+          if (!cancelled) {
+            toast.error(t("home.watchClipboardDenied"));
+            setWatchClipboard(false);
+          }
+          return;
+        }
+      }
+      if (!cancelled) timer = window.setTimeout(tick, 1500);
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [applyText, t, watchClipboard]);
+
+  const queueAllLinks = async () => {
+    const links = pendingLinks;
+    if (links.length === 0) return;
+    const { queued, failed } = await queueMany(
+      links.map((link) => ({ url: link, format })),
+    );
+    if (queued === 0) {
+      toast.error(t("home.multiFailed_other", { count: links.length, failed }));
+    } else if (failed === 0) {
+      toast.success(
+        t(queued === 1 ? "home.multiQueued_one" : "home.multiQueued_other", {
+          count: queued,
+        }),
+      );
+    } else {
+      toast.warning(t("home.multiFailed_other", { count: queued, failed }));
+    }
+    setPendingLinks([]);
+    if (queued > 0) navigate("/queue");
   };
 
   // The empty state promises Ctrl+V anywhere. Handle paste at the window
@@ -96,12 +200,11 @@ export function HomePage() {
       const text = event.clipboardData?.getData("text/plain")?.trim();
       if (!text) return;
       event.preventDefault();
-      setUrl(text);
-      urlInputRef.current?.focus();
+      applyText(text);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [setUrl]);
+  }, [applyText]);
 
   const downloadVideo = async () => {
     if (!result || !isVideo(result)) return;
@@ -242,6 +345,20 @@ export function HomePage() {
           <ClipboardPaste aria-hidden="true" />
           {t("home.paste")}
         </Button>
+        <Button
+          type="button"
+          variant={watchClipboard ? "secondary" : "outline"}
+          aria-pressed={watchClipboard}
+          title={
+            watchClipboard
+              ? t("home.watchClipboardOn")
+              : t("home.watchClipboardOff")
+          }
+          onClick={() => setWatchClipboard((value) => !value)}
+        >
+          <ClipboardCheck aria-hidden="true" />
+          {t("home.watchClipboard")}
+        </Button>
         {loading && (
           <Button
             type="button"
@@ -260,6 +377,47 @@ export function HomePage() {
           {loading ? t("home.fetching") : t("home.fetch")}
         </Button>
       </form>
+
+      {pendingLinks.length > 1 && (
+        <div
+          role="region"
+          aria-label={t("home.multiLabel")}
+          className="border-border bg-card flex flex-wrap items-start gap-4 rounded-lg border p-4"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">
+              {t(
+                pendingLinks.length === 1
+                  ? "home.multiTitle_one"
+                  : "home.multiTitle_other",
+                { count: pendingLinks.length },
+              )}
+            </p>
+            <p className="text-muted-foreground mt-0.5 text-xs">
+              {t("home.multiHint")}
+            </p>
+            <ul className="text-muted-foreground mt-2 max-h-24 space-y-0.5 overflow-y-auto text-xs">
+              {pendingLinks.map((link) => (
+                <li key={link} className="truncate">
+                  {link}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Button size="sm" onClick={() => void queueAllLinks()}>
+              <Download aria-hidden="true" /> {t("home.multiQueueAll")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setPendingLinks([])}
+            >
+              <X aria-hidden="true" /> {t("home.multiClear")}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {dragging && (
         <div className="border-primary/60 bg-primary/5 text-primary rounded-lg border-2 border-dashed p-4 text-sm font-medium">
@@ -399,13 +557,29 @@ function PlaylistView({
 }: {
   playlist: PlaylistInfo;
   selected: Set<number>;
-  setSelected: (value: Set<number>) => void;
+  setSelected: (
+    value: Set<number> | ((current: Set<number>) => Set<number>),
+  ) => void;
   format: FormatSelection;
   setFormat: (value: FormatSelection) => void;
   onDownload: () => void;
 }) {
   const { t } = useTranslation();
   const selectAllRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // Anchor for Shift-click range selection, as a position in the visible list.
+  const lastClickedRef = useRef<number | null>(null);
+  const skipChangeRef = useRef(false);
+  const [filter, setFilter] = useState("");
+  const normalized = filter.trim().toLowerCase();
+  const visible = useMemo(
+    () =>
+      playlist.items.filter(
+        (item) => !normalized || item.title.toLowerCase().includes(normalized),
+      ),
+    [normalized, playlist.items],
+  );
+
   const allSelected =
     playlist.items.length > 0 && selected.size === playlist.items.length;
   const someSelected = selected.size > 0 && !allSelected;
@@ -416,9 +590,17 @@ function PlaylistView({
     }
   }, [someSelected]);
 
+  // Filtering changes what each visible row means, so a range anchor from the
+  // previous list would select the wrong videos.
+  useEffect(() => {
+    lastClickedRef.current = null;
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [normalized]);
+
   const toggleAll = () => {
-    setSelected(
-      allSelected
+    lastClickedRef.current = null;
+    setSelected((current) =>
+      current.size === playlist.items.length
         ? new Set()
         : new Set(playlist.items.map((item) => item.index)),
     );
@@ -426,13 +608,24 @@ function PlaylistView({
   const totalDuration = playlist.items
     .filter((item) => selected.has(item.index))
     .reduce((sum, item) => sum + (item.duration ?? 0), 0);
+  const totalDurationLabel =
+    totalDuration > 0 ? formatDuration(totalDuration) : "0:00";
+
+  // The list scrolls inside its own box, so it is the virtualizer scroller.
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual is safe here.
+  const virtualizer = useVirtualizer({
+    count: visible.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 65,
+    overscan: 6,
+  });
 
   return (
     <div className="space-y-4">
-      <div className="border-border bg-card flex items-center justify-between rounded-lg border p-4">
+      <div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
         <div>
           <h2 className="text-lg font-semibold">{playlist.title}</h2>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-muted-foreground text-sm tabular-nums">
             {playlist.uploader ?? t("common.unknown")} ·{" "}
             {t("home.playlistVideos", { count: playlist.items.length })}
           </p>
@@ -451,53 +644,156 @@ function PlaylistView({
 
       <FormatPicker value={format} onChange={setFormat} />
 
-      <div className="border-border max-h-96 overflow-y-auto rounded-lg border">
-        {playlist.items.map((item, position) => (
-          <label
-            key={`${item.id}-${item.index}-${position}`}
-            className="border-border hover:bg-accent/40 flex cursor-pointer items-center gap-3 border-b px-4 py-3 last:border-b-0"
+      <div className="relative">
+        <Search
+          className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+          aria-hidden="true"
+        />
+        <input
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && filter) {
+              event.preventDefault();
+              setFilter("");
+            }
+          }}
+          data-search-input
+          placeholder={t("home.filterPlaylist")}
+          aria-label={t("home.filterPlaylist")}
+          className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border pr-9 pl-9 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none"
+        />
+        {filter && (
+          <button
+            type="button"
+            onClick={() => setFilter("")}
+            aria-label={t("home.clearFilter")}
+            title={t("home.clearFilter")}
+            className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
-            <input
-              type="checkbox"
-              checked={selected.has(item.index)}
-              onChange={() => {
-                const next = new Set(selected);
-                if (next.has(item.index)) next.delete(item.index);
-                else next.add(item.index);
-                setSelected(next);
-              }}
-              className="size-4"
-            />
-            <span className="text-muted-foreground w-10 text-right text-xs">
-              {item.index}
-            </span>
-            {item.thumbnail && (
-              <img
-                src={item.thumbnail}
-                alt=""
-                className="h-10 w-16 rounded object-cover"
-              />
-            )}
-            <span className="min-w-0 flex-1 truncate text-sm">
-              {item.title}
-            </span>
-            <span className="text-muted-foreground text-xs">
-              {formatDuration(item.duration)}
-            </span>
-          </label>
-        ))}
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
-      <div className="flex items-center justify-between">
-        <p className="text-muted-foreground text-sm">
+      <div
+        ref={scrollRef}
+        className="border-border h-96 overflow-y-auto rounded-lg border"
+      >
+        {visible.length === 0 ? (
+          <p className="text-muted-foreground p-6 text-center text-sm">
+            {t("home.noPlaylistMatches")}
+          </p>
+        ) : (
+          <div
+            className="relative"
+            style={{ height: virtualizer.getTotalSize() }}
+          >
+            {virtualizer.getVirtualItems().map((row) => {
+              const item = visible[row.index];
+              if (!item) return null;
+              return (
+                <label
+                  key={item.id + "-" + item.index}
+                  data-index={row.index}
+                  ref={virtualizer.measureElement}
+                  style={{ transform: `translateY(${row.start}px)` }}
+                  className="border-border hover:bg-accent/40 absolute top-0 left-0 flex w-full cursor-pointer items-center gap-3 border-b px-4 py-3"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.has(item.index)}
+                    onClick={(event) => {
+                      if (event.shiftKey && lastClickedRef.current !== null) {
+                        event.preventDefault();
+                        // React still fires onChange for this click; skip
+                        // that single toggle so the range selection stands.
+                        skipChangeRef.current = true;
+                        queueMicrotask(() => {
+                          skipChangeRef.current = false;
+                        });
+                        const from = Math.min(
+                          lastClickedRef.current,
+                          row.index,
+                        );
+                        const to = Math.max(lastClickedRef.current, row.index);
+                        setSelected((current) => {
+                          const next = new Set(current);
+                          for (
+                            let position = from;
+                            position <= to;
+                            position += 1
+                          ) {
+                            const entry = visible[position];
+                            if (entry) next.add(entry.index);
+                          }
+                          return next;
+                        });
+                        return;
+                      }
+                      lastClickedRef.current = row.index;
+                    }}
+                    onChange={() => {
+                      if (skipChangeRef.current) return;
+                      setSelected((current) => {
+                        const next = new Set(current);
+                        if (next.has(item.index)) next.delete(item.index);
+                        else next.add(item.index);
+                        return next;
+                      });
+                    }}
+                    aria-label={t("queue.selectRow", { title: item.title })}
+                    className="size-4"
+                  />
+                  <span className="text-muted-foreground w-10 text-right text-xs tabular-nums">
+                    {item.index}
+                  </span>
+                  {item.thumbnail && (
+                    <img
+                      src={item.thumbnail}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-10 w-16 rounded object-cover"
+                    />
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-sm">
+                    {item.title}
+                  </span>
+                  <span className="text-muted-foreground text-xs tabular-nums">
+                    {formatDuration(item.duration)}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="border-border bg-card/95 sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 shadow-sm backdrop-blur">
+        <p className="text-muted-foreground text-sm tabular-nums">
           {t("home.selectedSummary", {
             count: selected.size,
-            duration: formatDuration(totalDuration),
+            duration: totalDurationLabel,
           })}
         </p>
-        <Button onClick={onDownload} disabled={selected.size === 0}>
-          <Download /> {t("home.downloadSelected")}
-        </Button>
+        <div className="flex items-center gap-2">
+          {selected.size > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                lastClickedRef.current = null;
+                setSelected(new Set());
+              }}
+            >
+              <X aria-hidden="true" /> {t("home.clearSelection")}
+            </Button>
+          )}
+          <Button onClick={onDownload} disabled={selected.size === 0}>
+            <Download /> {t("home.downloadSelected")}
+          </Button>
+        </div>
       </div>
     </div>
   );

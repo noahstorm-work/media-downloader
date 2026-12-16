@@ -1,13 +1,10 @@
 import { create } from "zustand";
-import {
-  isPermissionGranted,
-  requestPermission,
-  sendNotification,
-} from "@tauri-apps/plugin-notification";
 import i18n from "@/lib/i18n";
+import { sendDesktopNotification } from "@/lib/notifications";
 import { api, onDownloadEvent } from "@/lib/tauri";
 import { settleRun, syncTaskbarProgress } from "@/lib/taskbar";
 import { applyEvent } from "@/stores/downloadEvents";
+import { useSettingsStore } from "@/stores/settingsStore";
 import type {
   DownloadEvent,
   DownloadItem,
@@ -27,6 +24,9 @@ interface DownloadState {
   loaded: boolean;
   load: () => Promise<void>;
   queue: (request: QueueRequest) => Promise<void>;
+  queueMany: (
+    requests: QueueRequest[],
+  ) => Promise<{ queued: number; failed: number }>;
   queuePlaylist: (request: QueuePlaylistRequest) => Promise<void>;
   pause: (id: string) => Promise<void>;
   resume: (id: string) => Promise<void>;
@@ -35,6 +35,7 @@ interface DownloadState {
   resumeMany: (ids: string[]) => Promise<void>;
   cancelMany: (ids: string[]) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  removeMany: (ids: string[]) => Promise<void>;
   clearFinished: () => Promise<void>;
   startListener: () => Promise<() => void>;
 }
@@ -54,6 +55,22 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
     const item = await api.queueDownload(request);
     taskbarRun.add(item.id);
     await get().load();
+  },
+
+  queueMany: async (requests) => {
+    let queued = 0;
+    let failed = 0;
+    for (const request of requests) {
+      try {
+        const item = await api.queueDownload(request);
+        taskbarRun.add(item.id);
+        queued += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    if (queued > 0) await get().load();
+    return { queued, failed };
   },
 
   queuePlaylist: async (request) => {
@@ -92,6 +109,11 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
 
   remove: async (id) => {
     await api.removeDownload(id);
+    await get().load();
+  },
+
+  removeMany: async (ids) => {
+    for (const id of ids) await api.removeDownload(id);
     await get().load();
   },
 
@@ -162,27 +184,23 @@ async function notifyDownload(
   kind: "completed" | "failed",
   title?: string,
 ): Promise<void> {
-  try {
-    let granted = await isPermissionGranted();
-    if (!granted) {
-      granted = (await requestPermission()) === "granted";
-    }
-    if (!granted) return;
-    sendNotification({
-      title: i18n.t(
+  // Each event can be turned off in Settings; skip the permission prompt when
+  // nothing would be shown anyway.
+  const settings = useSettingsStore.getState().settings;
+  if (kind === "completed" && !settings.notifyOnComplete) return;
+  if (kind === "failed" && !settings.notifyOnFailed) return;
+
+  await sendDesktopNotification(
+    i18n.t(
+      kind === "completed"
+        ? "notifications.completeTitle"
+        : "notifications.failedTitle",
+    ),
+    title ??
+      i18n.t(
         kind === "completed"
-          ? "notifications.completeTitle"
-          : "notifications.failedTitle",
+          ? "notifications.completeBody"
+          : "notifications.failedBody",
       ),
-      body:
-        title ??
-        i18n.t(
-          kind === "completed"
-            ? "notifications.completeBody"
-            : "notifications.failedBody",
-        ),
-    });
-  } catch {
-    // Notifications are best-effort; never let them break the queue.
-  }
+  );
 }

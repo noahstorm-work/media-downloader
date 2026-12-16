@@ -116,6 +116,18 @@ export function AppShell() {
           input.focus();
           input.select();
         }
+        return;
+      }
+      if (event.key.toLowerCase() === "f") {
+        const search = document.querySelector<HTMLInputElement>(
+          "[data-search-input]",
+        );
+        const input = search ?? document.getElementById("url-input");
+        if (input instanceof HTMLInputElement) {
+          event.preventDefault();
+          input.focus();
+          input.select();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -191,7 +203,7 @@ export function AppShell() {
                   <Icon className="size-4" aria-hidden="true" />
                   <span className="flex-1">{label}</span>
                   {to === "/queue" && activeCount > 0 && (
-                    <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-[11px] leading-none">
+                    <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-xs leading-none">
                       <span aria-hidden="true">{activeCount}</span>
                       <span className="sr-only">
                         {t("nav.activeDownloads", { count: activeCount })}

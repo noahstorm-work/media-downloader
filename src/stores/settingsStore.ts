@@ -25,6 +25,8 @@ export const FALLBACK_SETTINGS: AppSettings = {
   closeToTray: false,
   resumeOnLaunch: true,
   autoCheckUpdates: true,
+  notifyOnComplete: true,
+  notifyOnFailed: true,
 };
 
 let inflight: Promise<AppSettings> | null = null;

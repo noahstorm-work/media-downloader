@@ -11,21 +11,29 @@ function EngineRow({
   path,
   version,
   fallback,
+  pending,
 }: {
   label: string;
   path?: string;
   version?: string;
   fallback: string;
+  pending?: boolean;
 }) {
   const { t } = useTranslation();
   const found = Boolean(path);
   return (
     <div className="border-border rounded-md border p-3">
       <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="mt-1 text-sm font-medium">
-        {found ? (version ?? fallback) : t("settings.notFound")}
+      <dd className="mt-1 text-sm font-medium" aria-busy={pending || undefined}>
+        {pending
+          ? t("common.loading")
+          : found
+            ? (version ?? fallback)
+            : t("settings.notFound")}
       </dd>
-      <dd className="text-muted-foreground truncate text-xs">{path ?? "-"}</dd>
+      <dd className="text-muted-foreground truncate text-xs">
+        {pending ? "-" : (path ?? "-")}
+      </dd>
     </div>
   );
 }
@@ -167,12 +175,14 @@ export function EngineSection() {
           path={engine?.ytDlp}
           version={engine?.ytDlpVersion}
           fallback={t("settings.found")}
+          pending={!engine}
         />
         <EngineRow
           label="ffmpeg"
           path={engine?.ffmpeg}
           version={engine?.ffmpegVersion}
           fallback={t("settings.found")}
+          pending={!engine}
         />
         <EngineRow
           label={`${t("settings.jsRuntime")}${
@@ -181,6 +191,7 @@ export function EngineSection() {
           path={engine?.jsRuntime}
           version={engine?.jsRuntimeVersion}
           fallback={t("settings.found")}
+          pending={!engine}
         />
       </dl>
       {installingFfmpeg && installProgress && (

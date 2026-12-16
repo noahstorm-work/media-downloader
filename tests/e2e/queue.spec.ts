@@ -39,7 +39,9 @@ test("emits a completion event and lists the file in the library", async ({
     });
   }, itemId);
 
-  await expect(page.getByText("Completed")).toBeVisible();
+  await expect(
+    page.getByTestId("queue-row").getByText("Completed", { exact: true }),
+  ).toBeVisible();
 
   await page.getByRole("link", { name: "Library" }).click();
   await expect(page).toHaveURL(/\/library$/);
@@ -145,4 +147,191 @@ test("marks downloads that were interrupted by the last session", async ({
   await expect(page.getByText("Interrupted", { exact: true })).toHaveCount(2);
   // The saved position is shown instead of a reset 0%.
   await expect(page.getByText("42%")).toHaveCount(2);
+});
+
+test("filters the queue by search and status", async ({ page }) => {
+  await installTauriMock(page, { completed: 2, queued: 2 });
+  await page.goto("/queue");
+  await expect(page.getByTestId("queue-row")).toHaveCount(4);
+
+  const search = page.getByLabel("Search title, channel or playlist");
+  await page.getByRole("heading", { name: "Queue", exact: true }).click();
+  await page.keyboard.press("Control+f");
+  await expect(search).toBeFocused();
+
+  await search.fill("Video 2");
+  await expect(page.getByTestId("queue-row")).toHaveCount(1);
+  await expect(page.getByText("Video 2", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Completed" }).click();
+  await expect(page.getByTestId("queue-row")).toHaveCount(1);
+  await page.getByRole("button", { name: "Active" }).click();
+  await expect(page.getByText("No matching downloads")).toBeVisible();
+
+  await page.getByRole("button", { name: "Clear search and filters" }).click();
+  await expect(search).toHaveValue("");
+  await expect(
+    page.getByRole("button", { name: "All", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("queue-row")).toHaveCount(4);
+
+  await search.fill("Seed Channel");
+  await expect(page.getByTestId("queue-row")).toHaveCount(4);
+});
+
+test("groups finished downloads by day", async ({ page }) => {
+  await installTauriMock(page, { completed: 2 });
+  await page.addInitScript(() => {
+    const now = new Date();
+    const yesterday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - 1,
+      12,
+    );
+    const todayItem = window.__downloads.find(
+      (item) => item.title === "Video 1",
+    );
+    const yesterdayItem = window.__downloads.find(
+      (item) => item.title === "Video 2",
+    );
+    if (todayItem) todayItem.updatedAt = now.toISOString();
+    if (yesterdayItem) yesterdayItem.updatedAt = yesterday.toISOString();
+  });
+  await page.goto("/queue");
+
+  await expect
+    .poll(() => page.getByRole("heading", { level: 2 }).allTextContents())
+    .toEqual(["History", "Today", "Yesterday"]);
+});
+
+test("shows overall progress for active downloads", async ({ page }) => {
+  await installTauriMock(page, { queued: 2 });
+  await page.goto("/queue");
+  const id = await page.evaluate(
+    () => window.__downloads.find((item) => item.title === "Queued 1")?.id,
+  );
+  await page.evaluate((itemId) => {
+    window.__emit({
+      type: "status",
+      data: { id: itemId, status: "downloading" },
+    });
+    window.__emit({
+      type: "progress",
+      data: {
+        id: itemId,
+        fraction: 50,
+        speed: 100_000,
+        eta: 5,
+        downloaded: 500_000,
+        total: 1_000_000,
+      },
+    });
+  }, id);
+
+  const overall = page.getByRole("progressbar", { name: "Overall progress" });
+  await expect(overall).toHaveAttribute("aria-valuenow", "25");
+  await expect(page.getByText("25.0%")).toBeVisible();
+  await expect(
+    page
+      .getByTestId("queue-row")
+      .getByRole("progressbar", { name: "Queued 1" }),
+  ).toHaveAttribute("aria-valuenow", "50");
+});
+
+test("removes a history row only after the undo window", async ({ page }) => {
+  await installTauriMock(page, { completed: 1 });
+  await page.goto("/queue");
+  const row = page.getByTestId("queue-row");
+  await expect(row).toHaveCount(1);
+
+  await row.getByRole("button", { name: "More actions for Video 1" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByText("Removed “Video 1”.")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row).toHaveCount(1);
+  expect(await page.evaluate(() => window.__downloads.length)).toBe(1);
+
+  await row.getByRole("button", { name: "More actions for Video 1" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(row).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.__downloads.length), {
+      timeout: 8000,
+    })
+    .toBe(0);
+});
+
+test("confirms stopping active downloads and reports bulk actions", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queued: 2 });
+  await page.goto("/queue");
+
+  await page.getByRole("button", { name: "Pause all" }).click();
+  await expect(page.getByText("Paused 2 downloads.")).toBeVisible();
+  await page.getByRole("button", { name: "Resume all" }).click();
+  await expect(page.getByText("Resumed 2 downloads.")).toBeVisible();
+  await page.getByRole("button", { name: "Stop all" }).click();
+
+  const prompt = await page.evaluate(() => window.__lastMessage);
+  expect(prompt?.message).toBe(
+    "Stop 2 downloads? Finished files are kept and partial downloads can be resumed later.",
+  );
+  await expect(page.getByText("Stopped 2 downloads.")).toBeVisible();
+  await expect(page.getByText("0 active · 2 finished")).toBeVisible();
+});
+
+test("offers row actions from the right-click menu and row menu", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 1 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          window.__copied = text;
+        },
+      },
+    });
+  });
+  await page.goto("/queue");
+  const row = page.getByTestId("queue-row");
+
+  await row.click({ button: "right" });
+  const menu = page.getByRole("menu", {
+    name: "More actions for Video 1",
+  });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Open file" })).toBeVisible();
+  await expect(
+    menu.getByRole("menuitem", { name: "Reveal in folder" }),
+  ).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Copy link" }).click();
+  await expect(page.getByText("Copied to clipboard.")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.__copied))
+    .toBe("https://www.youtube.com/watch?v=seed");
+  await expect(menu).toHaveCount(0);
+
+  await row.getByRole("button", { name: "More actions for Video 1" }).click();
+  await page.getByRole("menuitem", { name: "Open file" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __openedPaths?: string[] }).__openedPaths,
+      ),
+    )
+    .toContain("C:\\Downloads\\Video 1.mp4");
+
+  await row.click({ button: "right" });
+  await expect(
+    page.getByRole("menu", { name: "More actions for Video 1" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("menu", { name: "More actions for Video 1" }),
+  ).toHaveCount(0);
 });

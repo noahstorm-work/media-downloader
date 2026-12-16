@@ -361,6 +361,26 @@ impl DownloadManager {
         Ok(())
     }
 
+    /// Completed downloads whose output file has moved or been deleted.
+    pub fn missing_outputs(&self) -> Vec<String> {
+        self.items
+            .lock()
+            .values()
+            .filter_map(|item| {
+                let item = item.lock();
+                if item.status != DownloadStatus::Completed {
+                    return None;
+                }
+                let path = item.output_path.as_deref()?;
+                if Path::new(path).exists() {
+                    None
+                } else {
+                    Some(item.id.clone())
+                }
+            })
+            .collect()
+    }
+
     /// Re-run the scheduler (e.g. after settings changed).
     pub fn kick(self: &Arc<Self>) {
         self.spawn_schedule();

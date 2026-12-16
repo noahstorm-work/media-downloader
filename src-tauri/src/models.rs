@@ -295,6 +295,12 @@ pub struct AppSettings {
     /// Settings always work, even when this is off.
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    /// Send a desktop notification when a download finishes.
+    #[serde(default = "default_true")]
+    pub notify_on_complete: bool,
+    /// Send a desktop notification when a download fails.
+    #[serde(default = "default_true")]
+    pub notify_on_failed: bool,
 }
 
 fn default_true() -> bool {
@@ -348,6 +354,8 @@ impl Default for AppSettings {
             close_to_tray: false,
             resume_on_launch: true,
             auto_check_updates: true,
+            notify_on_complete: true,
+            notify_on_failed: true,
         }
     }
 }
@@ -426,6 +434,18 @@ mod event_tests {
         value.as_object_mut().unwrap().remove("autoCheckUpdates");
         let settings: AppSettings = serde_json::from_value(value).unwrap();
         assert!(settings.auto_check_updates);
+    }
+
+    #[test]
+    fn settings_saved_before_notifications_still_load() {
+        // Notification toggles arrived after the 0.20 settings shape. Both
+        // notifications default to on, which is what earlier versions did.
+        let mut value = serde_json::to_value(AppSettings::default()).unwrap();
+        value.as_object_mut().unwrap().remove("notifyOnComplete");
+        value.as_object_mut().unwrap().remove("notifyOnFailed");
+        let settings: AppSettings = serde_json::from_value(value).unwrap();
+        assert!(settings.notify_on_complete);
+        assert!(settings.notify_on_failed);
     }
 
     #[test]

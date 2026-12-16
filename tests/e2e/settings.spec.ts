@@ -223,7 +223,7 @@ test("downloads and installs an available update", async ({ page }) => {
 
   await page.getByRole("button", { name: "Install and restart" }).click();
   await expect(
-    page.getByText("Installing... the app will restart."),
+    page.getByText("Installing… the app will restart."),
   ).toBeVisible();
   expect(await page.evaluate(() => window.__updateInstalled)).toBe(true);
 });
@@ -283,4 +283,213 @@ test("copies a diagnostics report for a bug report", async ({ page }) => {
         .__copiedDiagnostics,
   );
   expect(copied).toContain("# Media Downloader diagnostics");
+});
+
+test("moves between settings sections and mirrors the hash", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  const nav = page.getByRole("navigation", { name: "Settings sections" });
+  await expect(nav.getByRole("button", { name: "Downloads" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+
+  await nav.getByRole("button", { name: "Notifications" }).click();
+  await expect(page).toHaveURL(/\/settings#settings-notifications$/);
+  await expect(
+    nav.getByRole("button", { name: "Notifications" }),
+  ).toHaveAttribute("aria-current", "true");
+  await expect(
+    page.getByRole("heading", { name: "Notifications" }),
+  ).toBeInViewport();
+
+  await nav.getByRole("button", { name: "Updates" }).click();
+  await expect(page).toHaveURL(/\/settings#settings-updates$/);
+  await expect(nav.getByRole("button", { name: "Updates" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(page.getByRole("heading", { name: "Updates" })).toBeInViewport();
+});
+
+test("saves notification toggles and sends a test notification", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__notifications = [];
+    class MockNotification {
+      static permission = "default";
+      static requestPermission = async () => "granted";
+      constructor(title: string, options?: NotificationOptions) {
+        window.__notifications?.push({ title, body: options?.body });
+      }
+    }
+    Object.defineProperty(window, "Notification", {
+      configurable: true,
+      value: MockNotification,
+    });
+  });
+  await page.goto("/settings#settings-notifications");
+
+  const complete = page.getByLabel("Notify when a download finishes");
+  const failed = page.getByLabel("Notify when a download fails");
+  await expect(complete).toBeChecked();
+  await expect(failed).toBeChecked();
+
+  await page.getByRole("button", { name: "Send a test notification" }).click();
+  await expect(page.getByText("Test notification sent.")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.__notifications))
+    .toEqual([
+      {
+        title: "Notifications are working",
+        body: "This is how a finished download will look.",
+      },
+    ]);
+
+  await failed.uncheck();
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+
+  const saved = await page.evaluate(() => window.__lastSavedSettings);
+  expect(saved?.notifyOnComplete).toBe(true);
+  expect(saved?.notifyOnFailed).toBe(false);
+});
+
+test("explains when notifications are blocked", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__notifications = [];
+    class MockNotification {
+      static permission = "denied";
+      static requestPermission = async () => "denied";
+      constructor(title: string, options?: NotificationOptions) {
+        window.__notifications?.push({ title, body: options?.body });
+      }
+    }
+    Object.defineProperty(window, "Notification", {
+      configurable: true,
+      value: MockNotification,
+    });
+  });
+  await page.goto("/settings");
+
+  await page.getByRole("button", { name: "Send a test notification" }).click();
+  await expect(
+    page.getByText(
+      "Notifications are blocked. Allow them for this app in your system settings.",
+    ),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.__notifications?.length ?? 0)).toBe(
+    0,
+  );
+});
+
+test("asks before leaving settings with unsaved changes", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByLabel("Download folder").fill("C:\\Users\\test\\Videos");
+
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Cancel";
+  });
+  await page.getByRole("link", { name: "Library" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+
+  const prompt = await page.evaluate(() => window.__lastMessage);
+  expect(prompt?.title).toBe("Unsaved changes");
+  expect(prompt?.message).toBe(
+    "You have unsaved changes. Leave without saving?",
+  );
+
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Ok";
+  });
+  await page.getByRole("link", { name: "Library" }).click();
+  await expect(page).toHaveURL(/\/library$/);
+});
+
+test("honors each notification toggle for finished and failed downloads", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queued: 3 });
+  await page.addInitScript(() => {
+    window.__notifications = [];
+    class MockNotification {
+      static permission = "default";
+      static requestPermission = async () => "granted";
+      constructor(title: string, options?: NotificationOptions) {
+        window.__notifications?.push({ title, body: options?.body });
+      }
+    }
+    Object.defineProperty(window, "Notification", {
+      configurable: true,
+      value: MockNotification,
+    });
+  });
+  await page.goto("/settings#settings-notifications");
+  await page.getByLabel("Notify when a download fails").uncheck();
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__lastSavedSettings?.notifyOnFailed))
+    .toBe(false);
+
+  await page.getByRole("link", { name: "Queue" }).click();
+  await expect(page.getByTestId("queue-row")).toHaveCount(3);
+  const ids = await page.evaluate(() => ({
+    one: window.__downloads.find((item) => item.title === "Queued 1")?.id,
+    two: window.__downloads.find((item) => item.title === "Queued 2")?.id,
+    three: window.__downloads.find((item) => item.title === "Queued 3")?.id,
+  }));
+
+  await page.evaluate((id) => {
+    window.__emit({
+      type: "completed",
+      data: { id, outputPath: "C:\\Downloads\\Queued 1.mp4" },
+    });
+  }, ids.one);
+  await expect
+    .poll(() => page.evaluate(() => window.__notifications?.length ?? 0))
+    .toBe(1);
+  expect(await page.evaluate(() => window.__notifications)).toEqual([
+    { title: "Download complete", body: "Queued 1" },
+  ]);
+
+  await page.evaluate((id) => {
+    window.__emit({
+      type: "failed",
+      data: { id, error: "network failed", rawLog: "ERROR" },
+    });
+  }, ids.two);
+  await expect(page.getByText("Failed", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__notifications?.length ?? 0)).toBe(
+    1,
+  );
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByLabel("Notify when a download finishes").uncheck();
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__lastSavedSettings?.notifyOnComplete),
+    )
+    .toBe(false);
+
+  await page.getByRole("link", { name: "Queue" }).click();
+  await page.evaluate((id) => {
+    window.__emit({
+      type: "completed",
+      data: { id, outputPath: "C:\\Downloads\\Queued 3.mp4" },
+    });
+  }, ids.three);
+  await expect(
+    page
+      .getByTestId("queue-row")
+      .filter({ hasText: "Queued 3" })
+      .getByText("Completed", { exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.__notifications?.length ?? 0)).toBe(
+    1,
+  );
 });

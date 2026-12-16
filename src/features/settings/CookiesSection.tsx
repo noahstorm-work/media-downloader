@@ -133,7 +133,7 @@ export function CookiesSection() {
                 if (event.target.value.trim()) update("cookiesBrowser", "");
                 setCookieCheck(null);
               }}
-              placeholder="C:\\Users\\...\\cookies.txt"
+              placeholder="C:\\Users\\…\\cookies.txt"
               className={`${inputClass} flex-1`}
             />
             <Button
@@ -218,7 +218,7 @@ export function CookiesSection() {
                   })}
                 </p>
                 {cookieCheckShowsDetail(cookieCheck) && (
-                  <p className="text-muted-foreground font-mono text-[11px] leading-relaxed break-all">
+                  <p className="text-muted-foreground font-mono text-xs leading-relaxed break-all">
                     {cookieCheck.detail}
                   </p>
                 )}

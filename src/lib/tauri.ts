@@ -45,6 +45,9 @@ export const api = {
 
   removeDownload: (id: string) => invoke<void>("remove_download", { id }),
 
+  /** Ids of completed downloads whose output file is missing on disk. */
+  missingDownloads: () => invoke<string[]>("missing_downloads"),
+
   clearFinished: () => invoke<void>("clear_finished"),
 
   getSettings: () => invoke<AppSettings>("get_settings"),

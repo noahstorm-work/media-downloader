@@ -63,7 +63,7 @@ export function DownloadsSection() {
           <input
             value={settings.downloadDir}
             onChange={(event) => update("downloadDir", event.target.value)}
-            placeholder="C:\\Users\\...\\Downloads"
+            placeholder="C:\\Users\\…\\Downloads"
             className={`${inputClass} flex-1`}
           />
           <Button

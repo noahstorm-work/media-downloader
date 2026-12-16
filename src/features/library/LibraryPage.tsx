@@ -1,13 +1,14 @@
 import {
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -16,11 +17,18 @@ import {
   ExternalLink,
   Folder,
   FolderOpen,
+  Link,
+  RotateCcw,
   Search,
   Star,
+  Trash2,
   X,
 } from "lucide-react";
+import { confirm } from "@tauri-apps/plugin-dialog";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuItem } from "@/components/ui/context-menu";
+import { api } from "@/lib/tauri";
 import { formatBytes, formatDuration } from "@/lib/format";
 import { openFile, revealFile } from "@/lib/files";
 import { cn } from "@/lib/utils";
@@ -102,10 +110,173 @@ export function LibraryPage() {
       state.items.filter((item) => item.status === "completed"),
     ),
   );
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<KindFilter>("all");
-  const [sort, setSort] = useState<LibrarySort>("recent");
-  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  // Search, filters and sort live in the URL so a reload or a shared link
+  // keeps the view the user was looking at.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.get("q") ?? "";
+  const rawKind = searchParams.get("kind");
+  const kind: KindFilter =
+    rawKind === "video" || rawKind === "audio" ? rawKind : "all";
+  const rawSort = searchParams.get("sort");
+  const sort: LibrarySort =
+    rawSort === "name" || rawSort === "size" ? rawSort : "recent";
+  const onlyFavorites = searchParams.get("favorites") === "1";
+  const setParam = useCallback(
+    (key: string, value: string, fallback: string) => {
+      setSearchParams(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          if (!value || value === fallback) next.delete(key);
+          else next.set(key, value);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+  const setQuery = useCallback(
+    (value: string) => setParam("q", value, ""),
+    [setParam],
+  );
+  const setKind = useCallback(
+    (value: KindFilter) => setParam("kind", value === "all" ? "" : value, ""),
+    [setParam],
+  );
+  const setSort = useCallback(
+    (value: LibrarySort) =>
+      setParam("sort", value === "recent" ? "" : value, ""),
+    [setParam],
+  );
+  const setOnlyFavorites = useCallback(
+    (value: boolean | ((current: boolean) => boolean)) => {
+      const next = typeof value === "function" ? value(onlyFavorites) : value;
+      setParam("favorites", next ? "1" : "", "");
+    },
+    [onlyFavorites, setParam],
+  );
+  // Clear every filter in one URL update; separate calls would each build on
+  // the same previous params and only the last would stick.
+  const resetFilters = useCallback(() => {
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete("q");
+        next.delete("kind");
+        next.delete("favorites");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
+
+  // Completed files that were moved or deleted outside the app.
+  const [missingIds, setMissingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const completedSignature = useMemo(
+    () =>
+      completed
+        .map((item) => item.id + ":" + (item.outputPath ?? ""))
+        .join("|"),
+    [completed],
+  );
+  useEffect(() => {
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const ids = await api.missingDownloads();
+        if (!cancelled) setMissingIds(new Set(ids));
+      } catch {
+        // An older backend or a test bridge without the command: assume the
+        // files are still where the library expects them.
+      }
+    };
+    void check();
+    window.addEventListener("focus", check);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", check);
+    };
+  }, [completedSignature]);
+  const missingCount = useMemo(
+    () => completed.filter((item) => missingIds.has(item.id)).length,
+    [completed, missingIds],
+  );
+  const removeMany = useDownloadStore((state) => state.removeMany);
+
+  const downloadAgain = useCallback(
+    async (item: DownloadItem) => {
+      try {
+        await useDownloadStore.getState().queue({
+          url: item.url,
+          format: item.format,
+          title: item.title,
+          thumbnail: item.thumbnail,
+          uploader: item.uploader,
+          duration: item.duration,
+          playlistId: item.playlistId,
+          playlistIndex: item.playlistIndex,
+          playlistTitle: item.playlistTitle,
+        });
+        toast.success(t("library.requeued", { title: item.title ?? item.url }));
+      } catch (error) {
+        toast.error(t("library.requeueFailed"), {
+          description: String(error),
+        });
+      }
+    },
+    [t],
+  );
+
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    item: DownloadItem;
+  } | null>(null);
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const openContextMenu = useCallback(
+    (event: React.MouseEvent, item: DownloadItem) => {
+      event.preventDefault();
+      setContextMenu({ x: event.clientX, y: event.clientY, item });
+    },
+    [],
+  );
+  const copyLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success(t("common.copied"));
+    } catch {
+      // Clipboard permission can be denied; ignore.
+    }
+  };
+
+  const removeMissing = async () => {
+    const ids = completed
+      .filter((item) => missingIds.has(item.id))
+      .map((item) => item.id);
+    if (ids.length === 0) return;
+    try {
+      const ok = await confirm(
+        t("library.removeMissingConfirm", { count: ids.length }),
+        { title: t("library.removeMissing"), kind: "warning" },
+      );
+      if (!ok) return;
+      await removeMany(ids);
+      toast.success(
+        t(
+          ids.length === 1
+            ? "library.missingRemoved_one"
+            : "library.missingRemoved_other",
+          { count: ids.length },
+        ),
+      );
+    } catch (error) {
+      toast.error(t("library.removeMissingFailed"), {
+        description: String(error),
+      });
+    }
+  };
   const favoriteIds = useFavoritesStore((state) => state.ids);
   const toggleFavorite = useFavoritesStore((state) => state.toggle);
   const favorites = useMemo(() => new Set(favoriteIds), [favoriteIds]);
@@ -243,7 +414,7 @@ export function LibraryPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">{t("library.title")}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <p className="text-muted-foreground mt-1 text-sm tabular-nums">
             {t("library.files", { count: filtered.length })}
           </p>
         </div>
@@ -253,6 +424,7 @@ export function LibraryPage() {
             aria-hidden="true"
           />
           <input
+            data-search-input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -278,6 +450,35 @@ export function LibraryPage() {
           )}
         </div>
       </header>
+
+      {missingCount > 0 && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium tabular-nums">
+              {t(
+                missingCount === 1
+                  ? "library.missingTitle_one"
+                  : "library.missingTitle_other",
+                { count: missingCount },
+              )}
+            </p>
+            <p className="text-muted-foreground mt-0.5 text-xs">
+              {t("library.missingHint")}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void removeMissing()}
+          >
+            <Trash2 aria-hidden="true" /> {t("library.removeMissing")}
+          </Button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -376,11 +577,7 @@ export function LibraryPage() {
               className="mt-4"
               variant="outline"
               size="sm"
-              onClick={() => {
-                setQuery("");
-                setKind("all");
-                setOnlyFavorites(false);
-              }}
+              onClick={resetFilters}
             >
               <X /> {t("library.resetFilters")}
             </Button>
@@ -433,7 +630,10 @@ export function LibraryPage() {
                         key={item.id}
                         item={item}
                         favorite={favorites.has(item.id)}
+                        missing={missingIds.has(item.id)}
                         onToggleFavorite={toggleFavorite}
+                        onDownloadAgain={downloadAgain}
+                        onContextMenu={openContextMenu}
                       />
                     ))}
                   </div>
@@ -442,6 +642,75 @@ export function LibraryPage() {
             );
           })}
         </div>
+      )}
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          label={t("library.cardActions", {
+            title: contextMenu.item.title ?? contextMenu.item.url,
+          })}
+          onClose={closeContextMenu}
+        >
+          {contextMenu.item.outputPath &&
+            !missingIds.has(contextMenu.item.id) && (
+              <>
+                <ContextMenuItem
+                  icon={ExternalLink}
+                  onClick={() => {
+                    const path = contextMenu.item.outputPath;
+                    closeContextMenu();
+                    if (path) void openFile(path);
+                  }}
+                >
+                  {t("common.open")}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  icon={FolderOpen}
+                  onClick={() => {
+                    const path = contextMenu.item.outputPath;
+                    closeContextMenu();
+                    if (path) void revealFile(path);
+                  }}
+                >
+                  {t("common.folder")}
+                </ContextMenuItem>
+              </>
+            )}
+          <ContextMenuItem
+            icon={RotateCcw}
+            onClick={() => {
+              const item = contextMenu.item;
+              closeContextMenu();
+              void downloadAgain(item);
+            }}
+          >
+            {t("library.downloadAgain")}
+          </ContextMenuItem>
+          <ContextMenuItem
+            icon={Link}
+            onClick={() => {
+              const url = contextMenu.item.url;
+              closeContextMenu();
+              void copyLink(url);
+            }}
+          >
+            {t("common.copyLink")}
+          </ContextMenuItem>
+          <ContextMenuItem
+            icon={Star}
+            onClick={() => {
+              const id = contextMenu.item.id;
+              closeContextMenu();
+              toggleFavorite(id);
+            }}
+          >
+            {favorites.has(contextMenu.item.id)
+              ? t("library.removeFavorite")
+              : t("library.addFavorite")}
+          </ContextMenuItem>
+        </ContextMenu>
       )}
     </div>
   );
@@ -501,15 +770,24 @@ const PlaylistFolder = memo(function PlaylistFolder({
 const LibraryCard = memo(function LibraryCard({
   item,
   favorite,
+  missing,
   onToggleFavorite,
+  onDownloadAgain,
+  onContextMenu,
 }: {
   item: DownloadItem;
   favorite: boolean;
+  missing: boolean;
   onToggleFavorite: (id: string) => void;
+  onDownloadAgain: (item: DownloadItem) => void;
+  onContextMenu: (event: React.MouseEvent, item: DownloadItem) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <article className="border-border bg-card hover:border-foreground/20 flex flex-col overflow-hidden rounded-lg border transition-colors">
+    <article
+      onContextMenu={(event) => onContextMenu(event, item)}
+      className="border-border bg-card hover:border-foreground/20 flex flex-col overflow-hidden rounded-lg border transition-colors"
+    >
       <div className="bg-muted relative aspect-video w-full overflow-hidden">
         {item.thumbnail ? (
           <img
@@ -548,8 +826,13 @@ const LibraryCard = memo(function LibraryCard({
             aria-hidden="true"
           />
         </button>
+        {missing && (
+          <span className="absolute top-2 right-2 rounded bg-red-600/90 px-2 py-0.5 text-xs font-medium text-white">
+            {t("library.missingBadge")}
+          </span>
+        )}
         {item.duration ? (
-          <span className="absolute right-2 bottom-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-medium text-white">
+          <span className="absolute right-2 bottom-2 rounded bg-black/75 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums">
             {formatDuration(item.duration)}
           </span>
         ) : null}
@@ -566,8 +849,8 @@ const LibraryCard = memo(function LibraryCard({
             {item.playlistTitle}
           </p>
         )}
-        <div className="mt-auto flex gap-1 pt-1">
-          {item.outputPath && (
+        <div className="mt-auto flex flex-wrap gap-1 pt-1">
+          {item.outputPath && !missing && (
             <>
               <Button
                 variant="outline"
@@ -585,6 +868,13 @@ const LibraryCard = memo(function LibraryCard({
               </Button>
             </>
           )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onDownloadAgain(item)}
+          >
+            <RotateCcw /> {t("library.downloadAgain")}
+          </Button>
         </div>
       </div>
     </article>

@@ -258,7 +258,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                 <span id="audio-bitrate-label">{t("format.bitrate")}</span>
                 <output
                   aria-labelledby="audio-bitrate-label"
-                  className="border-input bg-muted text-muted-foreground flex h-9 items-center rounded-md border px-2 text-sm"
+                  className="border-input bg-muted text-foreground flex h-9 items-center rounded-md border px-2 text-sm"
                 >
                   {originalAudio
                     ? t("format.originalBitrate")
