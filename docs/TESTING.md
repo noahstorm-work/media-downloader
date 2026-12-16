@@ -513,6 +513,22 @@ cookie tier. One sweep hit a dropped connection on the Rutube channel row;
 `pnpm probe:canary` now retries a transport error once before failing, and the
 rerun passed 33/33.
 
+Result recorded for 0.21.0 (Windows): release run
+[49822637566](https://github.com/noahstorm-work/media-downloader/actions/runs/49822637566)
+passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
+Linux, passed the Windows MSI and NSIS and Linux installer smoke jobs, checked
+the macOS installer inside both macOS build jobs, and left a draft with all 18
+assets. After publishing, `pnpm verify:release --tag v0.21.0` reported 11
+platform entries signed by `1bf616b33a99454a` and 7 matching checksums; the
+published `latest.json` lists version 0.21.0 with 11 platforms. Master CI run
+[49822620570](https://github.com/noahstorm-work/media-downloader/actions/runs/49822620570)
+passed after rerunning its cancelled macOS build job. Local gates on the tagged
+tree were clean: Prettier, ESLint, TypeScript, 79 Vitest tests, 55 script
+tests, 58 Playwright tests, `cargo fmt --check`,
+`cargo clippy --all-targets --locked -- -D warnings`, 73 Rust unit tests (1
+ignored) plus the built integration suites, the frontend build and
+`pnpm audit --audit-level high`.
+
 Result recorded for 0.20.0 (Windows): release run
 [49563460151](https://github.com/noahstorm-work/media-downloader/actions/runs/49563460151)
 passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
