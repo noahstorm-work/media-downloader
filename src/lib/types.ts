@@ -159,6 +159,8 @@ export interface DownloadItem {
   error?: string;
   /** Cut off by the last quit or crash; it continues from its saved position. */
   interrupted: boolean;
+  /** Higher values move queued rows ahead of older waiting downloads. */
+  queuePriority?: number;
   playlistId?: string;
   playlistIndex?: number;
   playlistTitle?: string;

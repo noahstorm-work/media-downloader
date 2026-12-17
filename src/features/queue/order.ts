@@ -32,13 +32,18 @@ const comparePlaylistOrder = (a: DownloadItem, b: DownloadItem): number => {
 
 /**
  * Rows still waiting or running. The item that is downloading right now sits
- * on top, everything else keeps the order it was queued in, so a playlist
+ * on top; queued rows marked "Download next" come first, newest priority
+ * first, and the rest keep the order they were queued in, so a playlist
  * reads from the first video to the last instead of backwards.
  */
 export function orderActive(items: DownloadItem[]): DownloadItem[] {
   return items.filter(isActiveItem).sort((a, b) => {
     const rank = statusRank(a.status) - statusRank(b.status);
     if (rank !== 0) return rank;
+    if (a.status === "queued" && b.status === "queued") {
+      const priority = (b.queuePriority ?? 0) - (a.queuePriority ?? 0);
+      if (priority !== 0) return priority;
+    }
     const queued = time(a.createdAt) - time(b.createdAt);
     if (queued !== 0) return queued;
     return comparePlaylistOrder(a, b);

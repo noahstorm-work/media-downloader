@@ -33,6 +33,7 @@ interface DownloadState {
   queuePlaylist: (request: QueuePlaylistRequest) => Promise<void>;
   pause: (id: string) => Promise<void>;
   resume: (id: string) => Promise<void>;
+  prioritize: (id: string) => Promise<void>;
   cancel: (id: string) => Promise<void>;
   pauseMany: (ids: string[]) => Promise<void>;
   resumeMany: (ids: string[]) => Promise<void>;
@@ -90,6 +91,17 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
   resume: async (id) => {
     taskbarRun.add(id);
     await api.resumeDownload(id);
+  },
+
+  prioritize: async (id) => {
+    const updated = await api.prioritizeDownload(id);
+    set((state) => ({
+      items: state.items.map((item) =>
+        item.id === id
+          ? { ...item, queuePriority: updated.queuePriority }
+          : item,
+      ),
+    }));
   },
 
   cancel: async (id) => {

@@ -35,6 +35,9 @@ export const api = {
 
   resumeDownload: (id: string) => invoke<void>("resume_download", { id }),
 
+  prioritizeDownload: (id: string) =>
+    invoke<DownloadItem>("prioritize_download", { id }),
+
   cancelDownload: (id: string) => invoke<void>("cancel_download", { id }),
 
   pauseDownloads: (ids: string[]) => invoke<void>("pause_downloads", { ids }),

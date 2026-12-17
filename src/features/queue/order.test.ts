@@ -66,6 +66,47 @@ describe("orderActive", () => {
 
     expect(titles(orderActive(stored))).toEqual(["Track 2"]);
   });
+
+  it("puts prioritized queued rows first and keeps equal priorities oldest first", () => {
+    const stored = [
+      playlist(1),
+      playlist(2, { queuePriority: 2 }),
+      playlist(3, { queuePriority: 1 }),
+      playlist(4, { queuePriority: 2 }),
+    ];
+
+    expect(titles(orderActive(stored))).toEqual([
+      "Track 2",
+      "Track 4",
+      "Track 3",
+      "Track 1",
+    ]);
+  });
+
+  it("keeps a running download above prioritized queued rows", () => {
+    const stored = [
+      playlist(1, { queuePriority: 9 }),
+      playlist(2, { status: "downloading" }),
+    ];
+
+    expect(titles(orderActive(stored))).toEqual(["Track 2", "Track 1"]);
+  });
+
+  it("ignores priority for paused rows", () => {
+    const stored = [
+      playlist(1, { status: "paused", queuePriority: 0 }),
+      playlist(2, { status: "paused", queuePriority: 8 }),
+      playlist(3, { queuePriority: 1 }),
+      playlist(4, { queuePriority: 2 }),
+    ];
+
+    expect(titles(orderActive(stored))).toEqual([
+      "Track 4",
+      "Track 3",
+      "Track 1",
+      "Track 2",
+    ]);
+  });
 });
 
 describe("orderFinished", () => {
