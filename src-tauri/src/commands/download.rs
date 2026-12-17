@@ -111,6 +111,14 @@ pub fn resume_download(manager: State<'_, Arc<DownloadManager>>, id: String) {
 }
 
 #[tauri::command]
+pub fn prioritize_download(
+    manager: State<'_, Arc<DownloadManager>>,
+    id: String,
+) -> Result<DownloadItem, String> {
+    manager.prioritize(&id).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
 pub fn cancel_download(manager: State<'_, Arc<DownloadManager>>, id: String) {
     manager.cancel(&id);
 }

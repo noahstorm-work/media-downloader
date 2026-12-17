@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 use chrono::Utc;
 use parking_lot::{Mutex, RwLock};
 use tauri::{AppHandle, Emitter};
@@ -138,6 +138,51 @@ fn youtube_gate(now: Instant, backoff: &YoutubeBackoff, youtube_running: usize) 
         }
     }
     YoutubeGate::Start
+}
+
+fn next_queue_priority(queued: impl IntoIterator<Item = i64>) -> i64 {
+    queued.into_iter().max().unwrap_or(0).saturating_add(1)
+}
+
+struct QueuedCandidate {
+    id: String,
+    created_at: String,
+    queue_priority: i64,
+    youtube: bool,
+}
+
+fn choose_next<'a>(
+    candidates: &'a [QueuedCandidate],
+    now: Instant,
+    backoff: &YoutubeBackoff,
+    youtube_running: usize,
+) -> (Option<&'a QueuedCandidate>, Option<Instant>) {
+    let mut best: Option<&QueuedCandidate> = None;
+    let mut wake_at: Option<Instant> = None;
+    for candidate in candidates {
+        if candidate.youtube {
+            match youtube_gate(now, backoff, youtube_running) {
+                YoutubeGate::Start => {}
+                YoutubeGate::WaitUntil(at) => {
+                    wake_at = Some(wake_at.map_or(at, |wake| wake.min(at)));
+                    continue;
+                }
+                YoutubeGate::WaitForRunning => continue,
+            }
+        }
+        let better = match best {
+            None => true,
+            Some(current) => {
+                candidate.queue_priority > current.queue_priority
+                    || (candidate.queue_priority == current.queue_priority
+                        && candidate.created_at < current.created_at)
+            }
+        };
+        if better {
+            best = Some(candidate);
+        }
+    }
+    (best, wake_at)
 }
 
 pub struct ItemMeta {
@@ -361,6 +406,40 @@ impl DownloadManager {
         self.spawn_schedule();
     }
 
+    /// Move a queued item ahead of every other waiting item, persist the
+    /// choice and let the scheduler start it as soon as a slot is free.
+    pub fn prioritize(self: &Arc<Self>, id: &str) -> Result<DownloadItem> {
+        let items = self.items.lock();
+        let highest = items
+            .values()
+            .filter_map(|item| {
+                let guard = item.lock();
+                (guard.status == DownloadStatus::Queued).then_some(guard.queue_priority)
+            })
+            .max()
+            .unwrap_or(0);
+        let next = next_queue_priority([highest]);
+        let Some(entry) = items.get(id) else {
+            bail!("download not found");
+        };
+        let mut guard = entry.lock();
+        if guard.status != DownloadStatus::Queued {
+            bail!("only queued downloads can be moved next");
+        }
+        let previous = guard.clone();
+        guard.queue_priority = next;
+        guard.updated_at = Utc::now().to_rfc3339();
+        let snapshot = guard.clone();
+        if let Err(err) = self.db.upsert_download(&snapshot) {
+            *guard = previous;
+            return Err(err);
+        }
+        drop(guard);
+        drop(items);
+        self.spawn_schedule();
+        Ok(snapshot)
+    }
+
     pub fn cancel(&self, id: &str) {
         if !matches!(
             self.status_of(id),
@@ -545,7 +624,6 @@ impl DownloadManager {
                 0
             };
 
-            let mut wake_at: Option<Instant> = None;
             let next = {
                 let items = self.items.lock();
                 if *self.running.lock() >= concurrency {
@@ -553,47 +631,36 @@ impl DownloadManager {
                 }
 
                 let in_flight: HashSet<String> = self.cancel.lock().keys().cloned().collect();
-                let mut best: Option<Arc<Mutex<DownloadItem>>> = None;
-                let mut best_created = String::new();
-                for item in items.values() {
-                    let guard = item.lock();
-                    if guard.status != DownloadStatus::Queued {
-                        continue;
-                    }
-                    // A paused/removed item whose process is still shutting
-                    // down must not be started a second time. Its completion
-                    // callback removes the token and reschedules.
-                    if in_flight.contains(&guard.id) {
-                        continue;
-                    }
-                    let created = guard.created_at.clone();
-                    let youtube = is_youtube_url(&guard.url);
-                    drop(guard);
-
-                    if youtube {
-                        // A bot check pauses YouTube only. If this address is
-                        // blocked, starting another YouTube link just wastes
-                        // the link's one failure; other sites are unaffected.
-                        match youtube_gate(now, &backoff, youtube_running) {
-                            YoutubeGate::Start => {}
-                            YoutubeGate::WaitUntil(at) => {
-                                wake_at = Some(wake_at.map_or(at, |wake| wake.min(at)));
-                                continue;
-                            }
-                            YoutubeGate::WaitForRunning => continue,
+                let candidates: Vec<QueuedCandidate> = items
+                    .values()
+                    .filter_map(|item| {
+                        let guard = item.lock();
+                        if guard.status != DownloadStatus::Queued {
+                            return None;
                         }
-                    }
+                        // A paused/removed item whose process is still shutting
+                        // down must not be started a second time. Its completion
+                        // callback removes the token and reschedules.
+                        if in_flight.contains(&guard.id) {
+                            return None;
+                        }
+                        Some(QueuedCandidate {
+                            id: guard.id.clone(),
+                            created_at: guard.created_at.clone(),
+                            queue_priority: guard.queue_priority,
+                            youtube: is_youtube_url(&guard.url),
+                        })
+                    })
+                    .collect();
 
-                    if best.is_none() || created < best_created {
-                        best_created = created;
-                        best = Some(item.clone());
-                    }
-                }
-
-                let Some(item) = best else {
+                let (chosen, wake_at) = choose_next(&candidates, now, &backoff, youtube_running);
+                let Some(chosen) = chosen else {
                     if let Some(at) = wake_at {
                         self.schedule_wake(at);
                     }
+                    break;
+                };
+                let Some(item) = items.get(&chosen.id).cloned() else {
                     break;
                 };
 
@@ -1284,5 +1351,78 @@ mod backoff_tests {
 
         // A later bot check starts the escalation from the first cooldown.
         assert_eq!(backoff.note_bot_check(now), Duration::from_secs(120));
+    }
+}
+
+#[cfg(test)]
+mod queue_order_tests {
+    use std::time::{Duration, Instant};
+
+    use super::{choose_next, next_queue_priority, QueuedCandidate, YoutubeBackoff};
+
+    fn candidate(id: &str, priority: i64, created_at: &str, youtube: bool) -> QueuedCandidate {
+        QueuedCandidate {
+            id: id.to_string(),
+            created_at: created_at.to_string(),
+            queue_priority: priority,
+            youtube,
+        }
+    }
+
+    #[test]
+    fn priority_beats_age_and_ties_keep_oldest_first() {
+        let now = Instant::now();
+        let default = YoutubeBackoff::default();
+        let candidates = vec![
+            candidate("older", 0, "2026-01-01T00:00:01Z", false),
+            candidate("newer-high", 2, "2026-01-01T00:00:03Z", false),
+            candidate("older-high", 2, "2026-01-01T00:00:02Z", false),
+        ];
+        let (picked, wake) = choose_next(&candidates, now, &default, 0);
+        assert_eq!(picked.map(|entry| entry.id.as_str()), Some("older-high"));
+        assert_eq!(wake, None);
+
+        let ties = vec![
+            candidate("newer", 0, "2026-01-01T00:00:03Z", false),
+            candidate("oldest", 0, "2026-01-01T00:00:01Z", false),
+        ];
+        let (picked, _) = choose_next(&ties, now, &default, 0);
+        assert_eq!(picked.map(|entry| entry.id.as_str()), Some("oldest"));
+    }
+
+    #[test]
+    fn youtube_gates_filter_candidates_before_priority() {
+        let now = Instant::now();
+        let blocked = now + Duration::from_secs(120);
+        let backoff = YoutubeBackoff {
+            blocked_until: Some(blocked),
+            ..YoutubeBackoff::default()
+        };
+        let candidates = vec![
+            candidate("youtube-high", 9, "2026-01-01T00:00:01Z", true),
+            candidate("other-site", 0, "2026-01-01T00:00:02Z", false),
+        ];
+        let (picked, wake) = choose_next(&candidates, now, &backoff, 0);
+        assert_eq!(picked.map(|entry| entry.id.as_str()), Some("other-site"));
+        assert_eq!(wake, Some(blocked));
+
+        let (picked, wake) = choose_next(&candidates[..1], now, &backoff, 0);
+        assert!(picked.is_none());
+        assert_eq!(wake, Some(blocked));
+
+        let pacing = YoutubeBackoff {
+            pacing: true,
+            ..YoutubeBackoff::default()
+        };
+        let (picked, wake) = choose_next(&candidates, now, &pacing, 1);
+        assert_eq!(picked.map(|entry| entry.id.as_str()), Some("other-site"));
+        assert_eq!(wake, None);
+    }
+
+    #[test]
+    fn each_download_next_ranks_above_existing_priorities() {
+        assert_eq!(next_queue_priority(std::iter::empty()), 1);
+        assert_eq!(next_queue_priority([0, 2, 1]), 3);
+        assert_eq!(next_queue_priority([i64::MAX]), i64::MAX);
     }
 }

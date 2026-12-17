@@ -110,6 +110,7 @@ pub fn run() {
             commands::get_downloads,
             commands::pause_download,
             commands::resume_download,
+            commands::prioritize_download,
             commands::cancel_download,
             commands::pause_downloads,
             commands::resume_downloads,
