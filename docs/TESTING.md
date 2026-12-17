@@ -535,8 +535,11 @@ arm64 build and the run (attempt 4) succeeded. After publishing,
 version 0.21.1 with 11 platforms. The local `pnpm probe:canary` sweep passed
 33/33 rows with the pinned yt-dlp 2026.12.12. Master CI run
 [50030453798](https://github.com/noahstorm-work/media-downloader/actions/runs/50030453798)
-passed after rerunning its cancelled `macos-latest` build job. Local gates on
-the tagged tree were clean: Prettier, ESLint, TypeScript, 84 Vitest tests, 55
+passed its checks and Windows and Linux builds, but its `macos-latest` build
+job was cancelled three times while queued for a hosted runner; the following
+master CI run
+[50045406763](https://github.com/noahstorm-work/media-downloader/actions/runs/50045406763)
+passed every job including macOS. Local gates on the tagged tree were clean: Prettier, ESLint, TypeScript, 84 Vitest tests, 55
 script tests, 59 Playwright tests, `cargo fmt --check`,
 `cargo clippy --all-targets --locked -- -D warnings`, 77 Rust unit tests (1
 ignored) plus the integration suites and the frontend build.
