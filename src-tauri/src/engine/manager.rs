@@ -28,6 +28,11 @@ const PROGRESS_SAVE_INTERVAL: Duration = Duration::from_secs(2);
 /// for exactly this reason; the gap is cheap compared with an hour-long block.
 const YOUTUBE_START_GAP: Duration = Duration::from_secs(10);
 
+/// Consecutive successful YouTube downloads after which pacing turns off and
+/// the configured concurrency applies again. A later bot check turns it back
+/// on and resets the count.
+const PACING_RECOVERY_SUCCESSES: u32 = 3;
+
 /// Cooldowns for consecutive bot checks, in seconds. YouTube's guest limit
 /// clears within minutes for a short burst and can take an hour after a long
 /// one, so each further check waits longer instead of retrying in a tight loop.
@@ -56,10 +61,54 @@ struct YoutubeBackoff {
     next_start: Option<Instant>,
     /// Consecutive bot checks; drives the cooldown length.
     streak: u32,
-    /// A bot check turns on a slower pace for the rest of the session. The
-    /// address has just been flagged, so going straight back to three
+    /// A bot check turns on a slower pace: one YouTube download at a time.
+    /// The address has just been flagged, so going straight back to several
     /// concurrent downloads would put it there again.
     pacing: bool,
+    /// Consecutive successful YouTube downloads while pacing is active.
+    paced_successes: u32,
+}
+
+impl YoutubeBackoff {
+    /// Record a bot check and return the cool-down before YouTube starts
+    /// again. Escalates the cool-down, turns on pacing and restarts the
+    /// recovery count.
+    fn note_bot_check(&mut self, now: Instant) -> Duration {
+        self.streak = self.streak.saturating_add(1);
+        let cooldown = bot_check_cooldown(self.streak);
+        self.blocked_until = Some(now + cooldown);
+        self.pacing = true;
+        self.paced_successes = 0;
+        cooldown
+    }
+
+    /// A YouTube download finished, so this address is serving requests again.
+    /// Reset the escalation and, after a few successes in a row under pacing,
+    /// return to the configured concurrency. Any cool-down another in-flight
+    /// download just set is kept.
+    fn note_success(&mut self) {
+        self.streak = 0;
+        if !self.pacing {
+            return;
+        }
+        self.paced_successes = self.paced_successes.saturating_add(1);
+        if self.paced_successes >= PACING_RECOVERY_SUCCESSES {
+            self.pacing = false;
+            self.paced_successes = 0;
+            self.next_start = None;
+        }
+    }
+
+    /// Cookies or a proxy were just configured: drop the cool-down, pacing
+    /// and escalation so the next YouTube downloads start at the configured
+    /// concurrency.
+    fn release_hold(&mut self) {
+        self.blocked_until = None;
+        self.next_start = None;
+        self.pacing = false;
+        self.streak = 0;
+        self.paced_successes = 0;
+    }
 }
 
 /// Why a queued YouTube item may not start yet.
@@ -405,30 +454,19 @@ impl DownloadManager {
 
     /// Record a bot check and return the cool-down before YouTube starts again.
     fn note_bot_check(&self) -> Duration {
-        let mut backoff = self.youtube.lock();
-        backoff.streak = backoff.streak.saturating_add(1);
-        let cooldown = bot_check_cooldown(backoff.streak);
-        backoff.blocked_until = Some(Instant::now() + cooldown);
-        backoff.pacing = true;
-        cooldown
+        self.youtube.lock().note_bot_check(Instant::now())
     }
 
     /// A YouTube download finished, so this address is serving requests again.
-    /// Reset the escalation but keep the slower pace and any cool-down that
-    /// another in-flight download just set.
     fn note_youtube_success(&self) {
-        self.youtube.lock().streak = 0;
+        self.youtube.lock().note_success();
     }
 
     /// Cookies or a proxy were just configured. Drop the YouTube gate and
     /// retry the items waiting on a bot check, so the new source is used now
     /// instead of at the end of the cool-down.
     pub fn release_youtube_hold(self: &Arc<Self>) {
-        {
-            let mut backoff = self.youtube.lock();
-            backoff.blocked_until = None;
-            backoff.next_start = None;
-        }
+        self.youtube.lock().release_hold();
 
         let waiting: Vec<String> = self.bot_retried.lock().iter().cloned().collect();
         for id in waiting {
@@ -1093,7 +1131,10 @@ fn strip_index_token(pattern: &str) -> String {
 mod backoff_tests {
     use std::time::{Duration, Instant};
 
-    use super::{bot_check_cooldown, describe_duration, youtube_gate, YoutubeBackoff, YoutubeGate};
+    use super::{
+        bot_check_cooldown, describe_duration, youtube_gate, YoutubeBackoff, YoutubeGate,
+        PACING_RECOVERY_SUCCESSES, YOUTUBE_START_GAP,
+    };
 
     #[test]
     fn bot_check_cooldowns_grow_and_stop_at_an_hour() {
@@ -1165,5 +1206,82 @@ mod backoff_tests {
             youtube_gate(now, &YoutubeBackoff::default(), 3),
             YoutubeGate::Start
         );
+    }
+
+    #[test]
+    fn pacing_recovers_after_consecutive_successes() {
+        let now = Instant::now();
+        let mut backoff = YoutubeBackoff::default();
+        backoff.note_success();
+        assert!(!backoff.pacing, "successes before a bot check do not pace");
+
+        let cooldown = backoff.note_bot_check(now);
+        assert_eq!(cooldown, Duration::from_secs(120));
+        assert!(backoff.pacing);
+        assert_eq!(backoff.paced_successes, 0);
+
+        for expected in 1..PACING_RECOVERY_SUCCESSES {
+            backoff.note_success();
+            assert_eq!(backoff.paced_successes, expected);
+            assert!(backoff.pacing, "still paced after {expected} successes");
+        }
+        backoff.next_start = Some(now + YOUTUBE_START_GAP);
+        backoff.note_success();
+        assert!(!backoff.pacing, "configured concurrency returns");
+        assert_eq!(backoff.paced_successes, 0);
+        assert_eq!(backoff.next_start, None);
+        assert_eq!(backoff.streak, 0);
+        let after_cooldown = now + Duration::from_secs(121);
+        assert_eq!(
+            youtube_gate(after_cooldown, &backoff, 3),
+            YoutubeGate::Start,
+            "several YouTube downloads may run at once again"
+        );
+    }
+
+    #[test]
+    fn another_bot_check_restarts_pacing_recovery() {
+        let now = Instant::now();
+        let mut backoff = YoutubeBackoff::default();
+        backoff.note_bot_check(now);
+        backoff.note_success();
+        backoff.note_success();
+        assert_eq!(backoff.paced_successes, 2);
+
+        // The successes reset the cool-down streak, not just the pacing count.
+        let cooldown = backoff.note_bot_check(now);
+        assert_eq!(cooldown, Duration::from_secs(120));
+        assert!(backoff.pacing);
+        assert_eq!(
+            backoff.paced_successes, 0,
+            "two successes before the new check do not count toward recovery"
+        );
+
+        for _ in 0..PACING_RECOVERY_SUCCESSES - 1 {
+            backoff.note_success();
+            assert!(backoff.pacing);
+        }
+        backoff.note_success();
+        assert!(!backoff.pacing);
+    }
+
+    #[test]
+    fn setting_cookies_or_proxy_releases_hold_and_pacing() {
+        let now = Instant::now();
+        let mut backoff = YoutubeBackoff::default();
+        backoff.note_bot_check(now);
+        backoff.note_bot_check(now);
+        backoff.next_start = Some(now + YOUTUBE_START_GAP);
+
+        backoff.release_hold();
+        assert_eq!(backoff.blocked_until, None);
+        assert_eq!(backoff.next_start, None);
+        assert!(!backoff.pacing);
+        assert_eq!(backoff.streak, 0);
+        assert_eq!(backoff.paced_successes, 0);
+        assert_eq!(youtube_gate(now, &backoff, 3), YoutubeGate::Start);
+
+        // A later bot check starts the escalation from the first cooldown.
+        assert_eq!(backoff.note_bot_check(now), Duration::from_secs(120));
     }
 }

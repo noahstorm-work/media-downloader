@@ -82,8 +82,10 @@ downloaded as a 1080p file. YouTube playlists and SoundCloud profile pages are
 tested as collections; the YouTube canary reports the same cloud-IP login wall
 as the single-video row. YouTube limits guest sessions to roughly 300 videos an
 hour, so after a bot check the app pauses only YouTube downloads, retries the
-blocked item once, and keeps later YouTube starts one at a time; other sites
-keep their normal concurrency. Cookies or a proxy make the retry immediate.
+blocked item once, and starts YouTube downloads one at a time with a
+ten-second gap until three successes in a row restore the configured
+concurrency; other sites keep their normal concurrency throughout. Cookies or a
+proxy make the retry immediate and restore the configured concurrency.
 SoundCloud sets are not claimed: the flat listing returns API URLs and no
 titles for most tracks of a set, so the queue would show numeric ids. Jamendo is tested through single tracks; album pages are not
 claimed. Rutube is

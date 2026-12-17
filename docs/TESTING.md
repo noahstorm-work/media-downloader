@@ -899,10 +899,15 @@ the straight and typographic apostrophe forms, and `is_engine_stale_error` no
 longer includes the message, so a wall does not trigger a pointless engine
 update. The manager pauses only YouTube starts, lets the blocked item retry
 once after 2, 5, 10, 20, 40 or 60 minutes depending on how many checks came
-before, and then runs one YouTube download at a time with a ten-second gap for
-the rest of the session. Other sites keep their configured concurrency. If the
-retry is still blocked, the item stays failed with the Download Doctor entry
-and the next YouTube item waits out the extended cooldown.
+before, and then runs one YouTube download at a time with a ten-second gap.
+After three consecutive successful YouTube downloads at that pace, pacing turns
+off and the configured concurrency applies again; another bot check turns
+pacing back on and restarts the count. Setting cookies or a proxy clears the
+hold, pacing and cool-down escalation, so the next YouTube downloads start
+immediately at the configured concurrency. Other sites keep their configured
+concurrency throughout. If the retry is still blocked, the item stays failed
+with the Download Doctor entry and the next YouTube item waits out the extended
+cooldown.
 
 The gate and cooldown rules are Rust unit tests
 (`engine::manager::backoff_tests`), and the message and host classifiers are
@@ -913,6 +918,14 @@ cookie setup", which follows the diagnosis to the cookie fields. On 2026-12-11,
 passed 76, `pnpm exec playwright test --workers=1` passed 38, and `pnpm lint`,
 `pnpm typecheck`, `pnpm format:check` and `cargo clippy -- -D warnings` were
 clean.
+
+Pacing recovery was added on 2026-12-17: `backoff_tests` cover returning to the
+configured concurrency after three successes, a new bot check restarting the
+count, and cookie or proxy changes clearing the hold, pacing and escalation.
+Local gates that day were clean: Prettier, ESLint, TypeScript, 84 Vitest
+tests, 55 script tests, 59 Playwright tests, `cargo fmt --check`,
+`cargo clippy --all-targets --locked -- -D warnings`, 77 Rust unit tests (1
+ignored) and the frontend build.
 
 A live bot wall was not reproduced in this round: it depends on the address's
 request history, and provoking one would only add to it. The classifier is

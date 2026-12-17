@@ -20,6 +20,10 @@ update notes.
   whole run: finished files count as complete, active and paused files add
   their own progress, and unfinished work restored after a restart still joins
   the run.
+- YouTube pacing after a bot check no longer lasts for the rest of the session:
+  three successful YouTube downloads in a row restore the configured
+  concurrency, and changing cookies or the proxy clears the cool-down, pacing
+  and escalation. A later bot check turns pacing back on.
 
 ## [0.21.0] - 2026-12-16
 
