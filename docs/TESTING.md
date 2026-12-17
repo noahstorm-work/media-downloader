@@ -521,6 +521,26 @@ pin moved to 2026.12.12, and both PeerTube rows passed locally through
 `pnpm probe:canary --only peertube-video` and `--only peertube-playlist`
 (16 s and 19 s). No other canary row changed.
 
+Result recorded for 0.21.1 (Windows): release run
+[50030466781](https://github.com/noahstorm-work/media-downloader/actions/runs/50030466781)
+passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
+Linux, passed the Windows MSI and NSIS and Linux installer smoke jobs, checked
+the macOS installer inside both macOS build jobs, and left a draft with all 18
+assets. Attempts 1 to 3 were cancelled before any step ran in the
+`build (macos-arm)` job because GitHub could not acquire a hosted arm64 runner
+while all other jobs passed; `gh run rerun 50030466781 --failed` completed the
+arm64 build and the run (attempt 4) succeeded. After publishing,
+`pnpm verify:release --tag v0.21.1` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums; the published `latest.json` lists
+version 0.21.1 with 11 platforms. The local `pnpm probe:canary` sweep passed
+33/33 rows with the pinned yt-dlp 2026.12.12. Master CI run
+[50030453798](https://github.com/noahstorm-work/media-downloader/actions/runs/50030453798)
+passed after rerunning its cancelled `macos-latest` build job. Local gates on
+the tagged tree were clean: Prettier, ESLint, TypeScript, 84 Vitest tests, 55
+script tests, 59 Playwright tests, `cargo fmt --check`,
+`cargo clippy --all-targets --locked -- -D warnings`, 77 Rust unit tests (1
+ignored) plus the integration suites and the frontend build.
+
 Result recorded for 0.21.0 (Windows): release run
 [49822637566](https://github.com/noahstorm-work/media-downloader/actions/runs/49822637566)
 passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
