@@ -11,7 +11,8 @@ pub struct Database {
 
 const COLUMNS: &str = "id, url, title, thumbnail, uploader, duration, status, progress, speed, eta,
     total_size, downloaded_size, format_json, output_path, error, playlist_id,
-    playlist_index, playlist_title, created_at, updated_at, raw_log, interrupted";
+    playlist_index, playlist_title, created_at, updated_at, raw_log, interrupted,
+    queue_priority";
 
 /// Counts used by the support report. Querying them directly avoids loading
 /// every row's log just to count statuses.
@@ -39,8 +40,9 @@ pub struct FailureSummary {
 const UPSERT_DOWNLOAD_SQL: &str = r#"INSERT INTO downloads (
     id, url, title, thumbnail, uploader, duration, status, progress, speed, eta,
     total_size, downloaded_size, format_json, output_path, error, playlist_id,
-    playlist_index, playlist_title, created_at, updated_at, raw_log, interrupted
-) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)
+    playlist_index, playlist_title, created_at, updated_at, raw_log, interrupted,
+    queue_priority
+) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23)
 ON CONFLICT(id) DO UPDATE SET
     url=excluded.url, title=excluded.title, thumbnail=excluded.thumbnail,
     uploader=excluded.uploader, duration=excluded.duration, status=excluded.status,
@@ -51,7 +53,7 @@ ON CONFLICT(id) DO UPDATE SET
     playlist_index=excluded.playlist_index,
     playlist_title=excluded.playlist_title,
     updated_at=excluded.updated_at, raw_log=excluded.raw_log,
-    interrupted=excluded.interrupted"#;
+    interrupted=excluded.interrupted, queue_priority=excluded.queue_priority"#;
 
 fn write_download(stmt: &mut Statement<'_>, item: &DownloadItem) -> Result<()> {
     let format_json = serde_json::to_string(&item.format)?;
@@ -77,7 +79,8 @@ fn write_download(stmt: &mut Statement<'_>, item: &DownloadItem) -> Result<()> {
         item.created_at,
         item.updated_at,
         item.raw_log,
-        item.interrupted
+        item.interrupted,
+        item.queue_priority
     ])?;
     Ok(())
 }
@@ -122,6 +125,7 @@ impl Database {
                 playlist_index INTEGER,
                 playlist_title TEXT,
                 interrupted INTEGER NOT NULL DEFAULT 0,
+                queue_priority INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 raw_log TEXT NOT NULL DEFAULT ''
@@ -150,6 +154,12 @@ impl Database {
             &conn,
             "downloads",
             "interrupted",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            &conn,
+            "downloads",
+            "queue_priority",
             "INTEGER NOT NULL DEFAULT 0",
         )?;
         Ok(())
@@ -343,6 +353,7 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<DownloadItem> {
         updated_at: row.get(19)?,
         raw_log: row.get(20)?,
         interrupted: row.get(21)?,
+        queue_priority: row.get(22)?,
     })
 }
 
@@ -408,6 +419,7 @@ mod tests {
             output_path: None,
             error: None,
             interrupted: false,
+            queue_priority: 0,
             playlist_id: None,
             playlist_index: None,
             playlist_title: None,
@@ -546,6 +558,45 @@ mod tests {
             .expect("updated row is stored");
         assert_eq!(stored.status, DownloadStatus::Completed);
         assert_eq!(db.get_downloads().unwrap().len(), 500);
+
+        std::fs::remove_file(path).ok();
+    }
+    #[test]
+    fn adds_queue_priority_to_older_databases_and_round_trips_it() {
+        let (db, path) = temp_db("priority-migrate");
+        db.conn
+            .lock()
+            .unwrap()
+            .execute("ALTER TABLE downloads DROP COLUMN queue_priority", [])
+            .unwrap();
+        db.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO downloads (id, url, status, progress, format_json, created_at, updated_at, raw_log)
+                 VALUES ('old', 'https://example.com/old', 'queued', 0, ?1,
+                         '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '')",
+                params![serde_json::to_string(&FormatSelection::default()).unwrap()],
+            )
+            .unwrap();
+        drop(db);
+
+        let db = Database::open(&path).expect("reopen older database");
+        let rows = db.get_downloads().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "old");
+        assert_eq!(rows[0].queue_priority, 0);
+
+        let mut prioritized = sample("next", DownloadStatus::Queued);
+        prioritized.queue_priority = 4;
+        db.upsert_download(&prioritized).unwrap();
+        let stored = db
+            .get_downloads()
+            .unwrap()
+            .into_iter()
+            .find(|item| item.id == "next")
+            .unwrap();
+        assert_eq!(stored.queue_priority, 4);
 
         std::fs::remove_file(path).ok();
     }

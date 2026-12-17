@@ -281,6 +281,7 @@ impl DownloadManager {
             output_path: None,
             error: None,
             interrupted: false,
+            queue_priority: 0,
             playlist_id: meta.playlist_id,
             playlist_index: meta.playlist_index,
             playlist_title: meta.playlist_title,

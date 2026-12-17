@@ -214,6 +214,8 @@ pub struct DownloadItem {
     /// item finishes, fails or is cancelled.
     #[serde(default)]
     pub interrupted: bool,
+    #[serde(default)]
+    pub queue_priority: i64,
     pub playlist_id: Option<String>,
     pub playlist_index: Option<i64>,
     pub playlist_title: Option<String>,
