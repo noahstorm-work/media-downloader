@@ -534,9 +534,15 @@ arm64 build and the run (attempt 4) succeeded. After publishing,
 `1bf616b33a99454a` and 7 matching checksums; the published `latest.json` lists
 version 0.21.1 with 11 platforms. The ignored published-package test downloaded
 the 57,909,559-byte Windows package, verified its signature, and rejected a
-flipped byte with `The signature verification failed`; the updater path is
-unchanged from 0.21.0, so this release re-ran the package checks rather than
-another install rehearsal. The local `pnpm probe:canary` sweep passed 33/33 rows
+flipped byte with `The signature verification failed`. After the running app
+was closed, a live rehearsal installed the published 0.21.0 NSIS package in an
+isolated folder with a temporary profile and used **Settings -> Updates** to
+download and install 0.21.1. The installer replaced the package, the 0.21.0
+process exited, and the restarted app reported version 0.21.1 and "You're on
+the latest version."; a seeded completed library row and paused queue row kept
+their statuses and progress and stayed visible in Library and Queue, the
+auto-check setting stayed off, and exactly one rehearsal process ran after
+restart. The local `pnpm probe:canary` sweep passed 33/33 rows
 with the pinned yt-dlp 2026.12.12. Master CI run
 [50030453798](https://github.com/noahstorm-work/media-downloader/actions/runs/50030453798)
 passed its checks and Windows and Linux builds, but its `macos-latest` build
