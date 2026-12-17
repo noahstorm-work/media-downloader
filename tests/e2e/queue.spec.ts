@@ -382,3 +382,104 @@ test("offers row actions from the right-click menu and row menu", async ({
     page.getByRole("menu", { name: "More actions for Video 1" }),
   ).toHaveCount(0);
 });
+
+test("moves a queued row to the front from the row and context menus", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queuedPlaylist: 3 });
+  await page.goto("/queue");
+  const titles = page.locator('[data-testid="queue-row"] h3');
+  await expect(titles).toHaveText([
+    "Queued Track 1",
+    "Queued Track 2",
+    "Queued Track 3",
+  ]);
+
+  const third = page
+    .getByTestId("queue-row")
+    .filter({ hasText: "Queued Track 3" });
+  await third
+    .getByRole("button", { name: "More actions for Queued Track 3" })
+    .click();
+  await page.getByRole("menuitem", { name: "Download next" }).click();
+  await expect(
+    page.getByText("“Queued Track 3” will download next."),
+  ).toBeVisible();
+  await expect(titles).toHaveText([
+    "Queued Track 3",
+    "Queued Track 1",
+    "Queued Track 2",
+  ]);
+
+  const second = page
+    .getByTestId("queue-row")
+    .filter({ hasText: "Queued Track 2" });
+  await second.click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "More actions for Queued Track 2" })
+    .getByRole("menuitem", { name: "Download next" })
+    .click();
+  await expect(
+    page.getByText("“Queued Track 2” will download next."),
+  ).toBeVisible();
+  await expect(titles).toHaveText([
+    "Queued Track 2",
+    "Queued Track 3",
+    "Queued Track 1",
+  ]);
+});
+
+test("offers Download next only for queued rows", async ({ page }) => {
+  await installTauriMock(page, { completed: 1, queued: 1 });
+  await page.goto("/queue");
+
+  await page.getByRole("button", { name: "More actions for Video 1" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Download next" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  const id = await page.evaluate(
+    () => window.__downloads.find((item) => item.title === "Queued 1")?.id,
+  );
+  await page.evaluate((itemId) => {
+    window.__emit({
+      type: "status",
+      data: { id: itemId, status: "downloading" },
+    });
+  }, id);
+  await page.getByRole("button", { name: "More actions for Queued 1" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Download next" }),
+  ).toHaveCount(0);
+});
+
+test("keeps queue order and reports when Download next fails", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queuedPlaylist: 3 });
+  await page.goto("/queue");
+  const titles = page.locator('[data-testid="queue-row"] h3');
+  await page.evaluate(() => {
+    window.__mockPrioritizeError = true;
+  });
+
+  const third = page
+    .getByTestId("queue-row")
+    .filter({ hasText: "Queued Track 3" });
+  await third
+    .getByRole("button", { name: "More actions for Queued Track 3" })
+    .click();
+  await page.getByRole("menuitem", { name: "Download next" }).click();
+
+  await expect(
+    page.getByText(
+      "Could not move “Queued Track 3” to the front of the queue.",
+    ),
+  ).toBeVisible();
+  await expect(titles).toHaveText([
+    "Queued Track 1",
+    "Queued Track 2",
+    "Queued Track 3",
+  ]);
+});

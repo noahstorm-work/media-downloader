@@ -10,6 +10,7 @@ declare global {
       outputPath?: string;
       uploader?: string;
       updatedAt?: string;
+      queuePriority?: number;
       format?: { kind?: string };
     }>;
     __emit: (payload: unknown) => void;
@@ -23,6 +24,7 @@ declare global {
     } | null;
     __updateInstalled?: boolean;
     __missingDownloads?: string[];
+    __mockPrioritizeError?: boolean;
     __queueRequests?: Array<{
       url?: string;
       title?: string;

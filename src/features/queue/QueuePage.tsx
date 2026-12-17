@@ -13,6 +13,7 @@ import { useNavigate } from "react-router-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useShallow } from "zustand/react/shallow";
 import {
+  ArrowUp,
   Download,
   FileVideo,
   FolderOpen,
@@ -742,6 +743,21 @@ export function QueuePage() {
   );
 }
 
+function usePrioritizeDownload(item: DownloadItem | undefined) {
+  const { t } = useTranslation();
+  const prioritize = useDownloadStore((state) => state.prioritize);
+  return async () => {
+    if (!item) return;
+    const title = item.title ?? item.url;
+    try {
+      await prioritize(item.id);
+      toast.success(t("queue.downloadNextQueued", { title }));
+    } catch {
+      toast.error(t("queue.downloadNextFailed", { title }));
+    }
+  };
+}
+
 function QueueContextMenu({
   x,
   y,
@@ -762,6 +778,7 @@ function QueueContextMenu({
   const pause = useDownloadStore((state) => state.pause);
   const resume = useDownloadStore((state) => state.resume);
   const cancel = useDownloadStore((state) => state.cancel);
+  const prioritizeDownload = usePrioritizeDownload(item);
   if (!item) return null;
   const title = item.title ?? item.url;
   const copyLink = async () => {
@@ -804,6 +821,17 @@ function QueueContextMenu({
             {t("queue.revealInFolder")}
           </ContextMenuItem>
         </>
+      )}
+      {item.status === "queued" && (
+        <ContextMenuItem
+          icon={ArrowUp}
+          onClick={() => {
+            onClose();
+            void prioritizeDownload();
+          }}
+        >
+          {t("queue.downloadNext")}
+        </ContextMenuItem>
       )}
       {item.status === "downloading" && (
         <ContextMenuItem
@@ -1036,6 +1064,7 @@ const QueueRow = memo(function QueueRow({
   const pause = useDownloadStore((state) => state.pause);
   const resume = useDownloadStore((state) => state.resume);
   const cancel = useDownloadStore((state) => state.cancel);
+  const prioritizeDownload = usePrioritizeDownload(item);
 
   if (!item) return null;
 
@@ -1203,6 +1232,17 @@ const QueueRow = memo(function QueueRow({
           <RowMenu label={t("queue.rowActions", { title })}>
             {(close) => (
               <>
+                {item.status === "queued" && (
+                  <MenuItem
+                    icon={ArrowUp}
+                    onClick={() => {
+                      close();
+                      void prioritizeDownload();
+                    }}
+                  >
+                    {t("queue.downloadNext")}
+                  </MenuItem>
+                )}
                 {item.status === "completed" && item.outputPath && (
                   <>
                     <MenuItem

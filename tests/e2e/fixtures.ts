@@ -31,6 +31,7 @@ export interface MockDownload {
   status: string;
   outputPath?: string;
   createdAt?: string;
+  queuePriority?: number;
 }
 
 /**
@@ -367,6 +368,24 @@ export async function installTauriMock(
         queue_playlist: () => [],
         pause_download: () => null,
         resume_download: () => null,
+        prioritize_download: (args) => {
+          const state = window as unknown as {
+            __mockPrioritizeError?: boolean;
+          };
+          if (state.__mockPrioritizeError) {
+            throw new Error("Only queued downloads can be moved next");
+          }
+          const item = downloads.find((entry) => entry.id === args?.id);
+          if (!item) throw new Error("download not found");
+          if (item.status !== "queued") {
+            throw new Error("only queued downloads can be moved next");
+          }
+          const highest = downloads
+            .filter((entry) => entry.status === "queued")
+            .reduce((max, entry) => Math.max(max, entry.queuePriority ?? 0), 0);
+          item.queuePriority = highest + 1;
+          return item;
+        },
         cancel_download: () => null,
         pause_downloads: (args) =>
           bulkStatus(args, ["queued", "downloading"], "paused"),
