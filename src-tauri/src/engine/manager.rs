@@ -1,10 +1,11 @@
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Result};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use parking_lot::{Mutex, RwLock};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
@@ -148,7 +149,29 @@ struct QueuedCandidate {
     id: String,
     created_at: String,
     queue_priority: i64,
+    playlist_index: Option<i64>,
     youtube: bool,
+}
+
+fn compare_created_at(a: &str, b: &str) -> Ordering {
+    match (
+        DateTime::parse_from_rfc3339(a),
+        DateTime::parse_from_rfc3339(b),
+    ) {
+        (Ok(a), Ok(b)) => a.cmp(&b),
+        _ => a.cmp(b),
+    }
+}
+
+fn ranks_before(candidate: &QueuedCandidate, current: &QueuedCandidate) -> bool {
+    if candidate.queue_priority != current.queue_priority {
+        return candidate.queue_priority > current.queue_priority;
+    }
+    let created = compare_created_at(&candidate.created_at, &current.created_at);
+    if created != Ordering::Equal {
+        return created.is_lt();
+    }
+    candidate.playlist_index.unwrap_or(i64::MAX) < current.playlist_index.unwrap_or(i64::MAX)
 }
 
 fn choose_next<'a>(
@@ -172,17 +195,40 @@ fn choose_next<'a>(
         }
         let better = match best {
             None => true,
-            Some(current) => {
-                candidate.queue_priority > current.queue_priority
-                    || (candidate.queue_priority == current.queue_priority
-                        && candidate.created_at < current.created_at)
-            }
+            Some(current) => ranks_before(candidate, current),
         };
         if better {
             best = Some(candidate);
         }
     }
     (best, wake_at)
+}
+
+fn prioritize_queued_item(
+    items: &HashMap<String, Arc<Mutex<DownloadItem>>>,
+    id: &str,
+    persist: impl FnOnce(&DownloadItem) -> Result<()>,
+) -> Result<DownloadItem> {
+    let next = next_queue_priority(items.values().filter_map(|item| {
+        let guard = item.lock();
+        (guard.status == DownloadStatus::Queued).then_some(guard.queue_priority)
+    }));
+    let Some(entry) = items.get(id) else {
+        bail!("download not found");
+    };
+    let mut guard = entry.lock();
+    if guard.status != DownloadStatus::Queued {
+        bail!("only queued downloads can be moved next");
+    }
+    let previous = guard.clone();
+    guard.queue_priority = next;
+    guard.updated_at = Utc::now().to_rfc3339();
+    let snapshot = guard.clone();
+    if let Err(err) = persist(&snapshot) {
+        *guard = previous;
+        return Err(err);
+    }
+    Ok(snapshot)
 }
 
 pub struct ItemMeta {
@@ -409,33 +455,10 @@ impl DownloadManager {
     /// Move a queued item ahead of every other waiting item, persist the
     /// choice and let the scheduler start it as soon as a slot is free.
     pub fn prioritize(self: &Arc<Self>, id: &str) -> Result<DownloadItem> {
-        let items = self.items.lock();
-        let highest = items
-            .values()
-            .filter_map(|item| {
-                let guard = item.lock();
-                (guard.status == DownloadStatus::Queued).then_some(guard.queue_priority)
-            })
-            .max()
-            .unwrap_or(0);
-        let next = next_queue_priority([highest]);
-        let Some(entry) = items.get(id) else {
-            bail!("download not found");
+        let snapshot = {
+            let items = self.items.lock();
+            prioritize_queued_item(&items, id, |item| self.db.upsert_download(item))?
         };
-        let mut guard = entry.lock();
-        if guard.status != DownloadStatus::Queued {
-            bail!("only queued downloads can be moved next");
-        }
-        let previous = guard.clone();
-        guard.queue_priority = next;
-        guard.updated_at = Utc::now().to_rfc3339();
-        let snapshot = guard.clone();
-        if let Err(err) = self.db.upsert_download(&snapshot) {
-            *guard = previous;
-            return Err(err);
-        }
-        drop(guard);
-        drop(items);
         self.spawn_schedule();
         Ok(snapshot)
     }
@@ -648,6 +671,7 @@ impl DownloadManager {
                             id: guard.id.clone(),
                             created_at: guard.created_at.clone(),
                             queue_priority: guard.queue_priority,
+                            playlist_index: guard.playlist_index,
                             youtube: is_youtube_url(&guard.url),
                         })
                     })
@@ -1360,13 +1384,24 @@ mod queue_order_tests {
 
     use super::{choose_next, next_queue_priority, QueuedCandidate, YoutubeBackoff};
 
-    fn candidate(id: &str, priority: i64, created_at: &str, youtube: bool) -> QueuedCandidate {
+    fn candidate_at(
+        id: &str,
+        priority: i64,
+        created_at: &str,
+        youtube: bool,
+        playlist_index: Option<i64>,
+    ) -> QueuedCandidate {
         QueuedCandidate {
             id: id.to_string(),
             created_at: created_at.to_string(),
             queue_priority: priority,
+            playlist_index,
             youtube,
         }
+    }
+
+    fn candidate(id: &str, priority: i64, created_at: &str, youtube: bool) -> QueuedCandidate {
+        candidate_at(id, priority, created_at, youtube, None)
     }
 
     #[test]
@@ -1420,9 +1455,154 @@ mod queue_order_tests {
     }
 
     #[test]
+    fn equal_priorities_tie_break_by_parsed_created_at_then_playlist_order() {
+        let now = Instant::now();
+        let default = YoutubeBackoff::default();
+        let timestamps = vec![
+            candidate("later-fraction", 0, "2026-01-01T00:00:01.5Z", false),
+            candidate("earlier", 0, "2026-01-01T00:00:01Z", false),
+        ];
+        let (picked, _) = choose_next(&timestamps, now, &default, 0);
+        assert_eq!(picked.map(|entry| entry.id.as_str()), Some("earlier"));
+
+        let playlist = vec![
+            candidate_at("second", 0, "2026-01-01T00:00:01Z", false, Some(2)),
+            candidate_at("missing", 0, "2026-01-01T00:00:01Z", false, None),
+            candidate_at("first", 0, "2026-01-01T00:00:01Z", false, Some(1)),
+        ];
+        let (picked, _) = choose_next(&playlist, now, &default, 0);
+        assert_eq!(picked.map(|entry| entry.id.as_str()), Some("first"));
+    }
+
+    #[test]
     fn each_download_next_ranks_above_existing_priorities() {
         assert_eq!(next_queue_priority(std::iter::empty()), 1);
         assert_eq!(next_queue_priority([0, 2, 1]), 3);
         assert_eq!(next_queue_priority([i64::MAX]), i64::MAX);
+    }
+}
+
+#[cfg(test)]
+mod prioritize_tests {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use parking_lot::Mutex;
+
+    use super::prioritize_queued_item;
+    use crate::db::Database;
+    use crate::models::{DownloadItem, DownloadStatus, FormatSelection};
+
+    fn item(id: &str, status: DownloadStatus, priority: i64) -> DownloadItem {
+        DownloadItem {
+            id: id.to_string(),
+            url: "https://example.com/video".to_string(),
+            title: Some(id.to_string()),
+            thumbnail: None,
+            uploader: None,
+            duration: None,
+            status,
+            progress: 0.0,
+            speed: None,
+            eta: None,
+            total_size: None,
+            downloaded_size: None,
+            format: FormatSelection::default(),
+            output_path: None,
+            error: None,
+            interrupted: false,
+            queue_priority: priority,
+            playlist_id: None,
+            playlist_index: None,
+            playlist_title: None,
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+            raw_log: String::new(),
+        }
+    }
+
+    fn items_map(items: Vec<DownloadItem>) -> HashMap<String, Arc<Mutex<DownloadItem>>> {
+        items
+            .into_iter()
+            .map(|item| (item.id.clone(), Arc::new(Mutex::new(item))))
+            .collect()
+    }
+
+    #[test]
+    fn prioritize_sets_the_next_priority_and_persists_it() {
+        let path = std::env::temp_dir().join(format!(
+            "media-downloader-prioritize-{}.db",
+            uuid::Uuid::new_v4()
+        ));
+        let db = Database::open(&path).expect("open temp database");
+        let items = items_map(vec![
+            item("target", DownloadStatus::Queued, 0),
+            item("waiting", DownloadStatus::Queued, 5),
+            item("paused", DownloadStatus::Paused, 99),
+            item("running", DownloadStatus::Downloading, 99),
+        ]);
+
+        let updated = prioritize_queued_item(&items, "target", |item| db.upsert_download(item))
+            .expect("queued target is prioritized");
+        assert_eq!(updated.queue_priority, 6);
+        assert_ne!(updated.updated_at, "2026-01-01T00:00:00Z");
+
+        let stored = db
+            .get_downloads()
+            .unwrap()
+            .into_iter()
+            .find(|item| item.id == "target")
+            .expect("prioritized row is stored");
+        assert_eq!(stored.queue_priority, 6);
+        drop(db);
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn prioritize_rejects_missing_and_non_queued_items_without_changing_them() {
+        let items = items_map(vec![
+            item("paused", DownloadStatus::Paused, 0),
+            item("running", DownloadStatus::Downloading, 0),
+            item("done", DownloadStatus::Completed, 0),
+            item("cancelled", DownloadStatus::Cancelled, 0),
+            item("failed", DownloadStatus::Failed, 0),
+        ]);
+
+        for (id, expected_error) in [
+            ("paused", "only queued downloads can be moved next"),
+            ("running", "only queued downloads can be moved next"),
+            ("done", "only queued downloads can be moved next"),
+            ("cancelled", "only queued downloads can be moved next"),
+            ("failed", "only queued downloads can be moved next"),
+            ("missing", "download not found"),
+        ] {
+            let err =
+                prioritize_queued_item(&items, id, |_| panic!("must not persist rejected id"))
+                    .expect_err("rejected priority action returns an error");
+            assert_eq!(err.to_string(), expected_error);
+        }
+
+        for id in ["paused", "running", "done", "cancelled", "failed"] {
+            let entry = items.get(id).unwrap().lock();
+            assert_eq!(entry.queue_priority, 0);
+            assert_eq!(entry.updated_at, "2026-01-01T00:00:00Z");
+        }
+    }
+
+    #[test]
+    fn prioritize_restores_the_item_when_persistence_fails() {
+        let items = items_map(vec![item("target", DownloadStatus::Queued, 2)]);
+        let mut attempted = None;
+        let err = prioritize_queued_item(&items, "target", |snapshot| {
+            attempted = Some(snapshot.queue_priority);
+            Err(anyhow::anyhow!("disk full"))
+        })
+        .expect_err("persistence failure is returned");
+
+        assert_eq!(attempted, Some(3));
+        assert_eq!(err.to_string(), "disk full");
+        let entry = items.get("target").unwrap().lock();
+        assert_eq!(entry.queue_priority, 2);
+        assert_eq!(entry.updated_at, "2026-01-01T00:00:00Z");
     }
 }

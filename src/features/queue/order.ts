@@ -32,7 +32,7 @@ const comparePlaylistOrder = (a: DownloadItem, b: DownloadItem): number => {
 
 /**
  * Rows still waiting or running. The item that is downloading right now sits
- * on top; queued rows marked "Download next" come first, newest priority
+ * on top; queued rows marked "Download next" come first, highest priority
  * first, and the rest keep the order they were queued in, so a playlist
  * reads from the first video to the last instead of backwards.
  */
