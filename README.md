@@ -27,7 +27,8 @@ powered by **yt-dlp**.
 - Queue with pause / resume / cancel, plus **bulk actions**: select any rows (or select all)
   and pause, resume or stop hundreds of downloads in one click, with one-click retry of every
   failure, concurrency limits, bandwidth caps, resume of partial files, and aggregate progress
-  for the whole run on the taskbar/dock icon.
+  for the whole run on the taskbar/dock icon. A queued row can be moved to the front with
+  **Download next**.
 - Downloads interrupted by a quit or crash resume from their saved position on the next
   launch, marked **Interrupted** in the queue until they finish. A setting can leave them
   paused instead.

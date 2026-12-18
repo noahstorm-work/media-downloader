@@ -6,6 +6,14 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [Unreleased]
+
+### Added
+
+- Queued downloads now offer **Download next** in the row menu and right-click
+  menu. The chosen item moves to the front of the waiting list, starts before
+  older waiting items as slots open, and the choice survives a restart.
+
 ## [0.21.1] - 2026-12-17
 
 ### Fixed
