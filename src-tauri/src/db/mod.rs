@@ -3,6 +3,8 @@ use rusqlite::{params, Connection, Statement};
 use std::path::Path;
 use std::sync::Mutex;
 
+mod playlist_sync;
+
 use crate::models::{AppSettings, DownloadItem, DownloadStatus};
 
 pub struct Database {
@@ -145,6 +147,40 @@ impl Database {
                 uploader TEXT,
                 item_count INTEGER,
                 created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS playlist_sync_profiles (
+                playlist_id TEXT NOT NULL,
+                media_kind TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                playlist_title TEXT NOT NULL,
+                uploader TEXT,
+                format_json TEXT NOT NULL,
+                m3u8_path TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (playlist_id, media_kind)
+            );
+
+            CREATE TABLE IF NOT EXISTS playlist_sync_items (
+                playlist_id TEXT NOT NULL,
+                media_kind TEXT NOT NULL,
+                item_id TEXT NOT NULL,
+                url TEXT NOT NULL,
+                download_id TEXT NOT NULL UNIQUE,
+                PRIMARY KEY (playlist_id, media_kind, item_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_playlist_sync_items_download
+                ON playlist_sync_items(download_id);
+
+            CREATE TABLE IF NOT EXISTS playlist_sync_journal (
+                plan_id TEXT NOT NULL,
+                seq INTEGER NOT NULL,
+                old_path TEXT NOT NULL,
+                staged_path TEXT NOT NULL,
+                new_path TEXT NOT NULL,
+                phase TEXT NOT NULL,
+                PRIMARY KEY (plan_id, seq)
             );
             "#,
         )?;

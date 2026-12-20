@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tauri::State;
 
 use crate::engine::manager::{DownloadManager, ItemMeta};
-use crate::models::{DownloadItem, FormatSelection};
+use crate::models::{DownloadItem, FormatSelection, PlaylistSyncProfile};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +24,7 @@ pub struct QueueRequest {
 pub struct QueuePlaylistRequest {
     pub playlist_id: String,
     pub playlist_title: Option<String>,
+    pub source_url: String,
     pub format: FormatSelection,
     pub items: Vec<QueuePlaylistItem>,
 }
@@ -31,6 +32,7 @@ pub struct QueuePlaylistRequest {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueuePlaylistItem {
+    pub id: String,
     pub url: String,
     pub title: Option<String>,
     pub thumbnail: Option<String>,
@@ -70,9 +72,27 @@ pub async fn queue_playlist(
     let QueuePlaylistRequest {
         playlist_id,
         playlist_title,
+        source_url,
         format,
         items,
     } = request;
+    let now = chrono::Utc::now().to_rfc3339();
+    let kind = format.kind;
+    let uploader = items.iter().find_map(|item| item.uploader.clone());
+    let profile = PlaylistSyncProfile {
+        playlist_id: playlist_id.clone(),
+        media_kind: kind,
+        source_url: source_url.trim().to_string(),
+        playlist_title: playlist_title
+            .clone()
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or_else(|| "Playlist".to_string()),
+        uploader,
+        format: format.clone(),
+        m3u8_path: None,
+        created_at: now.clone(),
+        updated_at: now,
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let entries = items
             .into_iter()
@@ -86,10 +106,13 @@ pub async fn queue_playlist(
                     playlist_title: playlist_title.clone(),
                     playlist_index: Some(entry.index),
                 };
-                (entry.url, format.clone(), meta)
+                (entry.id, entry.url, format.clone(), meta)
             })
             .collect();
-        manager.add_batch(entries).map_err(|err| err.to_string())
+        let playlist_id = profile.playlist_id.clone();
+        manager
+            .add_playlist_batch(&playlist_id, kind, entries, profile)
+            .map_err(|err| err.to_string())
     })
     .await
     .map_err(|err| err.to_string())?

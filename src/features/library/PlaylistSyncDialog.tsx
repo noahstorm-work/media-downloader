@@ -1,0 +1,445 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Loader2, RefreshCw, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/tauri";
+import type {
+  PlaylistSyncPreview,
+  PlaylistSyncPreviewOutcome,
+} from "@/lib/types";
+import { useDownloadStore } from "@/stores/downloadStore";
+import type { PlaylistGroup } from "./grouping";
+
+type Phase = "loading" | "source" | "preview" | "error";
+
+export function PlaylistSyncDialog({
+  group,
+  onClose,
+}: {
+  group: PlaylistGroup;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [preview, setPreview] = useState<PlaylistSyncPreview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [applying, setApplying] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const playlistId = group.playlistId;
+  const initialRequest = useRef<{
+    playlistId: string;
+    promise: Promise<PlaylistSyncPreviewOutcome>;
+  } | null>(null);
+
+  const loadSource = useCallback(
+    async (url?: string) => {
+      if (!playlistId) return;
+      setPhase("loading");
+      setError(null);
+      try {
+        const outcome = await api.previewPlaylistSync(
+          playlistId,
+          url?.trim() || undefined,
+        );
+        if (outcome.status === "needsSourceUrl") {
+          const suggested = outcome.suggestedUrl ?? "";
+          setSourceUrl((current) => current || suggested);
+          setPhase("source");
+          return;
+        }
+        setPreview(outcome.preview);
+        setPhase("preview");
+      } catch (err) {
+        setError(String(err));
+        setPhase("error");
+      }
+    },
+    [playlistId],
+  );
+
+  useEffect(() => {
+    if (!playlistId) return;
+    let active = true;
+    // Reuse one in-flight request across React StrictMode's double effect so a
+    // single preview is requested and still delivers its result.
+    if (initialRequest.current?.playlistId !== playlistId) {
+      initialRequest.current = {
+        playlistId,
+        promise: api.previewPlaylistSync(playlistId),
+      };
+    }
+    initialRequest.current.promise
+      .then((outcome) => {
+        if (!active) return;
+        if (outcome.status === "needsSourceUrl") {
+          setSourceUrl((current) => current || (outcome.suggestedUrl ?? ""));
+          setPhase("source");
+          return;
+        }
+        setPreview(outcome.preview);
+        setPhase("preview");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(String(err));
+        setPhase("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [playlistId]);
+
+  useEffect(() => {
+    const previous =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    dialogRef.current?.focus();
+    return () => {
+      if (previous?.isConnected) previous.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (!applying) onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.getClientRects().length > 0);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement) || !dialog.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [applying, onClose]);
+
+  const apply = async () => {
+    if (!preview || applying) return;
+    setApplying(true);
+    try {
+      const report = await api.applyPlaylistSync(preview.token);
+      await useDownloadStore.getState().load();
+      const summary = t("library.syncReport", {
+        moved: report.moved,
+        trashed: report.trashed,
+        queued: report.queued,
+      });
+      const description = report.warnings.length
+        ? `${summary} ${report.warnings.join(" ")}`
+        : summary;
+      toast.success(t("library.syncApplied", { title: report.playlistTitle }), {
+        description,
+      });
+      setApplying(false);
+      onClose();
+    } catch (err) {
+      setApplying(false);
+      setPreview(null);
+      setError(String(err));
+      setPhase("error");
+    }
+  };
+
+  const title =
+    phase === "source"
+      ? t("library.syncSourceTitle")
+      : phase === "preview"
+        ? t("library.syncPreviewTitle", { title: group.title })
+        : t("library.syncTitle", { title: group.title });
+
+  const totalChanges = preview
+    ? preview.counts.additions +
+      preview.counts.restorations +
+      preview.counts.renames +
+      preview.counts.removals
+    : 0;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !applying) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="playlist-sync-title"
+        tabIndex={-1}
+        className="border-border bg-background max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-lg border p-5 shadow-xl focus:outline-none"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <h2 id="playlist-sync-title" className="text-lg font-semibold">
+            {title}
+          </h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            disabled={applying}
+            aria-label={t("library.syncClose")}
+            title={t("library.syncClose")}
+            className="-mt-2 -mr-2 shrink-0"
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+
+        {phase === "loading" && (
+          <div
+            role="status"
+            className="text-muted-foreground flex items-center gap-2 py-8 text-sm"
+          >
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            {t("library.syncLoading")}
+          </div>
+        )}
+
+        {phase === "source" && (
+          <form
+            className="mt-4 space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (sourceUrl.trim()) void loadSource(sourceUrl);
+            }}
+          >
+            <p className="text-muted-foreground text-sm">
+              {t("library.syncSourceHint")}
+            </p>
+            <label className="block space-y-1.5 text-sm font-medium">
+              {t("library.syncSourceLabel")}
+              <input
+                type="url"
+                required
+                autoFocus
+                value={sourceUrl}
+                onChange={(event) => setSourceUrl(event.target.value)}
+                placeholder={t("library.syncSourcePlaceholder")}
+                className="border-input bg-background focus-visible:ring-ring mt-1.5 h-11 w-full rounded-md border px-3 text-sm font-normal shadow-sm focus-visible:ring-2 focus-visible:outline-none"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={onClose}>
+                {t("library.syncCancel")}
+              </Button>
+              <Button type="submit" disabled={!sourceUrl.trim()}>
+                <RefreshCw aria-hidden="true" />
+                {t("library.syncPreviewAction")}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {phase === "error" && (
+          <div className="mt-4 space-y-4">
+            <p
+              role="alert"
+              className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm"
+            >
+              {error
+                ? t("library.syncFailedDetail", { detail: error })
+                : t("library.syncFailed")}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={onClose}>
+                {t("library.syncClose")}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void loadSource(sourceUrl || undefined)}
+              >
+                {t("library.syncAgain")}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {phase === "preview" && preview && (
+          <div className="mt-4 space-y-4">
+            {preview.upToDate ? (
+              <p role="status" className="text-sm">
+                {t("library.syncUpToDate")}
+              </p>
+            ) : (
+              <>
+                <p className="text-muted-foreground text-sm">
+                  {t("library.syncSummary", { count: totalChanges })}
+                </p>
+                <div className="space-y-4">
+                  {preview.profiles
+                    .filter(
+                      (profile) =>
+                        profile.additions.length +
+                          profile.restorations.length +
+                          profile.renames.length +
+                          profile.removals.length >
+                        0,
+                    )
+                    .map((profile) => (
+                      <section
+                        key={profile.mediaKind}
+                        className="border-border space-y-3 rounded-md border p-3"
+                      >
+                        <h3 className="text-sm font-semibold">
+                          {profile.mediaKind === "audio"
+                            ? t("library.syncAudio")
+                            : t("library.syncVideo")}
+                        </h3>
+                        {profile.additions.length > 0 && (
+                          <div>
+                            <h4 className="text-xs font-medium">
+                              {t("library.syncAdditions", {
+                                count: profile.additions.length,
+                              })}
+                            </h4>
+                            <ul className="mt-1 space-y-0.5 text-sm">
+                              {profile.additions.map((item) => (
+                                <li key={item.itemId} className="break-words">
+                                  {item.title}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {profile.restorations.length > 0 && (
+                          <div>
+                            <h4 className="text-xs font-medium">
+                              {t("library.syncRestorations", {
+                                count: profile.restorations.length,
+                              })}
+                            </h4>
+                            <ul className="mt-1 space-y-0.5 text-sm">
+                              {profile.restorations.map((item) => (
+                                <li key={item.itemId} className="break-words">
+                                  {item.title}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {profile.renames.length > 0 && (
+                          <div>
+                            <h4 className="text-xs font-medium">
+                              {t("library.syncRenames", {
+                                count: profile.renames.length,
+                              })}
+                            </h4>
+                            <ul className="mt-1 space-y-1.5 text-sm">
+                              {profile.renames.map((rename) => (
+                                <li key={rename.downloadId}>
+                                  <p className="font-medium break-words">
+                                    {rename.title}
+                                  </p>
+                                  <p className="text-muted-foreground text-xs break-all">
+                                    {rename.from} → {rename.to}
+                                  </p>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {profile.removals.length > 0 && (
+                          <div>
+                            <h4 className="text-xs font-medium">
+                              {t("library.syncRemovals", {
+                                count: profile.removals.length,
+                              })}
+                            </h4>
+                            <ul className="mt-1 space-y-1.5 text-sm">
+                              {profile.removals.map((removal) => (
+                                <li key={removal.downloadId}>
+                                  <p className="flex items-center gap-1.5 font-medium break-words">
+                                    <Trash2
+                                      className="text-muted-foreground size-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    {removal.title}
+                                  </p>
+                                  {removal.path && (
+                                    <p className="text-muted-foreground text-xs break-all">
+                                      {removal.path}
+                                    </p>
+                                  )}
+                                  {!removal.fileExists && (
+                                    <p className="text-muted-foreground text-xs">
+                                      {t("library.syncAlreadyMissing")}
+                                    </p>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </section>
+                    ))}
+                </div>
+                {preview.counts.removals > 0 && (
+                  <p className="text-muted-foreground text-xs">
+                    {t("library.syncTrashHint")}
+                  </p>
+                )}
+              </>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onClose}
+                disabled={applying}
+              >
+                {t("library.syncClose")}
+              </Button>
+              {!preview.upToDate && (
+                <Button
+                  type="button"
+                  onClick={() => void apply()}
+                  disabled={applying}
+                >
+                  {applying && (
+                    <Loader2
+                      className="size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {applying
+                    ? t("library.syncApplying")
+                    : t("library.syncApply")}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

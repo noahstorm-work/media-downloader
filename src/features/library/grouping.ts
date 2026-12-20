@@ -4,6 +4,8 @@ export type LibrarySort = "recent" | "name" | "size";
 
 export interface PlaylistGroup {
   id: string;
+  /** The live playlist this folder mirrors, when known. */
+  playlistId?: string;
   title: string;
   items: DownloadItem[];
   totalSize: number;
@@ -52,6 +54,7 @@ export function groupPlaylistItems(items: DownloadItem[]): {
     if (!group) {
       group = {
         id: key,
+        playlistId: item.playlistId,
         title: item.playlistTitle ?? item.playlistId ?? "Playlist",
         items: [],
         totalSize: 0,

@@ -1,10 +1,19 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MediaKind {
     Video,
     Audio,
+}
+
+impl MediaKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            MediaKind::Video => "video",
+            MediaKind::Audio => "audio",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +117,46 @@ pub struct PlaylistInfo {
     pub uploader: Option<String>,
     pub item_count: i64,
     pub items: Vec<PlaylistItem>,
+    /// The page that lists this playlist, used for later syncs.
+    pub source_url: String,
+}
+
+/// One synced playlist copy: a playlist in either video or audio form.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistSyncProfile {
+    pub playlist_id: String,
+    pub media_kind: MediaKind,
+    pub source_url: String,
+    pub playlist_title: String,
+    pub uploader: Option<String>,
+    pub format: FormatSelection,
+    pub m3u8_path: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// One source video linked to its downloaded row in a sync profile.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistSyncLink {
+    pub playlist_id: String,
+    pub media_kind: MediaKind,
+    pub item_id: String,
+    pub url: String,
+    pub download_id: String,
+}
+
+/// A rename recorded before any file moves, so an interrupted sync can roll back.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistSyncJournalEntry {
+    pub plan_id: String,
+    pub seq: i64,
+    pub old_path: String,
+    pub staged_path: String,
+    pub new_path: String,
+    pub phase: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

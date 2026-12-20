@@ -64,6 +64,8 @@ export interface PlaylistInfo {
   uploader?: string;
   itemCount: number;
   items: PlaylistItem[];
+  /** The page that lists this playlist, used for later syncs. */
+  sourceUrl: string;
 }
 
 export type MetadataResult = { video: MediaInfo } | { playlist: PlaylistInfo };
@@ -200,6 +202,7 @@ export interface QueueRequest {
 }
 
 export interface QueuePlaylistItem {
+  id: string;
   url: string;
   title?: string;
   thumbnail?: string;
@@ -211,8 +214,70 @@ export interface QueuePlaylistItem {
 export interface QueuePlaylistRequest {
   playlistId: string;
   playlistTitle?: string;
+  sourceUrl: string;
   format: FormatSelection;
   items: QueuePlaylistItem[];
+}
+
+export interface SyncAdditionPreview {
+  itemId: string;
+  title: string;
+  index: number;
+  url: string;
+}
+
+export interface SyncRenamePreview {
+  downloadId: string;
+  title: string;
+  from: string;
+  to: string;
+}
+
+export interface SyncRemovalPreview {
+  downloadId: string;
+  title: string;
+  path?: string | null;
+  fileExists: boolean;
+}
+
+export interface ProfileSyncPreview {
+  mediaKind: MediaKind;
+  additions: SyncAdditionPreview[];
+  restorations: SyncAdditionPreview[];
+  renames: SyncRenamePreview[];
+  removals: SyncRemovalPreview[];
+}
+
+export interface SyncCounts {
+  additions: number;
+  restorations: number;
+  renames: number;
+  removals: number;
+}
+
+export interface PlaylistSyncPreview {
+  token: string;
+  playlistId: string;
+  playlistTitle: string;
+  profiles: ProfileSyncPreview[];
+  counts: SyncCounts;
+  upToDate: boolean;
+}
+
+export type PlaylistSyncPreviewOutcome =
+  | {
+      status: "needsSourceUrl";
+      playlistId: string;
+      suggestedUrl?: string | null;
+    }
+  | { status: "ready"; preview: PlaylistSyncPreview };
+
+export interface PlaylistSyncReport {
+  playlistTitle: string;
+  moved: number;
+  trashed: number;
+  queued: number;
+  warnings: string[];
 }
 
 export interface AppSettings {

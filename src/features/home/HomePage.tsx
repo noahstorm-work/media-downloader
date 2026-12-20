@@ -244,8 +244,10 @@ export function HomePage() {
       await queuePlaylist({
         playlistId: playlist.id,
         playlistTitle: playlist.title,
+        sourceUrl: playlist.sourceUrl,
         format,
         items: items.map((item) => ({
+          id: item.id,
           url: item.webpageUrl,
           title: item.title,
           thumbnail: item.thumbnail,

@@ -18,6 +18,7 @@ import {
   Folder,
   FolderOpen,
   Link,
+  RefreshCw,
   RotateCcw,
   Search,
   Star,
@@ -41,6 +42,7 @@ import {
   type PlaylistGroup,
 } from "./grouping";
 import type { DownloadItem } from "@/lib/types";
+import { PlaylistSyncDialog } from "./PlaylistSyncDialog";
 
 type KindFilter = "all" | "video" | "audio";
 
@@ -234,6 +236,11 @@ export function LibraryPage() {
     y: number;
     item: DownloadItem;
   } | null>(null);
+  const [syncGroup, setSyncGroup] = useState<PlaylistGroup | null>(null);
+  const openSync = useCallback((group: PlaylistGroup) => {
+    setSyncGroup(group);
+  }, []);
+  const closeSync = useCallback(() => setSyncGroup(null), []);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const openContextMenu = useCallback(
     (event: React.MouseEvent, item: DownloadItem) => {
@@ -611,6 +618,7 @@ export function LibraryPage() {
                     group={entry.group}
                     open={entry.open}
                     onToggle={toggleGroup}
+                    onSync={openSync}
                   />
                 )}
                 {entry.kind === "label" && (
@@ -642,6 +650,10 @@ export function LibraryPage() {
             );
           })}
         </div>
+      )}
+
+      {syncGroup && (
+        <PlaylistSyncDialog group={syncGroup} onClose={closeSync} />
       )}
 
       {contextMenu && (
@@ -720,50 +732,68 @@ const PlaylistFolder = memo(function PlaylistFolder({
   group,
   open,
   onToggle,
+  onSync,
 }: {
   group: PlaylistGroup;
   open: boolean;
   onToggle: (id: string) => void;
+  onSync: (group: PlaylistGroup) => void;
 }) {
   const { t } = useTranslation();
   const Icon = open ? FolderOpen : Folder;
   return (
-    <button
-      type="button"
-      onClick={() => onToggle(group.id)}
-      aria-expanded={open}
-      className="border-border bg-card hover:bg-accent/40 hover:border-foreground/20 focus-visible:ring-ring flex w-full items-center gap-4 rounded-lg border p-4 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
-    >
-      <div className="bg-muted flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md">
-        {group.thumbnail ? (
-          <img
-            src={group.thumbnail}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="size-full object-cover"
-          />
-        ) : (
-          <Icon className="text-muted-foreground size-6" aria-hidden="true" />
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{group.title}</p>
-        <p className="text-muted-foreground mt-0.5 text-xs">
-          {t("library.playlistSummary", {
-            count: group.items.length,
-            size: formatBytes(group.totalSize),
-          })}
-        </p>
-      </div>
-      <ChevronDown
-        aria-hidden="true"
-        className={cn(
-          "text-muted-foreground size-4 shrink-0 transition-transform",
-          open && "rotate-180",
-        )}
-      />
-    </button>
+    <div className="border-border bg-card hover:border-foreground/20 flex w-full items-center gap-2 rounded-lg border transition-colors">
+      <button
+        type="button"
+        onClick={() => onToggle(group.id)}
+        aria-expanded={open}
+        className="hover:bg-accent/40 focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-4 rounded-lg p-4 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <div className="bg-muted flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md">
+          {group.thumbnail ? (
+            <img
+              src={group.thumbnail}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="size-full object-cover"
+            />
+          ) : (
+            <Icon className="text-muted-foreground size-6" aria-hidden="true" />
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{group.title}</p>
+          <p className="text-muted-foreground mt-0.5 text-xs">
+            {t("library.playlistSummary", {
+              count: group.items.length,
+              size: formatBytes(group.totalSize),
+            })}
+          </p>
+        </div>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "text-muted-foreground size-4 shrink-0 transition-transform",
+            open && "rotate-180",
+          )}
+        />
+      </button>
+      {group.playlistId && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mr-3 shrink-0"
+          onClick={() => onSync(group)}
+          aria-label={t("library.sync")}
+          title={t("library.syncPlaylistTitle", { title: group.title })}
+        >
+          <RefreshCw aria-hidden="true" />
+          {t("library.sync")}
+        </Button>
+      )}
+    </div>
   );
 });
 

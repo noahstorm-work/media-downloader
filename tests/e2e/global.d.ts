@@ -30,6 +30,19 @@ declare global {
       title?: string;
       format?: { kind?: string };
     }>;
+    __syncPreviewRequests?: Array<{
+      playlistId?: string;
+      sourceUrl?: string | null;
+    }>;
+    __syncApplyTokens?: string[];
+    __mockSyncConfig?: {
+      requiresSourceUrl?: boolean;
+      suggestedUrl?: string | null;
+      preview?: unknown;
+      previewError?: string;
+      apply?: unknown;
+      applyError?: string;
+    };
     __lastMessage?: { message?: string; title?: string };
     __mockMessageResponse?: string;
     __notifications?: Array<{ title: string; body?: string }>;

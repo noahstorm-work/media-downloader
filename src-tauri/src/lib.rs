@@ -14,6 +14,7 @@ use tauri::{Manager, WindowEvent};
 
 use crate::db::Database;
 use crate::engine::manager::DownloadManager;
+use crate::engine::playlist_sync::{recover_sync_journal, PlaylistSyncState};
 use crate::engine::sidecar::{ensure_managed_binary, find_binary, find_js_runtime};
 use crate::engine::ytdlp::YtDlp;
 use crate::models::AppSettings;
@@ -33,6 +34,9 @@ pub fn run() {
                 .expect("could not resolve app data dir")
                 .join("media-downloader.db");
             let database = Arc::new(Database::open(&db_path).expect("failed to open database"));
+            // A journal left behind means a sync stopped before its database
+            // commit; put the renamed files back before rows are loaded.
+            recover_sync_journal(&database);
             let settings = Arc::new(RwLock::new(database.get_settings().unwrap_or_default()));
 
             // Seed the writable engine folder before discovery, so a bundled
@@ -74,6 +78,7 @@ pub fn run() {
             app.manage(ytdlp.clone());
             app.manage(manager.clone());
             app.manage(commands::FetchState::default());
+            app.manage(Arc::new(PlaylistSyncState::default()));
 
             // Closing the window can leave the app in the tray instead of
             // quitting. The tray menu still offers a real quit.
@@ -107,6 +112,8 @@ pub fn run() {
             commands::open_releases_page,
             commands::queue_download,
             commands::queue_playlist,
+            commands::preview_playlist_sync,
+            commands::apply_playlist_sync,
             commands::get_downloads,
             commands::pause_download,
             commands::resume_download,

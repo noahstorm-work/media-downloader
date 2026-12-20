@@ -12,12 +12,13 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::db::Database;
-use crate::engine::organizer::{build_output_path, format_index, unique_path, with_extension};
+use crate::engine::organizer::unique_path;
 use crate::engine::ytdlp::{
     is_bot_check_error, is_engine_stale_error, is_transient_error, is_youtube_url, YtDlp,
 };
 use crate::models::{
     AppSettings, DownloadEvent, DownloadItem, DownloadStatus, FormatSelection, MediaKind,
+    PlaylistSyncLink, PlaylistSyncProfile,
 };
 
 /// How often in-flight progress is written to SQLite. Frequent enough to keep
@@ -351,6 +352,111 @@ impl DownloadManager {
         }
         self.spawn_schedule();
         Ok(items)
+    }
+
+    /// Queue a fresh playlist while storing its sync profile and links in the
+    /// same database transaction as the queued rows.
+    pub fn add_playlist_batch(
+        self: &Arc<Self>,
+        playlist_id: &str,
+        media_kind: MediaKind,
+        entries: Vec<(String, String, FormatSelection, ItemMeta)>,
+        profile: PlaylistSyncProfile,
+    ) -> Result<Vec<DownloadItem>> {
+        let items: Vec<DownloadItem> = entries
+            .iter()
+            .map(|(_, url, format, meta)| {
+                Self::new_item(
+                    url.clone(),
+                    format.clone(),
+                    ItemMeta {
+                        title: meta.title.clone(),
+                        thumbnail: meta.thumbnail.clone(),
+                        uploader: meta.uploader.clone(),
+                        duration: meta.duration,
+                        playlist_id: meta.playlist_id.clone(),
+                        playlist_title: meta.playlist_title.clone(),
+                        playlist_index: meta.playlist_index,
+                    },
+                )
+            })
+            .collect();
+        let mut seen: HashMap<String, i64> = HashMap::new();
+        let links: Vec<PlaylistSyncLink> = entries
+            .iter()
+            .zip(items.iter())
+            .map(|((item_id, url, _format, _), item)| {
+                let base = if item_id.trim().is_empty() {
+                    crate::engine::playlist_sync::canonical_url(url)
+                } else {
+                    item_id.clone()
+                };
+                let count = seen.entry(base.clone()).or_insert(0);
+                *count += 1;
+                let key = if *count == 1 {
+                    base
+                } else {
+                    format!("{base}#{}", *count)
+                };
+                PlaylistSyncLink {
+                    playlist_id: playlist_id.to_string(),
+                    media_kind,
+                    item_id: key,
+                    url: url.clone(),
+                    download_id: item.id.clone(),
+                }
+            })
+            .collect();
+        self.db.commit_queue_playlist(&profile, &links, &items)?;
+        {
+            let mut map = self.items.lock();
+            for item in &items {
+                map.insert(item.id.clone(), Arc::new(Mutex::new(item.clone())));
+            }
+        }
+        self.spawn_schedule();
+        Ok(items)
+    }
+
+    /// Apply the database half of a sync: profiles, links, removals, updated
+    /// rows, new queued rows and journal clearing commit together, then the
+    /// in-memory queue is updated to match.
+    #[allow(clippy::too_many_arguments)]
+    pub fn commit_sync_apply(
+        self: &Arc<Self>,
+        profiles: &[PlaylistSyncProfile],
+        replaced_links: &[(String, MediaKind, Vec<PlaylistSyncLink>)],
+        delete_ids: &[String],
+        updated: &[DownloadItem],
+        new_items: &[DownloadItem],
+        journal_plan: &str,
+    ) -> Result<()> {
+        self.db.commit_playlist_sync(
+            profiles,
+            replaced_links,
+            delete_ids,
+            updated,
+            new_items,
+            Some(journal_plan),
+        )?;
+        {
+            let mut map = self.items.lock();
+            let mut paused = self.paused.lock();
+            for id in delete_ids {
+                map.remove(id);
+                paused.remove(id);
+            }
+            for item in updated {
+                map.insert(item.id.clone(), Arc::new(Mutex::new(item.clone())));
+            }
+            for item in new_items {
+                map.insert(item.id.clone(), Arc::new(Mutex::new(item.clone())));
+            }
+        }
+        if !new_items.is_empty() {
+            self.spawn_schedule();
+        }
+        Ok(())
     }
 
     fn new_item(url: String, format: FormatSelection, meta: ItemMeta) -> DownloadItem {
@@ -822,59 +928,23 @@ impl DownloadManager {
         };
 
         let settings = self.settings.read().clone();
-        let mut vars: HashMap<String, String> = HashMap::new();
-        vars.insert(
-            "title".to_string(),
-            title.unwrap_or_else(|| "media".to_string()),
-        );
-        vars.insert(
-            "uploader".to_string(),
-            uploader.unwrap_or_else(|| "Unknown".to_string()),
-        );
-        // Keep the library self-organising: one app folder, then Video/Audio,
-        // then Single/Playlist. Users can still edit the patterns in Settings.
-        vars.insert(
-            "kind".to_string(),
-            match format.kind {
-                MediaKind::Audio => "Audio",
-                MediaKind::Video => "Video",
-            }
-            .to_string(),
-        );
-        vars.insert(
-            "collection".to_string(),
-            if playlist_index.is_some() {
-                "Playlist"
-            } else {
-                "Single"
-            }
-            .to_string(),
-        );
-
-        let pattern = if playlist_index.is_some() {
-            let max_index = self.playlist_max_index(playlist_id.as_deref());
-            vars.insert(
-                "index".to_string(),
-                playlist_index
-                    .map(|index| format_index(index, max_index))
-                    .unwrap_or_default(),
-            );
-            vars.insert(
-                "playlist".to_string(),
-                playlist_title.clone().unwrap_or_default(),
-            );
-            if settings.playlist_index_prefix {
-                settings.playlist_filename_pattern.clone()
-            } else {
-                strip_index_token(&settings.playlist_filename_pattern)
-            }
+        let max_index = if playlist_index.is_some() {
+            self.playlist_max_index(playlist_id.as_deref())
         } else {
-            settings.filename_pattern.clone()
+            1
         };
-
-        let output_base = build_output_path(Path::new(&settings.download_dir), &pattern, &vars);
-        let ext = predicted_ext(&format);
-        let output = self.reserve_path(&with_extension(&output_base, &ext));
+        // Same renderer the sync planner uses, so a preview's rename list and
+        // real downloads cannot drift apart.
+        let output = crate::engine::playlist_sync::render_download_path(
+            &settings,
+            &format,
+            title.as_deref(),
+            uploader.as_deref(),
+            playlist_title.as_deref(),
+            playlist_index,
+            max_index,
+        );
+        let output = self.reserve_path(&output);
         if let Some(parent) = output.parent() {
             tokio::fs::create_dir_all(parent).await.ok();
         }
@@ -1093,6 +1163,21 @@ impl DownloadManager {
             return;
         };
 
+        let kind = item.format.kind;
+        // Once a playlist is tracked, only files linked to the live playlist
+        // belong in its list; unlinked legacy duplicates stay out of it.
+        let linked_ids: Option<HashSet<String>> = self
+            .db
+            .get_sync_links(&playlist_id)
+            .ok()
+            .map(|links| {
+                links
+                    .into_iter()
+                    .filter(|link| link.media_kind == kind)
+                    .map(|link| link.download_id)
+                    .collect::<HashSet<_>>()
+            })
+            .filter(|ids| !ids.is_empty());
         let mut files: Vec<(i64, PathBuf)> = self
             .items
             .lock()
@@ -1100,7 +1185,12 @@ impl DownloadManager {
             .filter_map(|entry| {
                 let guard = entry.lock();
                 if guard.playlist_id.as_deref() != Some(playlist_id.as_str())
+                    || guard.format.kind != kind
                     || guard.status != DownloadStatus::Completed
+                    || linked_ids
+                        .as_ref()
+                        .map(|ids| !ids.contains(&guard.id))
+                        .unwrap_or(false)
                 {
                     return None;
                 }
@@ -1117,11 +1207,17 @@ impl DownloadManager {
             return;
         };
         let paths: Vec<PathBuf> = files.into_iter().map(|(_, path)| path).collect();
-        let name = item
+        let title = item
             .playlist_title
             .clone()
             .unwrap_or_else(|| "playlist".to_string());
-        let _ = crate::engine::organizer::write_m3u8(&dir, &paths, &name);
+        let name = crate::engine::playlist_sync::m3u8_stem(&title, kind);
+        if let Ok(path) = crate::engine::organizer::write_m3u8(&dir, &paths, &name) {
+            // Remember the managed list so a later sync can move or remove it.
+            let _ =
+                self.db
+                    .set_sync_profile_m3u8(&playlist_id, kind, Some(&path.to_string_lossy()));
+        }
     }
 
     fn playlist_total(&self, playlist_id: Option<&str>) -> i64 {
@@ -1191,32 +1287,6 @@ fn append_log(log: &mut String, line: &str) {
         start += offset + 1;
     }
     log.drain(..start);
-}
-
-fn predicted_ext(format: &FormatSelection) -> String {
-    match format.kind {
-        MediaKind::Audio => match format.audio_format.as_deref() {
-            // yt-dlp writes these into an MP4/M4A container.
-            Some("aac") | Some("alac") | Some("best") => "m4a".to_string(),
-            Some("vorbis") => "ogg".to_string(),
-            Some(other) => other.to_string(),
-            None => "mp3".to_string(),
-        },
-        MediaKind::Video => format
-            .container
-            .clone()
-            .unwrap_or_else(|| "mp4".to_string()),
-    }
-}
-
-/// Remove the `{index}` token and the separator that follows it so a playlist
-/// can be saved without numeric prefixes.
-fn strip_index_token(pattern: &str) -> String {
-    pattern
-        .replace("{index} - ", "")
-        .replace("{index}-", "")
-        .replace("{index} ", "")
-        .replace("{index}", "")
 }
 
 #[cfg(test)]

@@ -448,7 +448,7 @@ impl YtDlp {
             .unwrap_or(false);
 
         if is_playlist || value.get("entries").is_some() {
-            return Ok(MetadataResult::Playlist(parse_playlist(&value)));
+            return Ok(MetadataResult::Playlist(parse_playlist(&value, url)));
         }
 
         Ok(MetadataResult::Video(Box::new(parse_video(&value, url))))
@@ -1225,7 +1225,7 @@ fn parse_video(value: &Value, source_url: &str) -> MediaInfo {
     }
 }
 
-fn parse_playlist(value: &Value) -> PlaylistInfo {
+fn parse_playlist(value: &Value, requested_url: &str) -> PlaylistInfo {
     let items: Vec<PlaylistItem> = value
         .get("entries")
         .and_then(|e| e.as_array())
@@ -1265,6 +1265,10 @@ fn parse_playlist(value: &Value) -> PlaylistInfo {
             .and_then(|v| v.as_i64())
             .unwrap_or(items.len() as i64),
         items,
+        source_url: opt_str(value, "webpage_url")
+            .or_else(|| opt_str(value, "original_url"))
+            .filter(|url| is_http_url(url))
+            .unwrap_or_else(|| requested_url.to_string()),
     }
 }
 
@@ -1798,7 +1802,7 @@ mod tests {
                 {"id": "dQw4w9WgXcQ", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
             ]
         });
-        let playlist = parse_playlist(&value);
+        let playlist = parse_playlist(&value, "https://soundcloud.com/forss/sets/port");
         assert_eq!(playlist.items[0].title, "City ports");
         // A watch URL has no usable slug; keep the id rather than "Watch".
         assert_eq!(playlist.items[1].title, "dQw4w9WgXcQ");
@@ -1832,10 +1836,11 @@ mod tests {
                 {"id": "3", "title": "C"}
             ]
         });
-        let playlist = parse_playlist(&value);
+        let playlist = parse_playlist(&value, "https://example.com/list");
         assert_eq!(playlist.items.len(), 2);
         assert_eq!(playlist.items[0].webpage_url, "https://example.com/a");
         assert_eq!(playlist.items[1].webpage_url, "https://example.com/b");
+        assert_eq!(playlist.source_url, "https://example.com/list");
     }
 
     #[test]

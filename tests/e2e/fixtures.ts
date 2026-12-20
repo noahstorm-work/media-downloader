@@ -366,6 +366,76 @@ export async function installTauriMock(
           return item;
         },
         queue_playlist: () => [],
+        preview_playlist_sync: (args) => {
+          const state = window as unknown as {
+            __syncPreviewRequests?: Array<{
+              playlistId?: string;
+              sourceUrl?: string | null;
+            }>;
+            __mockSyncConfig?: {
+              requiresSourceUrl?: boolean;
+              suggestedUrl?: string | null;
+              preview?: Record<string, unknown>;
+              previewError?: string;
+            };
+          };
+          state.__syncPreviewRequests = [
+            ...(state.__syncPreviewRequests ?? []),
+            {
+              playlistId: args?.playlistId as string | undefined,
+              sourceUrl: (args?.sourceUrl as string | null | undefined) ?? null,
+            },
+          ];
+          const config = state.__mockSyncConfig;
+          if (config?.previewError) throw new Error(config.previewError);
+          if (config?.requiresSourceUrl && !args?.sourceUrl) {
+            return {
+              status: "needsSourceUrl",
+              playlistId: String(args?.playlistId ?? "pl-seed"),
+              suggestedUrl: config.suggestedUrl ?? null,
+            };
+          }
+          return {
+            status: "ready",
+            preview: config?.preview ?? {
+              token: "mock-sync-token",
+              playlistId: String(args?.playlistId ?? "pl-seed"),
+              playlistTitle: "Seed Playlist",
+              profiles: [],
+              counts: {
+                additions: 0,
+                restorations: 0,
+                renames: 0,
+                removals: 0,
+              },
+              upToDate: true,
+            },
+          };
+        },
+        apply_playlist_sync: (args) => {
+          const state = window as unknown as {
+            __syncApplyTokens?: string[];
+            __mockSyncConfig?: {
+              apply?: Record<string, unknown>;
+              applyError?: string;
+            };
+          };
+          state.__syncApplyTokens = [
+            ...(state.__syncApplyTokens ?? []),
+            String(args?.token ?? ""),
+          ];
+          const config = state.__mockSyncConfig;
+          if (config?.applyError) throw new Error(config.applyError);
+          return (
+            config?.apply ?? {
+              playlistTitle: "Seed Playlist",
+              moved: 0,
+              trashed: 0,
+              queued: 0,
+              warnings: [],
+            }
+          );
+        },
         pause_download: () => null,
         resume_download: () => null,
         prioritize_download: (args) => {

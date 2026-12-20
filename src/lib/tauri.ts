@@ -9,6 +9,8 @@ import type {
   EngineStatus,
   EngineUpdate,
   MetadataResult,
+  PlaylistSyncPreviewOutcome,
+  PlaylistSyncReport,
   QueuePlaylistRequest,
   QueueRequest,
 } from "./types";
@@ -18,6 +20,15 @@ export const api = {
     invoke<MetadataResult>("fetch_metadata", { url }),
 
   cancelFetchMetadata: () => invoke<void>("cancel_fetch_metadata"),
+
+  previewPlaylistSync: (playlistId: string, sourceUrl?: string) =>
+    invoke<PlaylistSyncPreviewOutcome>("preview_playlist_sync", {
+      playlistId,
+      sourceUrl: sourceUrl ?? null,
+    }),
+
+  applyPlaylistSync: (token: string) =>
+    invoke<PlaylistSyncReport>("apply_playlist_sync", { token }),
 
   openPath: (path: string) => invoke<void>("open_path", { path }),
 
