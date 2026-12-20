@@ -234,7 +234,7 @@ export function CookiesSection() {
           onToggle={(event) => setHelpOpen(event.currentTarget.open)}
           className="border-border bg-muted/40 group rounded-md border p-3"
         >
-          <summary className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium [&::-webkit-details-marker]:hidden">
+          <summary className="text-muted-foreground hover:text-foreground flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-xs font-medium [&::-webkit-details-marker]:hidden">
             <ChevronRight
               aria-hidden="true"
               className="size-3.5 transition-transform group-open:rotate-90"
@@ -252,7 +252,7 @@ export function CookiesSection() {
                   <Button
                     type="button"
                     variant="link"
-                    className="h-auto p-0 text-xs underline underline-offset-2"
+                    className="min-h-11 p-0 text-xs underline underline-offset-2"
                     onClick={() => void openFile(COOKIE_EXPORT_LINKS.chrome)}
                   >
                     Chrome Web Store
@@ -260,7 +260,7 @@ export function CookiesSection() {
                   <Button
                     type="button"
                     variant="link"
-                    className="h-auto p-0 text-xs"
+                    className="min-h-11 p-0 text-xs"
                     onClick={() => void openFile(COOKIE_EXPORT_LINKS.firefox)}
                   >
                     Firefox Add-ons

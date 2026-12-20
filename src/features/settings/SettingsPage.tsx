@@ -226,7 +226,7 @@ export function SettingsPage() {
             onClick={() => goToSection(section.id)}
             aria-current={activeSection === section.id ? "true" : undefined}
             className={cn(
-              "focus-visible:ring-ring shrink-0 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none",
+              "focus-visible:ring-ring inline-flex min-h-11 shrink-0 items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none",
               activeSection === section.id
                 ? "bg-accent text-accent-foreground"
                 : "text-muted-foreground hover:bg-accent/60 hover:text-accent-foreground",

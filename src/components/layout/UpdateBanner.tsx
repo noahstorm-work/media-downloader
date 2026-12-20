@@ -37,7 +37,7 @@ export function UpdateBanner() {
           onClick={dismiss}
           aria-label={t("updates.dismiss")}
           title={t("updates.dismiss")}
-          className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring rounded-md p-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex size-11 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
         >
           <X className="size-4" aria-hidden="true" />
         </button>

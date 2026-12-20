@@ -9,7 +9,7 @@ export function PlaylistsSection() {
   return (
     <section className="border-border bg-card space-y-4 rounded-lg border p-5">
       <h2 className="text-sm font-semibold">{t("settings.playlists")}</h2>
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={settings.playlistIndexPrefix}
@@ -20,7 +20,7 @@ export function PlaylistsSection() {
         />
         {t("settings.indexPrefix")}
       </label>
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={settings.createM3u8}

@@ -31,7 +31,11 @@ import {
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ContextMenu, ContextMenuItem } from "@/components/ui/context-menu";
+import {
+  AnchoredMenu,
+  ContextMenu,
+  MenuItem,
+} from "@/components/ui/context-menu";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
@@ -72,8 +76,14 @@ const selectCompletedIds = (state: QueueState) =>
 
 /** One row of the virtualized queue: a download card or a section heading. */
 type QueueListRow =
-  | { kind: "item"; key: string; id: string; selectable: boolean }
-  | { kind: "heading"; key: string; label: string };
+  | {
+      kind: "item";
+      key: string;
+      id: string;
+      selectable: boolean;
+      titleLevel: 3 | 4;
+    }
+  | { kind: "heading"; key: string; label: string; level: 2 | 3 };
 
 /** The element that actually scrolls the page (see AppShell). */
 function getScrollElement() {
@@ -184,9 +194,25 @@ export function QueuePage() {
     const showFinished = statusFilter !== "active";
 
     if (showActive) {
-      for (const id of activeIds) {
-        if (pendingRemove.has(id) || !matches(id)) continue;
-        next.push({ kind: "item", key: `active:${id}`, id, selectable: true });
+      const visibleActive = activeIds.filter(
+        (id) => !pendingRemove.has(id) && matches(id),
+      );
+      if (visibleActive.length > 0) {
+        next.push({
+          kind: "heading",
+          key: "active",
+          label: t("queue.active"),
+          level: 2,
+        });
+        for (const id of visibleActive) {
+          next.push({
+            kind: "item",
+            key: `active:${id}`,
+            id,
+            selectable: true,
+            titleLevel: 3,
+          });
+        }
       }
     }
 
@@ -210,6 +236,7 @@ export function QueuePage() {
           kind: "heading",
           key: "history",
           label: t("queue.history"),
+          level: 2,
         });
         for (const [key, ids] of buckets) {
           const first = meta.get(ids[0] ?? "");
@@ -217,6 +244,7 @@ export function QueuePage() {
             kind: "heading",
             key: `day:${key}`,
             label: dayLabel(first?.updatedAt, t),
+            level: 3,
           });
           for (const id of ids) {
             next.push({
@@ -224,6 +252,7 @@ export function QueuePage() {
               key: `finished:${id}`,
               id,
               selectable: selectableSet.has(id),
+              titleLevel: 4,
             });
           }
         }
@@ -552,7 +581,7 @@ export function QueuePage() {
               }}
               placeholder={t("queue.searchPlaceholder")}
               aria-label={t("queue.searchPlaceholder")}
-              className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border pr-9 pl-9 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none"
+              className="border-input bg-background focus-visible:ring-ring h-11 w-full rounded-md border pr-12 pl-9 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none"
             />
             {query && (
               <button
@@ -563,7 +592,7 @@ export function QueuePage() {
                 }}
                 aria-label={t("queue.clearSearch")}
                 title={t("queue.clearSearch")}
-                className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center rounded transition-colors focus-visible:ring-2 focus-visible:outline-none"
               >
                 <X className="size-4" aria-hidden="true" />
               </button>
@@ -603,7 +632,7 @@ export function QueuePage() {
           aria-label={t("queue.bulkActions")}
           className="border-border bg-card sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-2.5"
         >
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex min-h-11 items-center gap-2 text-sm">
             <input
               ref={selectAllRef}
               type="checkbox"
@@ -712,12 +741,19 @@ export function QueuePage() {
                 }}
               >
                 {entry.kind === "heading" ? (
-                  <h2 className="text-muted-foreground px-1 pt-1 text-sm font-medium">
-                    {entry.label}
-                  </h2>
+                  entry.level === 2 ? (
+                    <h2 className="text-muted-foreground px-1 pt-1 text-sm font-medium">
+                      {entry.label}
+                    </h2>
+                  ) : (
+                    <h3 className="text-muted-foreground px-1 pt-1 text-sm font-medium">
+                      {entry.label}
+                    </h3>
+                  )
                 ) : (
                   <QueueRow
                     id={entry.id}
+                    titleLevel={entry.titleLevel}
                     checked={selected.has(entry.id)}
                     onToggle={entry.selectable ? toggle : undefined}
                     onRemove={requestRemove}
@@ -802,7 +838,7 @@ function QueueContextMenu({
     >
       {item.status === "completed" && item.outputPath && (
         <>
-          <ContextMenuItem
+          <MenuItem
             icon={FileVideo}
             onClick={() => {
               onClose();
@@ -810,8 +846,8 @@ function QueueContextMenu({
             }}
           >
             {t("queue.openFile")}
-          </ContextMenuItem>
-          <ContextMenuItem
+          </MenuItem>
+          <MenuItem
             icon={FolderOpen}
             onClick={() => {
               onClose();
@@ -819,11 +855,11 @@ function QueueContextMenu({
             }}
           >
             {t("queue.revealInFolder")}
-          </ContextMenuItem>
+          </MenuItem>
         </>
       )}
       {item.status === "queued" && (
-        <ContextMenuItem
+        <MenuItem
           icon={ArrowUp}
           onClick={() => {
             onClose();
@@ -831,10 +867,10 @@ function QueueContextMenu({
           }}
         >
           {t("queue.downloadNext")}
-        </ContextMenuItem>
+        </MenuItem>
       )}
       {item.status === "downloading" && (
-        <ContextMenuItem
+        <MenuItem
           icon={Pause}
           onClick={() => {
             onClose();
@@ -842,12 +878,12 @@ function QueueContextMenu({
           }}
         >
           {t("queue.pause")}
-        </ContextMenuItem>
+        </MenuItem>
       )}
       {(item.status === "paused" ||
         item.status === "failed" ||
         item.status === "cancelled") && (
-        <ContextMenuItem
+        <MenuItem
           icon={Play}
           onClick={() => {
             onClose();
@@ -855,10 +891,10 @@ function QueueContextMenu({
           }}
         >
           {t("queue.resume")}
-        </ContextMenuItem>
+        </MenuItem>
       )}
       {active && (
-        <ContextMenuItem
+        <MenuItem
           icon={X}
           onClick={() => {
             onClose();
@@ -866,9 +902,9 @@ function QueueContextMenu({
           }}
         >
           {t("queue.cancel")}
-        </ContextMenuItem>
+        </MenuItem>
       )}
-      <ContextMenuItem
+      <MenuItem
         icon={Link}
         onClick={() => {
           onClose();
@@ -876,8 +912,8 @@ function QueueContextMenu({
         }}
       >
         {t("common.copyLink")}
-      </ContextMenuItem>
-      <ContextMenuItem
+      </MenuItem>
+      <MenuItem
         icon={Trash2}
         destructive
         onClick={() => {
@@ -886,7 +922,7 @@ function QueueContextMenu({
         }}
       >
         {t("common.remove")}
-      </ContextMenuItem>
+      </MenuItem>
     </ContextMenu>
   );
 }
@@ -971,87 +1007,60 @@ function RowMenu({
   children,
 }: {
   label: string;
-  children: (close: () => void) => ReactNode;
+  children: (close: (restoreFocus?: boolean) => void) => ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [menuState, setMenuState] = useState({
+    open: false,
+    restoreFocus: false,
+  });
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback((restore = true) => {
+    setMenuState({ open: false, restoreFocus: restore });
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+    if (menuState.open || !menuState.restoreFocus) return;
+    triggerRef.current?.focus();
+  }, [menuState.open, menuState.restoreFocus]);
 
   return (
-    <div ref={ref} className="relative">
+    <div className="relative">
       <Button
+        ref={triggerRef}
         variant="ghost"
         size="icon"
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={menuState.open}
         aria-label={label}
         title={label}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() =>
+          setMenuState((current) => ({
+            open: !current.open,
+            restoreFocus: false,
+          }))
+        }
       >
         <MoreHorizontal />
       </Button>
-      {open && (
-        <div
-          role="menu"
-          className="border-border bg-popover text-popover-foreground absolute right-0 z-30 mt-1 min-w-44 rounded-md border p-1 shadow-md"
-        >
-          {children(() => setOpen(false))}
-        </div>
+      {menuState.open && (
+        <AnchoredMenu anchorRef={triggerRef} label={label} onClose={close}>
+          {children(close)}
+        </AnchoredMenu>
       )}
     </div>
   );
 }
 
-function MenuItem({
-  icon: Icon,
-  children,
-  onClick,
-  destructive,
-}: {
-  icon: typeof FileVideo;
-  children: ReactNode;
-  onClick: () => void;
-  destructive?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      onClick={onClick}
-      className={cn(
-        "focus-visible:ring-ring hover:bg-accent flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none",
-        destructive && "text-destructive hover:bg-destructive/10",
-      )}
-    >
-      <Icon className="size-4 shrink-0" aria-hidden="true" />
-      {children}
-    </button>
-  );
-}
-
 const QueueRow = memo(function QueueRow({
   id,
+  titleLevel = 3,
   checked,
   onToggle,
   onRemove,
   onContextMenu,
 }: {
   id: string;
+  titleLevel?: 3 | 4;
   checked?: boolean;
   onToggle?: (id: string) => void;
   onRemove: (id: string) => void;
@@ -1076,6 +1085,7 @@ const QueueRow = memo(function QueueRow({
     item.status === "downloading" ||
     item.status === "paused";
   const title = item.title ?? item.url;
+  const Title = titleLevel === 4 ? "h4" : "h3";
 
   return (
     <div
@@ -1085,13 +1095,15 @@ const QueueRow = memo(function QueueRow({
     >
       <div className="flex items-start gap-3">
         {onToggle && (
-          <input
-            type="checkbox"
-            checked={checked ?? false}
-            onChange={() => onToggle(item.id)}
-            aria-label={t("queue.selectRow", { title })}
-            className="mt-1 size-4 shrink-0"
-          />
+          <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+            <input
+              type="checkbox"
+              checked={checked ?? false}
+              onChange={() => onToggle(item.id)}
+              aria-label={t("queue.selectRow", { title })}
+              className="size-4"
+            />
+          </label>
         )}
         {item.thumbnail ? (
           <img
@@ -1108,7 +1120,7 @@ const QueueRow = memo(function QueueRow({
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="truncate text-sm font-medium">{title}</h3>
+            <Title className="truncate text-sm font-medium">{title}</Title>
             <span className="flex shrink-0 items-center gap-1">
               {item.interrupted && (
                 <span
@@ -1182,7 +1194,7 @@ const QueueRow = memo(function QueueRow({
               </p>
               <DownloadDoctor rawLog={item.rawLog} itemId={item.id} />
               <details className="text-muted-foreground text-xs">
-                <summary className="cursor-pointer">
+                <summary className="inline-flex min-h-11 cursor-pointer items-center">
                   {t("queue.rawLog")}
                 </summary>
                 <pre className="bg-muted mt-1 max-h-40 overflow-auto rounded p-2 whitespace-pre-wrap">

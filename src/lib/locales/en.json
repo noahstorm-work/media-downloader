@@ -150,6 +150,7 @@
     "title": "Queue",
     "summary": "{{active}} active · {{finished}} finished",
     "empty": "Paste a link on the Download tab to get started.",
+    "active": "Active",
     "history": "History",
     "clearHistory": "Clear history",
     "clearConfirm": "Clear all {{count}} finished downloads from the list?",

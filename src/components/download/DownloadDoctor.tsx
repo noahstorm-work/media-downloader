@@ -92,7 +92,7 @@ export function DownloadDoctor({
                 size="sm"
                 variant={index === 0 ? "default" : "outline"}
                 onClick={() => run(action)}
-                className="h-7 px-2.5 text-xs"
+                className="px-2.5 text-xs"
               >
                 {t(`doctor.actions.${action}`)}
               </Button>

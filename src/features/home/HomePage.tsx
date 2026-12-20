@@ -317,7 +317,7 @@ export function HomePage() {
             autoFocus
             aria-label={t("home.urlLabel")}
             className={cn(
-              "border-input bg-background focus-visible:ring-ring h-10 w-full rounded-md border py-2 pr-9 pl-3 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none",
+              "border-input bg-background focus-visible:ring-ring h-11 w-full rounded-md border py-2 pr-12 pl-3 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none",
               dragging && "border-primary",
             )}
           />
@@ -331,7 +331,7 @@ export function HomePage() {
               }}
               aria-label={t("home.clearUrl")}
               title={t("home.clearUrl")}
-              className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center rounded transition-colors focus-visible:ring-2 focus-visible:outline-none"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -442,7 +442,7 @@ export function HomePage() {
           <div className="border-border bg-card space-y-3 rounded-lg border p-4">
             <DownloadDoctor rawLog={error} url={url} />
             <details className="text-muted-foreground text-xs">
-              <summary className="w-fit cursor-pointer select-none">
+              <summary className="inline-flex min-h-11 cursor-pointer items-center select-none">
                 {t("home.rawLog")}
               </summary>
               <p className="bg-muted mt-1 max-h-32 overflow-y-auto rounded p-2 break-words whitespace-pre-wrap">
@@ -630,7 +630,7 @@ function PlaylistView({
             {t("home.playlistVideos", { count: playlist.items.length })}
           </p>
         </div>
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
           <input
             ref={selectAllRef}
             type="checkbox"
@@ -661,7 +661,7 @@ function PlaylistView({
           data-search-input
           placeholder={t("home.filterPlaylist")}
           aria-label={t("home.filterPlaylist")}
-          className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border pr-9 pl-9 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none"
+          className="border-input bg-background focus-visible:ring-ring h-11 w-full rounded-md border pr-12 pl-9 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none"
         />
         {filter && (
           <button
@@ -669,7 +669,7 @@ function PlaylistView({
             onClick={() => setFilter("")}
             aria-label={t("home.clearFilter")}
             title={t("home.clearFilter")}
-            className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center rounded transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
             <X className="size-4" aria-hidden="true" />
           </button>

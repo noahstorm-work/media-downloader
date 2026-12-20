@@ -164,7 +164,7 @@ export function AppShell() {
             document.getElementById("main-scroll")?.focus(),
           );
         }}
-        className="bg-primary text-primary-foreground sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:shadow-lg"
+        className="bg-primary text-primary-foreground sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:inline-flex focus:min-h-11 focus:min-w-11 focus:items-center focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:shadow-lg"
       >
         {t("nav.skipToContent")}
       </a>
@@ -185,7 +185,7 @@ export function AppShell() {
               title={`${label} (${t("common.ctrl")}+${index + 1})`}
               className={({ isActive }) =>
                 cn(
-                  "focus-visible:ring-ring relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
+                  "focus-visible:ring-ring relative flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
                   isActive
                     ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
                     : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
@@ -224,7 +224,7 @@ export function AppShell() {
             onClick={cycleTheme}
             title={themeLabel}
             aria-label={t("nav.themeButton", { theme: themeLabel })}
-            className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring rounded-md p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex size-11 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
             <ThemeIcon className="size-4" aria-hidden="true" />
           </button>

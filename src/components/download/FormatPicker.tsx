@@ -73,7 +73,7 @@ function Select({
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-2 text-sm shadow-sm outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
+        className="border-input bg-background text-foreground focus-visible:ring-ring h-11 rounded-md border px-2 text-sm shadow-sm outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {options.map((option) => (
           <option key={option} value={option}>
@@ -95,7 +95,7 @@ function Toggle({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2 text-sm">
+    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
       <input
         type="checkbox"
         checked={checked}
@@ -163,7 +163,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
             aria-pressed={kind === option}
             disabled={option === "video" && !hasVideo}
             className={cn(
-              "focus-visible:ring-ring flex-1 rounded-sm px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40",
+              "focus-visible:ring-ring flex min-h-11 flex-1 items-center justify-center rounded-sm px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40",
               kind === option
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
@@ -258,7 +258,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                 <span id="audio-bitrate-label">{t("format.bitrate")}</span>
                 <output
                   aria-labelledby="audio-bitrate-label"
-                  className="border-input bg-muted text-foreground flex h-9 items-center rounded-md border px-2 text-sm"
+                  className="border-input bg-muted text-foreground flex h-11 items-center rounded-md border px-2 text-sm"
                 >
                   {originalAudio
                     ? t("format.originalBitrate")
@@ -312,7 +312,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
       )}
 
       <details className="group">
-        <summary className="text-muted-foreground hover:text-foreground focus-visible:ring-ring w-fit cursor-pointer rounded-sm text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none">
+        <summary className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 cursor-pointer items-center rounded-sm text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none">
           {t("format.advanced")}
         </summary>
         <div className="mt-3 flex flex-col gap-3">
@@ -359,7 +359,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                     )
                   }
                   placeholder={t("format.subtitlePlaceholder")}
-                  className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
+                  className="border-input bg-background text-foreground focus-visible:ring-ring h-11 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
@@ -415,7 +415,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                   set("clipStart", event.target.value || undefined)
                 }
                 placeholder="00:01:30"
-                className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
+                className="border-input bg-background text-foreground focus-visible:ring-ring h-11 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
               />
             </label>
             <label className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
@@ -426,7 +426,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                   set("clipEnd", event.target.value || undefined)
                 }
                 placeholder="00:02:00"
-                className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
+                className="border-input bg-background text-foreground focus-visible:ring-ring h-11 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
               />
             </label>
           </div>
@@ -436,7 +436,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
               value={value.customFormat ?? ""}
               onChange={(event) => set("customFormat", event.target.value)}
               placeholder={t("format.customPlaceholder")}
-              className="border-input bg-background text-foreground focus-visible:ring-ring h-9 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
+              className="border-input bg-background text-foreground focus-visible:ring-ring h-11 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
             />
           </label>
         </div>

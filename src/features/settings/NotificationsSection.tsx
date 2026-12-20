@@ -25,7 +25,7 @@ export function NotificationsSection() {
         {t("settings.notificationSection")}
       </h2>
       <div className="space-y-1">
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex min-h-11 items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={settings.notifyOnComplete}
@@ -41,7 +41,7 @@ export function NotificationsSection() {
         </p>
       </div>
       <div className="space-y-1">
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex min-h-11 items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={settings.notifyOnFailed}

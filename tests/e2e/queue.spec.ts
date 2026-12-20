@@ -202,7 +202,40 @@ test("groups finished downloads by day", async ({ page }) => {
 
   await expect
     .poll(() => page.getByRole("heading", { level: 2 }).allTextContents())
-    .toEqual(["History", "Today", "Yesterday"]);
+    .toEqual(["History"]);
+  await expect
+    .poll(() => page.getByRole("heading", { level: 3 }).allTextContents())
+    .toEqual(["Today", "Yesterday"]);
+});
+
+test("describes active and finished downloads in a logical heading outline", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 1, queued: 1 });
+  await page.goto("/queue");
+
+  const active = page.getByTestId("queue-row").filter({ hasText: "Queued 1" });
+  const finished = page.getByTestId("queue-row").filter({ hasText: "Video 1" });
+  await expect(active.getByRole("heading", { level: 3 })).toHaveText(
+    "Queued 1",
+  );
+  await expect(finished.getByRole("heading", { level: 4 })).toHaveText(
+    "Video 1",
+  );
+
+  await expect
+    .poll(() => page.getByRole("heading", { level: 2 }).allTextContents())
+    .toEqual(["Active", "History"]);
+  await expect(
+    page.getByRole("heading", { level: 3, name: "Queued 1" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 3, name: "Queued 1" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3 })).toHaveCount(2);
+  await expect(
+    page.getByRole("heading", { level: 4, name: "Video 1" }),
+  ).toBeVisible();
 });
 
 test("shows overall progress for active downloads", async ({ page }) => {
@@ -381,6 +414,105 @@ test("offers row actions from the right-click menu and row menu", async ({
   await expect(
     page.getByRole("menu", { name: "More actions for Video 1" }),
   ).toHaveCount(0);
+});
+
+test("navigates the row menu with the keyboard and restores focus", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 1 });
+  await page.goto("/queue");
+
+  const trigger = page.getByRole("button", {
+    name: "More actions for Video 1",
+  });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+
+  const menu = page.getByRole("menu", {
+    name: "More actions for Video 1",
+  });
+  const items = menu.getByRole("menuitem");
+  await expect(menu).toBeVisible();
+  await expect(items.first()).toBeFocused();
+
+  await page.keyboard.press("ArrowDown");
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(items.last()).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(items.last()).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).not.toBeFocused();
+});
+
+test("flips a bottom row menu above its trigger and keeps it on screen", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 8 });
+  await page.setViewportSize({ width: 1120, height: 500 });
+  await page.goto("/queue");
+
+  await expect(page.getByTestId("queue-row")).not.toHaveCount(0);
+  const scroller = page.locator("#main-scroll");
+  await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const row = page.getByTestId("queue-row").filter({ hasText: "Video 8" });
+  const trigger = row.getByRole("button", {
+    name: "More actions for Video 8",
+  });
+  await expect(trigger).toBeVisible();
+  await page.waitForTimeout(400);
+  await trigger.click();
+
+  const menu = page.getByRole("menu", {
+    name: "More actions for Video 8",
+  });
+  await expect(menu).toBeVisible();
+  const boxes = await page.evaluate(() => {
+    const menuElement = document.querySelector<HTMLElement>('[role="menu"]');
+    const triggerElement = document.querySelector<HTMLElement>(
+      'button[aria-label="More actions for Video 8"]',
+    );
+    if (!menuElement || !triggerElement) return null;
+    const menuRect = menuElement.getBoundingClientRect();
+    const triggerRect = triggerElement.getBoundingClientRect();
+    return {
+      menuTop: menuRect.top,
+      menuBottom: menuRect.bottom,
+      menuLeft: menuRect.left,
+      menuRight: menuRect.right,
+      triggerTop: triggerRect.top,
+      viewportHeight: window.innerHeight,
+      viewportWidth: window.innerWidth,
+      firstItemTop: menuElement
+        .querySelector<HTMLElement>('[role="menuitem"]')
+        ?.getBoundingClientRect().top,
+    };
+  });
+  expect(boxes).not.toBeNull();
+  if (!boxes) return;
+  expect(boxes.menuBottom).toBeLessThanOrEqual(boxes.triggerTop + 1);
+  expect(boxes.menuTop).toBeGreaterThanOrEqual(0);
+  expect(boxes.menuBottom).toBeLessThanOrEqual(boxes.viewportHeight);
+  expect(boxes.menuLeft).toBeGreaterThanOrEqual(0);
+  expect(boxes.menuRight).toBeLessThanOrEqual(boxes.viewportWidth);
+  expect(boxes.firstItemTop).toBeGreaterThanOrEqual(0);
+
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await menu.getByRole("menuitem", { name: "Open file" }).click();
+  await expect(menu).toHaveCount(0);
 });
 
 test("moves a queued row to the front from the row and context menus", async ({

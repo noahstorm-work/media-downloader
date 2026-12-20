@@ -27,7 +27,7 @@ import {
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ContextMenu, ContextMenuItem } from "@/components/ui/context-menu";
+import { ContextMenu, MenuItem } from "@/components/ui/context-menu";
 import { api } from "@/lib/tauri";
 import { formatBytes, formatDuration } from "@/lib/format";
 import { openFile, revealFile } from "@/lib/files";
@@ -435,7 +435,7 @@ export function LibraryPage() {
             }}
             placeholder={t("library.searchPlaceholder")}
             aria-label={t("library.searchPlaceholder")}
-            className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border pr-9 pl-9 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none"
+            className="border-input bg-background focus-visible:ring-ring h-11 w-full rounded-md border pr-12 pl-9 text-sm shadow-sm focus-visible:ring-2 focus-visible:outline-none"
           />
           {query && (
             <button
@@ -443,7 +443,7 @@ export function LibraryPage() {
               onClick={() => setQuery("")}
               aria-label={t("library.clearSearch")}
               title={t("library.clearSearch")}
-              className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center rounded transition-colors focus-visible:ring-2 focus-visible:outline-none"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -526,12 +526,12 @@ export function LibraryPage() {
                 : t("library.expandAll")}
             </Button>
           )}
-          <label className="text-muted-foreground flex items-center gap-2 text-xs">
+          <label className="text-muted-foreground flex min-h-11 items-center gap-2 text-xs">
             {t("library.sort")}
             <select
               value={sort}
               onChange={(event) => setSort(event.target.value as LibrarySort)}
-              className="border-input bg-background focus-visible:ring-ring h-8 rounded-md border px-2 text-xs shadow-sm focus-visible:ring-2 focus-visible:outline-none"
+              className="border-input bg-background focus-visible:ring-ring h-11 rounded-md border px-2 text-xs shadow-sm focus-visible:ring-2 focus-visible:outline-none"
             >
               {(Object.keys(SORT_LABELS) as LibrarySort[]).map((option) => (
                 <option key={option} value={option}>
@@ -656,7 +656,7 @@ export function LibraryPage() {
           {contextMenu.item.outputPath &&
             !missingIds.has(contextMenu.item.id) && (
               <>
-                <ContextMenuItem
+                <MenuItem
                   icon={ExternalLink}
                   onClick={() => {
                     const path = contextMenu.item.outputPath;
@@ -665,8 +665,8 @@ export function LibraryPage() {
                   }}
                 >
                   {t("common.open")}
-                </ContextMenuItem>
-                <ContextMenuItem
+                </MenuItem>
+                <MenuItem
                   icon={FolderOpen}
                   onClick={() => {
                     const path = contextMenu.item.outputPath;
@@ -675,10 +675,10 @@ export function LibraryPage() {
                   }}
                 >
                   {t("common.folder")}
-                </ContextMenuItem>
+                </MenuItem>
               </>
             )}
-          <ContextMenuItem
+          <MenuItem
             icon={RotateCcw}
             onClick={() => {
               const item = contextMenu.item;
@@ -687,8 +687,8 @@ export function LibraryPage() {
             }}
           >
             {t("library.downloadAgain")}
-          </ContextMenuItem>
-          <ContextMenuItem
+          </MenuItem>
+          <MenuItem
             icon={Link}
             onClick={() => {
               const url = contextMenu.item.url;
@@ -697,8 +697,8 @@ export function LibraryPage() {
             }}
           >
             {t("common.copyLink")}
-          </ContextMenuItem>
-          <ContextMenuItem
+          </MenuItem>
+          <MenuItem
             icon={Star}
             onClick={() => {
               const id = contextMenu.item.id;
@@ -709,7 +709,7 @@ export function LibraryPage() {
             {favorites.has(contextMenu.item.id)
               ? t("library.removeFavorite")
               : t("library.addFavorite")}
-          </ContextMenuItem>
+          </MenuItem>
         </ContextMenu>
       )}
     </div>
@@ -815,7 +815,7 @@ const LibraryCard = memo(function LibraryCard({
             favorite ? t("library.removeFavorite") : t("library.addFavorite")
           }
           className={cn(
-            "focus-visible:ring-ring absolute top-2 left-2 rounded-full p-1.5 backdrop-blur transition-colors focus-visible:ring-2 focus-visible:outline-none",
+            "focus-visible:ring-ring absolute top-1 left-1 flex size-11 items-center justify-center rounded-full backdrop-blur transition-colors focus-visible:ring-2 focus-visible:outline-none",
             favorite
               ? "bg-black/65 text-amber-400"
               : "bg-black/45 text-white hover:bg-black/70",
