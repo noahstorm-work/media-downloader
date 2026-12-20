@@ -6,13 +6,28 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
-## [Unreleased]
+## [0.22.0] - 2026-12-20
 
 ### Added
 
+- Playlist folders in the Library now offer **Sync** to match a downloaded
+  playlist with its live version. A preview lists new videos to download,
+  missing files to restore, renames, and removals before anything changes.
+- Sync moves renamed files together with their sidecars, sends removed files to
+  the system Recycle Bin or Trash, leaves untracked files alone, rebuilds
+  managed `.m3u8` lists in playlist order, and queues only new or missing
+  items. Playlists downloaded before this version are asked once for their
+  source URL so later syncs can find them.
 - Queued downloads now offer **Download next** in the row menu and right-click
   menu. The chosen item moves to the front of the waiting list, starts before
   older waiting items as slots open, and the choice survives a restart.
+
+### Changed
+
+- Context and row menus now stay inside the window, support arrow keys,
+  Home, End and Escape, and return focus to their trigger when closed.
+- Touch targets are at least 44px across the app, muted text has stronger
+  contrast, and queue sections use a logical heading outline for screen readers.
 
 ## [0.21.1] - 2026-12-17
 
