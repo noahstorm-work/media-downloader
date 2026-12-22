@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -446,26 +446,57 @@ fn is_sidecar_extension(path: &Path) -> bool {
     )
 }
 
-fn read_dir_sidecars(dir: &Path, stem: &str, excluded: &HashSet<String>) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
+/// One directory listing is reused for every stem in that directory: a large
+/// playlist can rename thousands of files that all live side by side.
+fn read_dir_sidecars(
+    dir: &Path,
+    stem: &str,
+    excluded: &HashSet<String>,
+    cache: &mut HashMap<PathBuf, Vec<PathBuf>>,
+) -> Vec<PathBuf> {
+    let files = cache.entry(dir.to_path_buf()).or_insert_with(|| {
+        let mut found: Vec<PathBuf> = Vec::new();
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.filter_map(|entry| entry.ok()) {
+                let path = entry.path();
+                if is_sidecar_extension(&path) && path.is_file() {
+                    found.push(path);
+                }
+            }
+        }
+        found.sort();
+        found
+    });
     let prefix = format!("{stem}.");
-    let mut found: Vec<PathBuf> = entries
-        .filter_map(|entry| entry.ok())
-        .map(|entry| entry.path())
+    files
+        .iter()
         .filter(|path| {
-            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-                return false;
-            };
-            path.is_file()
-                && name.starts_with(&prefix)
-                && is_sidecar_extension(path)
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .map(|name| name.starts_with(&prefix))
+                .unwrap_or(false)
                 && !excluded.contains(&path_key(path))
         })
-        .collect();
-    found.sort();
-    found
+        .cloned()
+        .collect()
+}
+
+/// Advance a queue of links for one lookup key past links already matched via
+/// the other lookup key, returning the earliest remaining link index.
+fn next_unused_link(
+    queue: Option<&mut VecDeque<usize>>,
+    links: &[PlaylistSyncLink],
+    used: &HashSet<String>,
+) -> Option<usize> {
+    let queue = queue?;
+    while let Some(&index) = queue.front() {
+        if used.contains(&links[index].download_id) {
+            queue.pop_front();
+        } else {
+            return Some(index);
+        }
+    }
+    None
 }
 
 fn title_of(item: &PlaylistItem) -> String {
@@ -556,6 +587,20 @@ fn plan_profile(
     let mut used_row_ids: HashSet<String> = HashSet::new();
     let mut used_link_ids: HashSet<String> = HashSet::new();
     let tracked_ids: HashSet<String> = links.iter().map(|l| l.download_id.clone()).collect();
+    let mut links_by_item: HashMap<&str, VecDeque<usize>> = HashMap::new();
+    let mut links_by_url: HashMap<String, VecDeque<usize>> = HashMap::new();
+    for (index, link) in links.iter().enumerate() {
+        links_by_item
+            .entry(link.item_id.as_str())
+            .or_default()
+            .push_back(index);
+        links_by_url
+            .entry(canonical_url(&link.url))
+            .or_default()
+            .push_back(index);
+    }
+    let rows_by_id: HashMap<&str, &DownloadItem> =
+        rows.iter().map(|row| (row.id.as_str(), row)).collect();
 
     let mut candidates: Vec<Candidate> = Vec::new();
     let mut pending: Vec<PendingNew> = Vec::new();
@@ -564,12 +609,18 @@ fn plan_profile(
     for (remote_pos, item) in remote.items.iter().enumerate() {
         let key = keys[remote_pos].clone();
         let canon = canonical_url(&item.webpage_url);
-        let link = links.iter().find(|link| {
-            !used_link_ids.contains(&link.download_id)
-                && (link.item_id == key || canonical_url(&link.url) == canon)
+        let by_item = next_unused_link(links_by_item.get_mut(key.as_str()), &links, &used_link_ids);
+        let by_url = next_unused_link(links_by_url.get_mut(canon.as_str()), &links, &used_link_ids);
+        let link_index = match (by_item, by_url) {
+            (Some(item), Some(url)) => Some(item.min(url)),
+            (item, url) => item.or(url),
+        };
+        let link = link_index.map(|index| &links[index]);
+        let linked_row = link.and_then(|link| {
+            rows_by_id
+                .get(link.download_id.as_str())
+                .map(|row| (*row).clone())
         });
-        let linked_row =
-            link.and_then(|link| rows.iter().find(|row| row.id == link.download_id).cloned());
         if let Some(link) = link {
             used_link_ids.insert(link.download_id.clone());
         }
@@ -662,7 +713,7 @@ fn plan_profile(
         .iter()
         .filter(|l| !used_link_ids.contains(&l.download_id))
     {
-        let Some(row) = rows.iter().find(|row| row.id == link.download_id) else {
+        let Some(row) = rows_by_id.get(link.download_id.as_str()).copied() else {
             continue;
         };
         match row.status {
@@ -837,6 +888,7 @@ fn plan_profile(
     // lists are excluded so an unrelated title that starts with this stem is
     // never swept up.
     let mut sidecar_sources: Vec<PathBuf> = Vec::new();
+    let mut sidecar_cache: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
     let mut main_moves = moves.clone();
     for (old, _new) in &linked_keys {
         let Some(stem) = old.file_stem().and_then(|s| s.to_str()) else {
@@ -846,6 +898,7 @@ fn plan_profile(
             old.parent().unwrap_or_else(|| Path::new("")),
             stem,
             &all_output_keys,
+            &mut sidecar_cache,
         ));
     }
     let mut sidecar_vacating: HashSet<String> = vacating.clone();
@@ -899,6 +952,7 @@ fn plan_profile(
                 main.parent().unwrap_or_else(|| Path::new("")),
                 stem,
                 &all_output_keys,
+                &mut sidecar_cache,
             )
             .into_iter()
             .filter(|path| path != main)
@@ -1046,21 +1100,32 @@ fn infer_legacy(
     source_url: &str,
     date: &str,
 ) -> Result<(Vec<PlaylistSyncProfile>, Vec<PlaylistSyncLink>)> {
-    let mut by_kind: HashMap<MediaKind, Vec<&DownloadItem>> = HashMap::new();
-    for row in rows.iter().filter(|row| {
-        row.playlist_id.as_deref() == Some(playlist_id) && row.status == DownloadStatus::Completed
-    }) {
-        by_kind.entry(row.format.kind).or_default().push(row);
+    let mut completed_by_kind: HashMap<MediaKind, Vec<&DownloadItem>> = HashMap::new();
+    let mut link_rows_by_kind: HashMap<MediaKind, Vec<&DownloadItem>> = HashMap::new();
+    for row in rows
+        .iter()
+        .filter(|row| row.playlist_id.as_deref() == Some(playlist_id))
+    {
+        link_rows_by_kind
+            .entry(row.format.kind)
+            .or_default()
+            .push(row);
+        if row.status == DownloadStatus::Completed {
+            completed_by_kind
+                .entry(row.format.kind)
+                .or_default()
+                .push(row);
+        }
     }
-    if by_kind.is_empty() {
+    if completed_by_kind.is_empty() {
         bail!("No downloaded videos were found for this playlist.");
     }
-    let mut kinds: Vec<MediaKind> = by_kind.keys().copied().collect();
+    let mut kinds: Vec<MediaKind> = completed_by_kind.keys().copied().collect();
     kinds.sort_by_key(|kind| kind.as_str());
     let mut profiles = Vec::new();
     let mut links = Vec::new();
     for kind in kinds {
-        let group = by_kind.remove(&kind).unwrap();
+        let group = completed_by_kind.remove(&kind).unwrap();
         let newest = group
             .iter()
             .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
@@ -1084,8 +1149,16 @@ fn infer_legacy(
             updated_at: date.to_string(),
         });
         let mut seen: HashSet<String> = HashSet::new();
-        let mut sorted: Vec<&DownloadItem> = group.clone();
-        sorted.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        let mut sorted: Vec<&DownloadItem> = link_rows_by_kind.remove(&kind).unwrap_or_default();
+        // Completed rows win over a newer failed retry for the same URL, so a
+        // legacy playlist keeps pointing at its playable file.
+        sorted.sort_by(|a, b| {
+            let a_done = a.status == DownloadStatus::Completed;
+            let b_done = b.status == DownloadStatus::Completed;
+            b_done
+                .cmp(&a_done)
+                .then_with(|| b.updated_at.cmp(&a.updated_at))
+        });
         for row in sorted {
             let key = canonical_url(&row.url);
             if !seen.insert(key.clone()) {
@@ -1521,8 +1594,10 @@ fn stage_moves(
         }
         fs::rename(old, staged)
             .with_context(|| format!("could not move {} out of the way", old.display()))?;
-        db.set_sync_journal_phase(plan_id, entry.seq, "staged")?;
         entry.phase = "staged".to_string();
+    }
+    if !entries.is_empty() {
+        db.set_sync_journal_plan_phase(plan_id, "staged")?;
     }
     Ok(())
 }
@@ -1546,8 +1621,10 @@ fn place_moves(
         }
         fs::rename(staged, new)
             .with_context(|| format!("could not rename to {}", new.display()))?;
-        db.set_sync_journal_phase(plan_id, entry.seq, "placed")?;
         entry.phase = "placed".to_string();
+    }
+    if !entries.is_empty() {
+        db.set_sync_journal_plan_phase(plan_id, "placed")?;
     }
     Ok(())
 }
@@ -1970,6 +2047,76 @@ mod tests {
 
         fs::remove_dir_all(dir).unwrap();
         let _ = fs::remove_file(db_path);
+    }
+
+    #[test]
+    fn legacy_failed_row_is_linked_so_sync_replaces_it() {
+        let dir = temp_dir("legacy-failed");
+        let base = dir.join("Playlist");
+        fs::create_dir_all(&base).unwrap();
+        let kept = base.join("01 - Kept.mp4");
+        fs::write(&kept, b"kept").unwrap();
+        let settings = AppSettings {
+            download_dir: dir.to_string_lossy().to_string(),
+            ..AppSettings::default()
+        };
+        let mut failed = row(
+            "row-failed",
+            MediaKind::Video,
+            "https://www.youtube.com/watch?v=item2",
+            "Failed",
+            &base.join("missing.mp4"),
+            2,
+        );
+        failed.status = DownloadStatus::Failed;
+        failed.output_path = None;
+        failed.error = Some("Video unavailable".to_string());
+        let mut newer_failed_retry = failed.clone();
+        newer_failed_retry.id = "row-failed-retry".to_string();
+        newer_failed_retry.updated_at = "2026-01-03T00:00:00Z".to_string();
+        let rows = vec![
+            row(
+                "row-kept",
+                MediaKind::Video,
+                "https://www.youtube.com/watch?v=item1",
+                "Kept",
+                &kept,
+                1,
+            ),
+            failed,
+            newer_failed_retry,
+        ];
+        let source = "https://www.youtube.com/playlist?list=pl-test";
+        let inferred = infer_legacy("pl-test", &rows, source, "2026-01-02T00:00:00Z").unwrap();
+        assert_eq!(inferred.1.len(), 2);
+        let linked: Vec<&str> = inferred
+            .1
+            .iter()
+            .map(|link| link.download_id.as_str())
+            .collect();
+        assert!(linked.contains(&"row-kept"));
+        assert!(linked.contains(&"row-failed-retry"));
+        assert!(!linked.contains(&"row-failed"));
+
+        let remote = PlaylistInfo {
+            id: "pl-test".to_string(),
+            title: "Test Playlist".to_string(),
+            uploader: Some("Channel".to_string()),
+            item_count: 2,
+            items: vec![item("item1", "Kept", 1), item("item2", "Retry", 2)],
+            source_url: source.to_string(),
+        };
+        let plan = build_plan(&remote, inferred.0, &rows, &inferred.1, &settings).unwrap();
+        let profile = &plan.profiles[0];
+        assert_eq!(profile.preview.additions.len(), 1);
+        assert_eq!(profile.preview.additions[0].title, "Retry");
+        assert_eq!(profile.replacement_delete_ids, vec!["row-failed-retry"]);
+        assert!(profile
+            .links
+            .iter()
+            .all(|link| link.download_id != "row-failed-retry"));
+
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

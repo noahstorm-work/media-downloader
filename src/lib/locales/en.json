@@ -260,6 +260,7 @@
     "syncSourcePlaceholder": "https://www.youtube.com/playlist?list=…",
     "syncPreviewAction": "Preview changes",
     "syncLoading": "Checking the playlist…",
+    "syncLoadingHint": "Large playlists can take a minute to check.",
     "syncPreviewTitle": "Changes for “{{title}}”",
     "syncUpToDate": "This folder already matches the playlist.",
     "syncSummary_one": "{{count}} change to review",
@@ -284,7 +285,8 @@
     "syncFailed": "Could not sync the playlist.",
     "syncFailedDetail": "Could not sync the playlist: {{detail}}",
     "syncApplied": "Synced “{{title}}”.",
-    "syncReport": "{{moved}} files moved, {{trashed}} moved to Trash, {{queued}} queued."
+    "syncReport": "{{moved}} files moved, {{trashed}} moved to Trash, {{queued}} queued.",
+    "syncMore": "and {{count}} more"
   },
   "settings": {
     "title": "Settings",

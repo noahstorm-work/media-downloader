@@ -13,6 +13,10 @@ import type { PlaylistGroup } from "./grouping";
 
 type Phase = "loading" | "source" | "preview" | "error";
 
+// Huge playlists can shift thousands of indices; keep the review usable by
+// showing the first part of each list while the heading keeps the full count.
+const LIST_PREVIEW_LIMIT = 50;
+
 export function PlaylistSyncDialog({
   group,
   onClose,
@@ -216,12 +220,14 @@ export function PlaylistSyncDialog({
         </div>
 
         {phase === "loading" && (
-          <div
-            role="status"
-            className="text-muted-foreground flex items-center gap-2 py-8 text-sm"
-          >
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            {t("library.syncLoading")}
+          <div role="status" className="space-y-2 py-8">
+            <div className="text-muted-foreground flex items-center gap-2 text-sm">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              {t("library.syncLoading")}
+            </div>
+            <p className="text-muted-foreground text-xs">
+              {t("library.syncLoadingHint")}
+            </p>
           </div>
         )}
 
@@ -323,12 +329,23 @@ export function PlaylistSyncDialog({
                               })}
                             </h4>
                             <ul className="mt-1 space-y-0.5 text-sm">
-                              {profile.additions.map((item) => (
-                                <li key={item.itemId} className="break-words">
-                                  {item.title}
-                                </li>
-                              ))}
+                              {profile.additions
+                                .slice(0, LIST_PREVIEW_LIMIT)
+                                .map((item) => (
+                                  <li key={item.itemId} className="break-words">
+                                    {item.title}
+                                  </li>
+                                ))}
                             </ul>
+                            {profile.additions.length > LIST_PREVIEW_LIMIT && (
+                              <p className="text-muted-foreground mt-1 text-xs">
+                                {t("library.syncMore", {
+                                  count:
+                                    profile.additions.length -
+                                    LIST_PREVIEW_LIMIT,
+                                })}
+                              </p>
+                            )}
                           </div>
                         )}
                         {profile.restorations.length > 0 && (
@@ -339,12 +356,24 @@ export function PlaylistSyncDialog({
                               })}
                             </h4>
                             <ul className="mt-1 space-y-0.5 text-sm">
-                              {profile.restorations.map((item) => (
-                                <li key={item.itemId} className="break-words">
-                                  {item.title}
-                                </li>
-                              ))}
+                              {profile.restorations
+                                .slice(0, LIST_PREVIEW_LIMIT)
+                                .map((item) => (
+                                  <li key={item.itemId} className="break-words">
+                                    {item.title}
+                                  </li>
+                                ))}
                             </ul>
+                            {profile.restorations.length >
+                              LIST_PREVIEW_LIMIT && (
+                              <p className="text-muted-foreground mt-1 text-xs">
+                                {t("library.syncMore", {
+                                  count:
+                                    profile.restorations.length -
+                                    LIST_PREVIEW_LIMIT,
+                                })}
+                              </p>
+                            )}
                           </div>
                         )}
                         {profile.renames.length > 0 && (
@@ -355,17 +384,27 @@ export function PlaylistSyncDialog({
                               })}
                             </h4>
                             <ul className="mt-1 space-y-1.5 text-sm">
-                              {profile.renames.map((rename) => (
-                                <li key={rename.downloadId}>
-                                  <p className="font-medium break-words">
-                                    {rename.title}
-                                  </p>
-                                  <p className="text-muted-foreground text-xs break-all">
-                                    {rename.from} → {rename.to}
-                                  </p>
-                                </li>
-                              ))}
+                              {profile.renames
+                                .slice(0, LIST_PREVIEW_LIMIT)
+                                .map((rename) => (
+                                  <li key={rename.downloadId}>
+                                    <p className="font-medium break-words">
+                                      {rename.title}
+                                    </p>
+                                    <p className="text-muted-foreground text-xs break-all">
+                                      {rename.from} → {rename.to}
+                                    </p>
+                                  </li>
+                                ))}
                             </ul>
+                            {profile.renames.length > LIST_PREVIEW_LIMIT && (
+                              <p className="text-muted-foreground mt-1 text-xs">
+                                {t("library.syncMore", {
+                                  count:
+                                    profile.renames.length - LIST_PREVIEW_LIMIT,
+                                })}
+                              </p>
+                            )}
                           </div>
                         )}
                         {profile.removals.length > 0 && (
@@ -376,28 +415,39 @@ export function PlaylistSyncDialog({
                               })}
                             </h4>
                             <ul className="mt-1 space-y-1.5 text-sm">
-                              {profile.removals.map((removal) => (
-                                <li key={removal.downloadId}>
-                                  <p className="flex items-center gap-1.5 font-medium break-words">
-                                    <Trash2
-                                      className="text-muted-foreground size-3.5 shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                    {removal.title}
-                                  </p>
-                                  {removal.path && (
-                                    <p className="text-muted-foreground text-xs break-all">
-                                      {removal.path}
+                              {profile.removals
+                                .slice(0, LIST_PREVIEW_LIMIT)
+                                .map((removal) => (
+                                  <li key={removal.downloadId}>
+                                    <p className="flex items-center gap-1.5 font-medium break-words">
+                                      <Trash2
+                                        className="text-muted-foreground size-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      {removal.title}
                                     </p>
-                                  )}
-                                  {!removal.fileExists && (
-                                    <p className="text-muted-foreground text-xs">
-                                      {t("library.syncAlreadyMissing")}
-                                    </p>
-                                  )}
-                                </li>
-                              ))}
+                                    {removal.path && (
+                                      <p className="text-muted-foreground text-xs break-all">
+                                        {removal.path}
+                                      </p>
+                                    )}
+                                    {!removal.fileExists && (
+                                      <p className="text-muted-foreground text-xs">
+                                        {t("library.syncAlreadyMissing")}
+                                      </p>
+                                    )}
+                                  </li>
+                                ))}
                             </ul>
+                            {profile.removals.length > LIST_PREVIEW_LIMIT && (
+                              <p className="text-muted-foreground mt-1 text-xs">
+                                {t("library.syncMore", {
+                                  count:
+                                    profile.removals.length -
+                                    LIST_PREVIEW_LIMIT,
+                                })}
+                              </p>
+                            )}
                           </div>
                         )}
                       </section>

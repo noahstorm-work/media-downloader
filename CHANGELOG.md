@@ -6,6 +6,21 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.22.1] - 2026-12-20
+
+### Fixed
+
+- Syncing a large playlist no longer hangs while planning. Sidecar files reuse
+  one directory listing instead of rescanning the folder for every renamed
+  track, playlist links and rows are matched through indexes instead of full
+  scans, and the file-move journal updates a whole pass at once.
+- Legacy playlists now link failed downloads during the one-time source setup,
+  so syncing replaces the old failed row instead of leaving a duplicate next to
+  the new download.
+- Sync review stays responsive on playlists with thousands of shifted indexes:
+  each change group shows the first 50 entries with an overflow count, and the
+  loading state explains that large playlists can take a minute to check.
+
 ## [0.22.0] - 2026-12-20
 
 ### Added

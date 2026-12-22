@@ -268,6 +268,18 @@ impl Database {
         Ok(())
     }
 
+    /// Record the phase reached by a whole pass in one update. A crash before
+    /// this lands is still recoverable because `locate_journal_file` also
+    /// checks which side of the rename the staged file is on.
+    pub fn set_sync_journal_plan_phase(&self, plan_id: &str, phase: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE playlist_sync_journal SET phase = ?2 WHERE plan_id = ?1",
+            params![plan_id, phase],
+        )?;
+        Ok(())
+    }
+
     pub fn list_sync_journal(&self) -> Result<Vec<PlaylistSyncJournalEntry>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
