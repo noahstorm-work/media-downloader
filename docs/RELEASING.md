@@ -155,18 +155,21 @@ transparency log` means Sigstore is unavailable, not that the build is bad.
 Rerun the failed job once the service recovers; the platform's artifacts are
 rebuilt and attested, and the other platforms are kept.
 
-Apple Silicon (`macos-arm`) jobs can sit queued and then be cancelled by
-GitHub with no runner assigned and no log. That is capacity, not a build
-failure: rerun the failed jobs and confirm the job actually starts. Never
-publish while that platform is missing; `finalize` refuses a manifest without
-it, and the draft should hold all 18 assets.
+Both macOS targets build on the `macos-15-intel` runner pool: Intel natively
+and Apple Silicon by cross-compiling the aarch64 app with matching Deno and
+yt-dlp sidecars. This avoids the capacity-constrained Apple Silicon queue,
+where jobs can sit queued and then be cancelled by GitHub with no runner
+assigned and no log. If any hosted job is cancelled before a runner starts,
+rerun the failed jobs and confirm the job actually begins. Never publish while
+a platform is missing; `finalize` refuses a manifest without it, and the
+draft should hold all 18 assets.
 
 The macOS installer check runs inside the build job through
-`scripts/smoke-macos.sh`, on the runner that just built the bundles, so a
-starved arm64 runner costs one queue wait instead of two. The release
+`scripts/smoke-macos.sh`, on the runner that just built the bundles, so each
+macOS architecture is checked before its assets are uploaded. The release
 workflow's `smoke` job therefore checks Windows and Linux only;
 `.github/workflows/installers.yml` still checks every platform on demand,
-including macOS.
+including both macOS architectures.
 
 `checks / e2e` can fail before it runs a single test when Playwright's browser
 download exits 100 (`Failed to install browsers`). That is a network failure

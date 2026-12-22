@@ -2,7 +2,7 @@
 # Checks the macOS installers the release job produced: the app inside the dmg
 # carries the release version and the right architecture, and the updater
 # archive holds the same version. The release build job runs this on its own
-# artifacts so a starved arm64 runner is queued once; installers.yml runs it on
+# artifacts so each bundle is checked before upload; installers.yml runs it on
 # a downloaded release for on-demand smoke tests.
 #
 # Usage: scripts/smoke-macos.sh --dmg <file> --updater <file> --version <x.y.z> --arch <arm64|x86_64>

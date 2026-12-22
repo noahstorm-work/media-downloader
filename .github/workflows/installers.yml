@@ -13,7 +13,7 @@ on:
         required: true
         type: string
       # The release workflow already checks the macOS bundles on the build
-      # runner, so it skips the extra arm64 queue.
+      # runner, so it skips the extra macOS job.
       skip_macos:
         description: Skip the macOS job because the build job checked it
         required: false
@@ -167,7 +167,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-latest
+          - runner: macos-15-intel
             asset: aarch64
             arch: arm64
           - runner: macos-15-intel
