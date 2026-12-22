@@ -521,6 +521,33 @@ pin moved to 2026.12.12, and both PeerTube rows passed locally through
 `pnpm probe:canary --only peertube-video` and `--only peertube-playlist`
 (16 s and 19 s). No other canary row changed.
 
+Result recorded for 0.22.1 (Windows): the tag-push release run
+[51036637619](https://github.com/noahstorm-work/media-downloader/actions/runs/51036637619)
+passed `checks` on the tag and built Windows, Linux and Intel macOS, but all
+four `build (macos-arm)` attempts were cancelled while queued for a hosted
+Apple Silicon runner. After moving both macOS builds to `macos-15-intel`
+(cross-compiling the arm64 app with matching Deno and yt-dlp sidecars), the
+dispatched release run
+[51050693514](https://github.com/noahstorm-work/media-downloader/actions/runs/51050693514)
+passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
+Linux, passed the Windows MSI and NSIS and Linux installer smoke jobs, checked
+the macOS installers inside both macOS build jobs, finalized the draft, and
+uploaded all 18 assets. After publishing,
+`pnpm verify:release --tag v0.22.1` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums. Local gates on the tagged tree
+were clean: Prettier, ESLint, TypeScript, 87 Vitest tests, 55 script tests, 69
+Playwright tests, `cargo fmt --check`,
+`cargo clippy --all-targets --locked -- -D warnings`, and 99 Rust unit tests
+(1 ignored). Master CI run
+[51061749697](https://github.com/noahstorm-work/media-downloader/actions/runs/51061749697)
+passed its checks, dependency audits, e2e suite and all three desktop builds.
+Engine canary run
+[51061799601](https://github.com/noahstorm-work/media-downloader/actions/runs/51061799601)
+completed green with all 32 non-YouTube supported-site rows extracting; the
+YouTube row was marked inconclusive after YouTube challenged the shared
+runner IP (issue [#10](https://github.com/noahstorm-work/media-downloader/issues/10)
+closed with the pinned yt-dlp unchanged).
+
 Result recorded for 0.22.0 (Windows): release run
 [50577623531](https://github.com/noahstorm-work/media-downloader/actions/runs/50577623531)
 passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
