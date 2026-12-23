@@ -7,6 +7,7 @@ const CODES = [
   "forbidden",
   "bot_check",
   "rate_limited",
+  "age_restricted",
   "auth",
   "cookies",
   "po_token",
@@ -29,7 +30,22 @@ describe("diagnose", () => {
 
   it("detects sign-in and cookie problems", () => {
     expect(diagnose("Use --cookies-from-browser")?.code).toBe("auth");
-    expect(diagnose("Sign in to confirm your age")?.code).toBe("auth");
+    expect(diagnose("Sign in to confirm you're not a bot")?.code).toBe(
+      "bot_check",
+    );
+  });
+
+  it("explains private and age-restricted videos instead of automation checks", () => {
+    expect(
+      diagnose(
+        "ERROR: [youtube] abc: Private video. If the owner of this video has granted you access, please sign in. Use --cookies-from-browser or --cookies for the authentication.",
+      ),
+    ).toEqual({ code: "private", actions: ["importCookies", "retry"] });
+    expect(
+      diagnose(
+        "ERROR: [youtube] abc: Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication.",
+      ),
+    ).toEqual({ code: "age_restricted", actions: ["importCookies", "retry"] });
   });
 
   it("treats YouTube's bot wall as a rate limit, not a login wall", () => {

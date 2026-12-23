@@ -444,6 +444,10 @@
       "title": "YouTube is limiting this network",
       "message": "YouTube blocked downloads from this address after too many requests. The app pauses YouTube downloads and retries once after a cool-down, while other sites keep going. Import cookies from a signed-in browser or set a proxy in Settings to clear it now."
     },
+    "age_restricted": {
+      "title": "Age-restricted video",
+      "message": "YouTube requires an age-verified account to watch this video. Import cookies from a signed-in, age-verified browser session, then retry."
+    },
     "auth": {
       "title": "Sign-in required",
       "message": "The site thinks this is automated traffic. Import cookies from your browser or sign in to continue."

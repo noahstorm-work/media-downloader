@@ -56,6 +56,17 @@ export function diagnose(rawLog: string): Diagnosis | null {
     return { code: "cookies", actions: ["importCookies", "updateEngine"] };
   }
 
+  // Private and age-gated videos are not automation checks: yt-dlp's message
+  // mentions cookies only as the flag to use, so match them before the
+  // generic cookie/sign-in branch below.
+  if (lower.includes("private video")) {
+    return { code: "private", actions: ["importCookies", "retry"] };
+  }
+
+  if (lower.includes("sign in to confirm your age")) {
+    return { code: "age_restricted", actions: ["importCookies", "retry"] };
+  }
+
   if (lower.includes("sign in to confirm") || lower.includes("cookie")) {
     return { code: "auth", actions: ["importCookies", "retry"] };
   }
@@ -94,10 +105,6 @@ export function diagnose(rawLog: string): Diagnosis | null {
 
   if (lower.includes("requested format is not available")) {
     return { code: "format", actions: ["updateEngine", "retry"] };
-  }
-
-  if (lower.includes("private video")) {
-    return { code: "private", actions: ["importCookies"] };
   }
 
   if (
