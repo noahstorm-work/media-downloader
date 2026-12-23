@@ -165,8 +165,8 @@
     "rawLog": "Raw log",
     "noOutput": "No output recorded.",
     "retryRecoverable": "Retry recoverable ({{count}})",
-    "retryRecoverableHint": "Retries failures that might succeed. Unavailable and removed videos are skipped.",
-    "retryRecoverableNone": "Nothing here can be retried. These videos are unavailable or removed.",
+    "retryRecoverableHint": "Retries failures that might succeed now. Private, age-restricted, unavailable and removed videos are skipped.",
+    "retryRecoverableNone": "Nothing here can be retried right now. Fix items under Needs cookies or settings, or check an unavailable video in your browser.",
     "retriedCount": "Retrying {{count}} downloads.",
     "failureRetryable": "Recoverable ({{count}})",
     "failureNeedsAction": "Needs cookies or settings ({{count}})",
@@ -454,7 +454,7 @@
     },
     "rate_limited": {
       "title": "YouTube temporarily rate-limited downloads",
-      "message": "This session hit YouTube's rate limit. Wait a little while, import cookies from a signed-in browser, or set a proxy in Settings, then retry."
+      "message": "YouTube rate-limited this session for up to an hour. The app pauses YouTube downloads and retries once after the cool-down; importing fresh cookies or setting a proxy clears it sooner."
     },
     "po_token": {
       "title": "Proof-of-origin token required",
