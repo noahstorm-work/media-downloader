@@ -319,6 +319,37 @@ test("leads from a bot check to cookie setup", async ({ page }) => {
   ).toBeFocused();
 });
 
+test("retries a failed lookup from its diagnosis", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    let failed = false;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata" && !failed) {
+        failed = true;
+        throw new Error(
+          "ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you're not a bot",
+        );
+      }
+      return original(cmd, args);
+    };
+  });
+
+  await page
+    .getByLabel("Video, track or playlist URL")
+    .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await expect(
+    page.getByText("YouTube is limiting this network"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Retry" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "Sample Video Title" }),
+  ).toBeVisible();
+});
+
 test("opens the export guide when the browser store is locked", async ({
   page,
 }) => {

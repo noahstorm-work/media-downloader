@@ -442,7 +442,11 @@ export function HomePage() {
         !loading &&
         (diagnosis ? (
           <div className="border-border bg-card space-y-3 rounded-lg border p-4">
-            <DownloadDoctor rawLog={error} url={url} />
+            <DownloadDoctor
+              rawLog={error}
+              url={url}
+              onRetry={() => void fetchMetadata()}
+            />
             <details className="text-muted-foreground text-xs">
               <summary className="inline-flex min-h-11 cursor-pointer items-center select-none">
                 {t("home.rawLog")}
@@ -451,13 +455,15 @@ export function HomePage() {
                 {error}
               </p>
             </details>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void fetchMetadata()}
-            >
-              <RotateCcw /> {t("home.retry")}
-            </Button>
+            {!diagnosis.actions.includes("retry") && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void fetchMetadata()}
+              >
+                <RotateCcw /> {t("home.retry")}
+              </Button>
+            )}
           </div>
         ) : (
           <div

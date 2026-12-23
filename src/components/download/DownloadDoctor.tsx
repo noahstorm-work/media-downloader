@@ -18,11 +18,13 @@ export function DownloadDoctor({
   rawLog,
   itemId,
   url,
+  onRetry,
 }: {
   error?: string;
   rawLog: string;
   itemId?: string;
   url?: string;
+  onRetry?: () => void;
 }) {
   const { t } = useTranslation();
   const diagnosis = diagnose(`${error ?? ""}\n${rawLog}`);
@@ -35,11 +37,15 @@ export function DownloadDoctor({
   if (!diagnosis) return null;
 
   const targetUrl = itemUrl ?? url;
+  const actions = diagnosis.actions.filter(
+    (action) => action !== "retry" || Boolean(itemId || onRetry),
+  );
 
   const run = (action: DoctorAction) => {
     switch (action) {
       case "retry":
         if (itemId) void resume(itemId);
+        else onRetry?.();
         break;
       case "importCookies":
         // Jump straight to the cookie fields instead of dumping the user at
@@ -87,7 +93,7 @@ export function DownloadDoctor({
             {t(`doctor.${diagnosis.code}.message`)}
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {diagnosis.actions.map((action, index) => (
+            {actions.map((action, index) => (
               <Button
                 key={action}
                 type="button"
