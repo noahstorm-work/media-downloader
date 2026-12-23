@@ -6,6 +6,27 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.22.2] - 2026-12-23
+
+### Changed
+
+- Syncing a playlist now shows live progress while it checks the source: an
+  indeterminate bar, file count, elapsed time, and a note after 20 seconds that
+  large playlists can take a minute.
+- Failed downloads are grouped as **Recoverable**, **Needs cookies or settings**,
+  and **Unavailable or removed**. **Retry recoverable** re-queues only failures
+  that might succeed now, with a disabled explanation when there are none.
+
+### Fixed
+
+- YouTube's explicit session rate limit is treated as a throttle: YouTube
+  downloads pause for up to an hour before the one automatic retry, while
+  importing cookies or setting a proxy releases the hold immediately.
+- Private and age-restricted videos get their own Download Doctor explanations
+  and cookie guidance instead of being reported as automation sign-in or
+  cookie-format failures. Failure classification now follows the Download
+  Doctor.
+
 ## [0.22.1] - 2026-12-20
 
 ### Fixed
