@@ -366,7 +366,7 @@ export async function installTauriMock(
           return item;
         },
         queue_playlist: () => [],
-        preview_playlist_sync: (args) => {
+        preview_playlist_sync: async (args) => {
           const state = window as unknown as {
             __syncPreviewRequests?: Array<{
               playlistId?: string;
@@ -377,6 +377,7 @@ export async function installTauriMock(
               suggestedUrl?: string | null;
               preview?: Record<string, unknown>;
               previewError?: string;
+              previewDelayMs?: number;
             };
           };
           state.__syncPreviewRequests = [
@@ -387,6 +388,11 @@ export async function installTauriMock(
             },
           ];
           const config = state.__mockSyncConfig;
+          if (config?.previewDelayMs) {
+            await new Promise((resolve) =>
+              setTimeout(resolve, config.previewDelayMs),
+            );
+          }
           if (config?.previewError) throw new Error(config.previewError);
           if (config?.requiresSourceUrl && !args?.sourceUrl) {
             return {

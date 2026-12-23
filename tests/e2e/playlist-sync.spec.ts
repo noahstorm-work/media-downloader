@@ -194,3 +194,54 @@ test("shows a failed preview and lets the user retry", async ({ page }) => {
     page.getByText("This folder already matches the playlist."),
   ).toBeVisible();
 });
+
+test("shows progress, file count and elapsed time while checking the playlist", async ({
+  page,
+}) => {
+  await installTauriMock(page, { playlist: 12 });
+  await page.goto("/library");
+  await page.evaluate(() => {
+    window.__mockSyncConfig = { previewDelayMs: 3200 };
+  });
+
+  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("progressbar", { name: "Checking the playlist" }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(
+      "Fetching the live playlist and comparing it with your library…",
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByText("12 files", { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByText("Large playlists can take a minute or two."),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Nothing changes until you click Apply sync."),
+  ).toBeVisible();
+  await expect(dialog.getByText(/0:0[1-9] elapsed/)).toBeVisible();
+  await expect(
+    dialog.getByText("This folder already matches the playlist."),
+  ).toBeVisible({ timeout: 5000 });
+});
+
+test("explains a still-running check after 20 seconds", async ({ page }) => {
+  await page.clock.install();
+  await installTauriMock(page, { playlist: 1 });
+  await page.goto("/library");
+  await page.evaluate(() => {
+    window.__mockSyncConfig = { previewDelayMs: 60_000 };
+  });
+
+  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText("Large playlists can take a minute or two."),
+  ).toBeVisible();
+  await page.clock.fastForward(21_000);
+  await expect(dialog.getByText(/Still checking —/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

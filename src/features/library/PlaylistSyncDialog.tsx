@@ -17,6 +17,68 @@ type Phase = "loading" | "source" | "preview" | "error";
 // showing the first part of each list while the heading keeps the full count.
 const LIST_PREVIEW_LIMIT = 50;
 
+// After a short wait the static hint gives way to a slower-check message so
+// a long yt-dlp metadata fetch never looks frozen.
+const SLOW_CHECK_SECONDS = 20;
+
+function formatElapsed(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function SyncLoading({ fileCount }: { fileCount: number }) {
+  const { t } = useTranslation();
+  const [seconds, setSeconds] = useState(0);
+
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      setSeconds(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const slow = seconds >= SLOW_CHECK_SECONDS;
+
+  return (
+    <div role="status" aria-busy="true" className="mt-4 space-y-4 py-4">
+      <div
+        role="progressbar"
+        aria-label={t("library.syncLoadingProgress")}
+        className="bg-muted relative h-2 overflow-hidden rounded-full"
+      >
+        <div className="bg-primary/25 absolute inset-y-0 left-0 w-1/2 rounded-full" />
+        <div className="bg-primary motion-safe:animate-sync-progress absolute inset-y-0 left-0 w-1/3 rounded-full" />
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-sm font-medium">{t("library.syncLoading")}</p>
+        <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums">
+          {fileCount > 0 && (
+            <>
+              <span>{t("library.syncLoadingFiles", { count: fileCount })}</span>
+              <span aria-hidden="true">·</span>
+            </>
+          )}
+          <span role="timer" aria-live="off">
+            {t("library.syncLoadingElapsed", {
+              time: formatElapsed(seconds),
+            })}
+          </span>
+        </p>
+      </div>
+      <div className="border-border bg-muted/40 space-y-1 rounded-md border p-3 text-xs">
+        <p className={slow ? "font-medium" : "text-muted-foreground"}>
+          {slow ? t("library.syncLoadingSlow") : t("library.syncLoadingHint")}
+        </p>
+        <p className="text-muted-foreground">
+          {t("library.syncLoadingReassurance")}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function PlaylistSyncDialog({
   group,
   onClose,
@@ -219,17 +281,7 @@ export function PlaylistSyncDialog({
           </Button>
         </div>
 
-        {phase === "loading" && (
-          <div role="status" className="space-y-2 py-8">
-            <div className="text-muted-foreground flex items-center gap-2 text-sm">
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              {t("library.syncLoading")}
-            </div>
-            <p className="text-muted-foreground text-xs">
-              {t("library.syncLoadingHint")}
-            </p>
-          </div>
-        )}
+        {phase === "loading" && <SyncLoading fileCount={group.items.length} />}
 
         {phase === "source" && (
           <form
