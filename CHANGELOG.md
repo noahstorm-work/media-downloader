@@ -6,6 +6,17 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.22.4] - 2026-12-23
+
+### Fixed
+
+- The Download Doctor Retry button on the Home tab now re-runs the metadata
+  lookup instead of doing nothing, and the duplicate Retry button below it is
+  gone.
+- Failed rows are labelled **Retry** in the row action, menus and bulk action
+  when only failed rows are selected. Bulk Retry re-queues selected failed
+  rows, while **Resume all** stays limited to paused and cancelled downloads.
+
 ## [0.22.3] - 2026-12-23
 
 ### Fixed
