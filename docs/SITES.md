@@ -85,7 +85,10 @@ hour, so after a bot check the app pauses only YouTube downloads, retries the
 blocked item once, and starts YouTube downloads one at a time with a
 ten-second gap until three successes in a row restore the configured
 concurrency; other sites keep their normal concurrency throughout. Cookies or a
-proxy make the retry immediate and restore the configured concurrency.
+proxy make the retry immediate and restore the configured concurrency. YouTube's
+explicit session rate limit, which can last up to an hour, waits the full hour
+before the one automatic retry; cookies or a proxy still clear the hold
+immediately.
 SoundCloud sets are not claimed: the flat listing returns API URLs and no
 titles for most tracks of a set, so the queue would show numeric ids. Jamendo is tested through single tracks; album pages are not
 claimed. Rutube is

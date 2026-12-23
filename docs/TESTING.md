@@ -1011,6 +1011,31 @@ asserted against yt-dlp's exact message, including the curly apostrophe, and the
 gate is tested with injected instants. The first real block after release is
 the proof that the cooldown matches YouTube's current window.
 
+YouTube's explicit session rate limit (`The current session has been
+rate-limited by YouTube for up to an hour`) was added on 2026-12-23.
+`is_youtube_session_rate_limit_error` also recognises HTTP 429 and "Too Many
+Requests"; `is_youtube_rate_limit_error` combines it with the bot wall.
+`YoutubeBackoff::note_throttle` applies an hour floor for a session limit
+while keeping the bot-wall escalation unchanged, and the manager logs a
+distinct message. Importing cookies or setting a proxy still clears the hold
+immediately. `backoff_tests::session_rate_limits_wait_an_hour_before_retrying`
+and `output_tests::recognises_youtube_session_rate_limits` cover the rules.
+Local gates that day were clean: Prettier, ESLint, TypeScript, the production
+build, 97 Vitest tests, 55 script tests, 72 Playwright tests, `cargo fmt
+--check`, `cargo clippy --all-targets --locked -- -D warnings` and 101 Rust
+unit tests (1 ignored).
+
+## Failure triage
+
+Failed rows are grouped by `src/lib/failures.ts`, which asks the Download
+Doctor first: rate limits, bot checks and unknown errors are **recoverable**;
+private, age-restricted, cookie, region, format and sign-in problems are
+**needs action**; unavailable, removed, copyright-blocked, terminated and
+unsupported links are **permanent**. The queue's **Retry recoverable** button
+only re-queues the first group, and each group gets its own heading under the
+Failed filter. `src/lib/failures.test.ts` and the browser test "groups failures
+and retries only recoverable ones" cover the classification and bulk action.
+
 ## Large playlists and whole-run progress
 
 Queueing a 3000-video playlist used to run `queue_playlist` synchronously on the
