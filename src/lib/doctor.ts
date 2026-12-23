@@ -19,7 +19,7 @@ export function diagnose(rawLog: string): Diagnosis | null {
   if (lower.includes("http error 403") || lower.includes("403: forbidden")) {
     return {
       code: "forbidden",
-      actions: ["updateEngine", "switchPlayerClient", "importCookies"],
+      actions: ["updateEngine", "switchPlayerClient", "importCookies", "retry"],
     };
   }
 
@@ -27,7 +27,10 @@ export function diagnose(rawLog: string): Diagnosis | null {
   // this link. Keep it ahead of the generic sign-in match so the fix points at
   // pacing, cookies and the network rather than a private video.
   if (lower.includes("sign in to confirm") && lower.includes("not a bot")) {
-    return { code: "bot_check", actions: ["importCookies", "openSettings"] };
+    return {
+      code: "bot_check",
+      actions: ["importCookies", "openSettings", "retry"],
+    };
   }
 
   // A per-session rate limit is temporary; it clears after a cool-down or with
@@ -53,7 +56,10 @@ export function diagnose(rawLog: string): Diagnosis | null {
     (lower.includes("cookie") && lower.includes("database")) ||
     lower.includes("does not look like a netscape")
   ) {
-    return { code: "cookies", actions: ["importCookies", "updateEngine"] };
+    return {
+      code: "cookies",
+      actions: ["importCookies", "updateEngine", "retry"],
+    };
   }
 
   // Private and age-gated videos are not automation checks: yt-dlp's message
@@ -79,7 +85,10 @@ export function diagnose(rawLog: string): Diagnosis | null {
   }
 
   if (lower.includes("no supported javascript runtime")) {
-    return { code: "js_runtime", actions: ["updateEngine", "openSettings"] };
+    return {
+      code: "js_runtime",
+      actions: ["updateEngine", "openSettings", "retry"],
+    };
   }
 
   if (

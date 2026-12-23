@@ -472,7 +472,15 @@ export async function installTauriMock(
           );
         },
         pause_download: () => null,
-        resume_download: () => null,
+        resume_download: (args) => {
+          const item = downloads.find((entry) => entry.id === args?.id);
+          if (item && ["paused", "failed", "cancelled"].includes(item.status)) {
+            item.status = "queued";
+            item.error = undefined;
+            item.rawLog = "";
+          }
+          return item ?? null;
+        },
         prioritize_download: (args) => {
           const state = window as unknown as {
             __mockPrioritizeError?: boolean;

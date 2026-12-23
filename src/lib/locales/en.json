@@ -438,7 +438,7 @@
   "doctor": {
     "forbidden": {
       "title": "The site refused the request (403)",
-      "message": "The site blocked this download. This usually means the format needs a newer yt-dlp, sign-in cookies, or a different player client on YouTube."
+      "message": "The site blocked this download. This usually means the format needs a newer yt-dlp, sign-in cookies, or a different player client on YouTube. Retry after changing those settings."
     },
     "bot_check": {
       "title": "YouTube is limiting this network",
@@ -462,11 +462,11 @@
     },
     "cookies": {
       "title": "Could not read cookies",
-      "message": "yt-dlp could not read the browser cookie store or cookies.txt file. Quit the browser completely (not just its window) and use Test cookies in Settings, or export a fresh cookies.txt file with Get cookies.txt LOCALLY."
+      "message": "yt-dlp could not read the browser cookie store or cookies.txt file. Quit the browser completely (not just its window) and use Test cookies in Settings, or export a fresh cookies.txt file with Get cookies.txt LOCALLY, then Retry."
     },
     "js_runtime": {
       "title": "JavaScript runtime missing",
-      "message": "yt-dlp needs Deno (or Node.js) to solve YouTube's signature challenge."
+      "message": "yt-dlp needs Deno (or Node.js) to solve YouTube's signature challenge. Update yt-dlp or restore the bundled runtime, then Retry."
     },
     "unsupported": {
       "title": "This site is not supported",

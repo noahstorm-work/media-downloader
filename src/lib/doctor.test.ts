@@ -24,7 +24,7 @@ describe("diagnose", () => {
   it("maps 403 errors to the forbidden diagnosis", () => {
     expect(diagnose("ERROR: HTTP Error 403: Forbidden")).toEqual({
       code: "forbidden",
-      actions: ["updateEngine", "switchPlayerClient", "importCookies"],
+      actions: ["updateEngine", "switchPlayerClient", "importCookies", "retry"],
     });
   });
 
@@ -55,7 +55,7 @@ describe("diagnose", () => {
       ),
     ).toEqual({
       code: "bot_check",
-      actions: ["importCookies", "openSettings"],
+      actions: ["importCookies", "openSettings", "retry"],
     });
     expect(
       diagnose("ERROR: [youtube] abc: Sign in to confirm you are not a bot")
@@ -81,8 +81,11 @@ describe("diagnose", () => {
     expect(
       diagnose(
         "ERROR: 'C:\\Users\\me\\cookies.txt' does not look like a Netscape format cookies file",
-      )?.code,
-    ).toBe("cookies");
+      ),
+    ).toEqual({
+      code: "cookies",
+      actions: ["importCookies", "updateEngine", "retry"],
+    });
   });
 
   it("explains a browser cookie store it cannot read", () => {
@@ -95,9 +98,10 @@ describe("diagnose", () => {
   });
 
   it("detects a missing JavaScript runtime", () => {
-    expect(
-      diagnose("No supported JavaScript runtime could be found")?.code,
-    ).toBe("js_runtime");
+    expect(diagnose("No supported JavaScript runtime could be found")).toEqual({
+      code: "js_runtime",
+      actions: ["updateEngine", "openSettings", "retry"],
+    });
   });
 
   it("detects a failed signature challenge", () => {

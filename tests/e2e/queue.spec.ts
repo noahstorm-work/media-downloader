@@ -616,6 +616,34 @@ test("keeps queue order and reports when Download next fails", async ({
   ]);
 });
 
+test("retries a cookie failure after fixing it from its diagnosis", async ({
+  page,
+}) => {
+  await installTauriMock(page, { failed: 1 });
+  await page.addInitScript(() => {
+    const item = window.__downloads.find((entry) => entry.title === "Failed 1");
+    if (!item) return;
+    item.error =
+      "ERROR: 'C:\\\\Users\\\\me\\\\cookies.txt' does not look like a Netscape format cookies file";
+    item.rawLog = item.error;
+  });
+  await page.goto("/queue");
+
+  await page.getByRole("button", { name: "Failed", exact: true }).click();
+  await expect(page.getByText("Could not read cookies")).toBeVisible();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.__downloads.find((entry) => entry.title === "Failed 1")
+            ?.status,
+      ),
+    )
+    .toBe("queued");
+});
+
 test("groups failures and retries only recoverable ones", async ({ page }) => {
   await installTauriMock(page, { failed: 4 });
   await page.addInitScript(() => {

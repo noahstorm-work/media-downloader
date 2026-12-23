@@ -1057,6 +1057,10 @@ unsupported links are **permanent**. The queue's **Retry recoverable** button
 only re-queues the first group, and each group gets its own heading under the
 Failed filter. `src/lib/failures.test.ts` and the browser test "groups failures
 and retries only recoverable ones" cover the classification and bulk action.
+Actionable diagnoses (cookies, missing runtime, 403, auth, region, format,
+challenge, bot checks and rate limits) include a Retry button in the Download
+Doctor so a failed row can be retried right after fixing settings; the browser
+test "retries a cookie failure after fixing it from its diagnosis" covers it.
 
 ## Large playlists and whole-run progress
 
