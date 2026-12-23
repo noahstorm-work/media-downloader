@@ -1330,8 +1330,8 @@ const QueueRow = memo(function QueueRow({
               variant="ghost"
               size="icon"
               onClick={() => void pause(item.id)}
-              aria-label={t("queue.pause")}
-              title={t("queue.pause")}
+              aria-label={t("queue.pauseRow", { title })}
+              title={t("queue.pauseRow", { title })}
             >
               <Pause />
             </Button>
@@ -1344,10 +1344,14 @@ const QueueRow = memo(function QueueRow({
               size="icon"
               onClick={() => void resume(item.id)}
               aria-label={
-                item.status === "failed" ? t("queue.retry") : t("queue.resume")
+                item.status === "failed"
+                  ? t("queue.retryRow", { title })
+                  : t("queue.resumeRow", { title })
               }
               title={
-                item.status === "failed" ? t("queue.retry") : t("queue.resume")
+                item.status === "failed"
+                  ? t("queue.retryRow", { title })
+                  : t("queue.resumeRow", { title })
               }
             >
               {item.status === "failed" ? <RotateCcw /> : <Play />}
@@ -1358,8 +1362,8 @@ const QueueRow = memo(function QueueRow({
               variant="ghost"
               size="icon"
               onClick={() => void cancel(item.id)}
-              aria-label={t("queue.cancel")}
-              title={t("queue.cancel")}
+              aria-label={t("queue.cancelRow", { title })}
+              title={t("queue.cancelRow", { title })}
             >
               <X />
             </Button>

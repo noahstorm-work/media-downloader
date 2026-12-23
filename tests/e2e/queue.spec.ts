@@ -654,6 +654,9 @@ test("retries selected failed downloads with the bulk resume button", async ({
   await page.goto("/queue");
 
   await page.getByRole("button", { name: "Failed", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Retry Failed 1", exact: true }),
+  ).toBeVisible();
   await page.getByLabel("Select Failed 1").check();
   await page.getByLabel("Select Failed 2").check();
   await page
