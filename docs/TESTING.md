@@ -521,6 +521,23 @@ pin moved to 2026.12.12, and both PeerTube rows passed locally through
 `pnpm probe:canary --only peertube-video` and `--only peertube-playlist`
 (16 s and 19 s). No other canary row changed.
 
+Result recorded for 0.22.3 (Windows): release run
+[51352908842](https://github.com/noahstorm-work/media-downloader/actions/runs/51352908842)
+passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
+Linux, passed the Windows MSI and NSIS and Linux installer smoke jobs, checked
+the macOS installers inside both macOS build jobs, finalized the draft, and
+uploaded all 18 assets. After publishing,
+`pnpm verify:release --tag v0.22.3` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums; the published `latest.json` lists
+version 0.22.3 with 11 platforms and the changelog notes. The ignored
+published-package test downloaded the 58,012,303-byte Windows package, verified
+its signature, and rejected a flipped byte with
+`The signature verification failed`. Master CI run
+[51352895761](https://github.com/noahstorm-work/media-downloader/actions/runs/51352895761)
+passed its checks, dependency audits, e2e suite and all three desktop builds.
+Locally, Prettier, ESLint, TypeScript, 97 Vitest tests and the 23 queue
+Playwright tests were clean on the tagged code.
+
 Result recorded for 0.22.2 (Windows): release run
 [51338779243](https://github.com/noahstorm-work/media-downloader/actions/runs/51338779243)
 passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
