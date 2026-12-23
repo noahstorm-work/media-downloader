@@ -625,7 +625,7 @@ test("retries a cookie failure after fixing it from its diagnosis", async ({
     if (!item) return;
     item.error =
       "ERROR: 'C:\\\\Users\\\\me\\\\cookies.txt' does not look like a Netscape format cookies file";
-    item.rawLog = item.error;
+    item.rawLog = "";
   });
   await page.goto("/queue");
 

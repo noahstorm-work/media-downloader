@@ -1272,12 +1272,18 @@ const QueueRow = memo(function QueueRow({
             <span>{formatBytes(item.downloadedSize)}</span>
           </div>
 
-          {item.error && (
+          {(item.status === "failed" || item.error) && (
             <div className="mt-2 space-y-1">
-              <p className="line-clamp-2 text-xs text-red-700 dark:text-red-400">
-                {item.error}
-              </p>
-              <DownloadDoctor rawLog={item.rawLog} itemId={item.id} />
+              {item.error && (
+                <p className="line-clamp-2 text-xs text-red-700 dark:text-red-400">
+                  {item.error}
+                </p>
+              )}
+              <DownloadDoctor
+                error={item.error}
+                rawLog={item.rawLog}
+                itemId={item.id}
+              />
               <details className="text-muted-foreground text-xs">
                 <summary className="inline-flex min-h-11 cursor-pointer items-center">
                   {t("queue.rawLog")}

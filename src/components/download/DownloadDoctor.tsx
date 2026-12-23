@@ -14,16 +14,18 @@ const HINTS: Partial<Record<DoctorAction, string>> = {
 };
 
 export function DownloadDoctor({
+  error,
   rawLog,
   itemId,
   url,
 }: {
+  error?: string;
   rawLog: string;
   itemId?: string;
   url?: string;
 }) {
   const { t } = useTranslation();
-  const diagnosis = diagnose(rawLog);
+  const diagnosis = diagnose(`${error ?? ""}\n${rawLog}`);
   const navigate = useNavigate();
   const resume = useDownloadStore((state) => state.resume);
   const itemUrl = useDownloadStore((state) =>
