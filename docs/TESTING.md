@@ -1076,8 +1076,14 @@ Failed filter. `src/lib/failures.test.ts` and the browser test "groups failures
 and retries only recoverable ones" cover the classification and bulk action.
 Actionable diagnoses (cookies, missing runtime, 403, auth, region, format,
 challenge, bot checks and rate limits) include a Retry button in the Download
-Doctor so a failed row can be retried right after fixing settings; the browser
-test "retries a cookie failure after fixing it from its diagnosis" covers it.
+Doctor so a failed row can be retried right after fixing settings (and so the
+Home page can re-run a failed lookup from its diagnosis); the browser tests
+"retries a cookie failure after fixing it from its diagnosis" and "retries a
+failed lookup from its diagnosis" cover both. Failed rows are selectable, and
+when only failed rows are selected the bulk action is labelled **Retry** and
+re-queues them, while **Resume all** stays limited to paused and cancelled
+downloads; the browser test "retries selected failed downloads with the bulk
+resume button" covers it.
 
 ## Large playlists and whole-run progress
 
