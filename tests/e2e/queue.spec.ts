@@ -631,7 +631,10 @@ test("retries a cookie failure after fixing it from its diagnosis", async ({
 
   await page.getByRole("button", { name: "Failed", exact: true }).click();
   await expect(page.getByText("Could not read cookies")).toBeVisible();
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page
+    .getByRole("status")
+    .getByRole("button", { name: "Retry", exact: true })
+    .click();
 
   await expect
     .poll(() =>
@@ -655,10 +658,10 @@ test("retries selected failed downloads with the bulk resume button", async ({
   await page.getByLabel("Select Failed 2").check();
   await page
     .getByRole("group", { name: "Bulk actions" })
-    .getByRole("button", { name: "Resume", exact: true })
+    .getByRole("button", { name: "Retry", exact: true })
     .click();
 
-  await expect(page.getByText("Resumed 2 downloads.")).toBeVisible();
+  await expect(page.getByText("Retrying 2 downloads.")).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(() =>

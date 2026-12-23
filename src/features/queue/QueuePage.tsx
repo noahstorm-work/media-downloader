@@ -443,11 +443,15 @@ export function QueuePage() {
       if (action === "pause") await pauseMany(ids);
       else if (action === "resume") await resumeMany(ids);
       else await cancelMany(ids);
+      const retrying =
+        action === "resume" && ids.every((id) => failedSet.has(id));
       const key =
         action === "pause"
           ? "pausedCount"
           : action === "resume"
-            ? "resumedCount"
+            ? retrying
+              ? "retriedCount"
+              : "resumedCount"
             : "stoppedCount";
       toast.success(t(`queue.${key}` as const, { count: ids.length }));
     } catch (error) {
@@ -753,8 +757,19 @@ export function QueuePage() {
               disabled={resumable.length === 0}
               onClick={() => void runBulk("resume", resumable)}
             >
-              <Play />
-              {usingSelection ? t("queue.resume") : t("queue.resumeAll")}
+              {usingSelection &&
+              resumable.length > 0 &&
+              resumable.every((id) => failedSet.has(id)) ? (
+                <RotateCcw />
+              ) : (
+                <Play />
+              )}
+              {usingSelection
+                ? resumable.length > 0 &&
+                  resumable.every((id) => failedSet.has(id))
+                  ? t("queue.retry")
+                  : t("queue.resume")
+                : t("queue.resumeAll")}
             </Button>
             <Button
               variant="outline"
@@ -969,9 +984,7 @@ function QueueContextMenu({
           {t("queue.pause")}
         </MenuItem>
       )}
-      {(item.status === "paused" ||
-        item.status === "failed" ||
-        item.status === "cancelled") && (
+      {(item.status === "paused" || item.status === "cancelled") && (
         <MenuItem
           icon={Play}
           onClick={() => {
@@ -980,6 +993,17 @@ function QueueContextMenu({
           }}
         >
           {t("queue.resume")}
+        </MenuItem>
+      )}
+      {item.status === "failed" && (
+        <MenuItem
+          icon={RotateCcw}
+          onClick={() => {
+            onClose();
+            void resume(item.id);
+          }}
+        >
+          {t("queue.retry")}
         </MenuItem>
       )}
       {active && (
@@ -1319,10 +1343,14 @@ const QueueRow = memo(function QueueRow({
               variant="ghost"
               size="icon"
               onClick={() => void resume(item.id)}
-              aria-label={t("queue.resume")}
-              title={t("queue.resume")}
+              aria-label={
+                item.status === "failed" ? t("queue.retry") : t("queue.resume")
+              }
+              title={
+                item.status === "failed" ? t("queue.retry") : t("queue.resume")
+              }
             >
-              <Play />
+              {item.status === "failed" ? <RotateCcw /> : <Play />}
             </Button>
           )}
           {canStop && (

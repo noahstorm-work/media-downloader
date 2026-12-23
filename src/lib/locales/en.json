@@ -156,6 +156,7 @@
     "clearConfirm": "Clear all {{count}} finished downloads from the list?",
     "pause": "Pause",
     "resume": "Resume",
+    "retry": "Retry",
     "downloadNext": "Download next",
     "downloadNextQueued": "“{{title}}” will download next.",
     "downloadNextFailed": "Could not move “{{title}}” to the front of the queue.",
