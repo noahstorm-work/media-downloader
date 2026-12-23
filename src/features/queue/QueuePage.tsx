@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/context-menu";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { cn } from "@/lib/utils";
+import { classifyFailure, type FailureKind } from "@/lib/failures";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { runCompletion } from "@/lib/taskbar";
 import { openFile, revealFile } from "@/lib/files";
@@ -49,6 +50,18 @@ import type { DownloadItem } from "@/lib/types";
 interface QueueState {
   items: DownloadItem[];
 }
+
+const FAILURE_GROUPS: Array<{
+  kind: FailureKind;
+  labelKey:
+    | "queue.failureRetryable"
+    | "queue.failureNeedsAction"
+    | "queue.failurePermanent";
+}> = [
+  { kind: "retryable", labelKey: "queue.failureRetryable" },
+  { kind: "needs_action", labelKey: "queue.failureNeedsAction" },
+  { kind: "permanent", labelKey: "queue.failurePermanent" },
+];
 
 type StatusFilter = "all" | "active" | "failed" | "completed";
 
@@ -120,6 +133,17 @@ export function QueuePage() {
   const activeIds = useDownloadStore(useShallow(selectActiveIds));
   const finishedIds = useDownloadStore(useShallow(selectFinishedIds));
   const failedIds = useDownloadStore(useShallow(selectFailedIds));
+  const recoverableFailedIds = useMemo(() => {
+    const meta = new Map(
+      useDownloadStore.getState().items.map((item) => [item.id, item]),
+    );
+    return failedIds.filter((id) => {
+      const item = meta.get(id);
+      return item
+        ? classifyFailure(item.error, item.rawLog) === "retryable"
+        : false;
+    });
+  }, [failedIds]);
   const pausedIds = useDownloadStore(useShallow(selectPausedIds));
   const stoppedIds = useDownloadStore(useShallow(selectStoppedIds));
   const completedIds = useDownloadStore(useShallow(selectCompletedIds));
@@ -220,40 +244,83 @@ export function QueuePage() {
       const failedSet = new Set(failedIds);
       const completedSet = new Set(completedIds);
       const selectableSet = new Set([...failedIds, ...stoppedIds]);
-      const buckets = new Map<string, string[]>();
-      for (const id of finishedIds) {
-        if (pendingRemove.has(id) || !matches(id)) continue;
-        if (statusFilter === "failed" && !failedSet.has(id)) continue;
-        if (statusFilter === "completed" && !completedSet.has(id)) continue;
-        const key = dayKey(meta.get(id)?.updatedAt);
-        const bucket = buckets.get(key);
-        if (bucket) bucket.push(id);
-        else buckets.set(key, [id]);
-      }
 
-      if (buckets.size > 0) {
-        next.push({
-          kind: "heading",
-          key: "history",
-          label: t("queue.history"),
-          level: 2,
-        });
-        for (const [key, ids] of buckets) {
-          const first = meta.get(ids[0] ?? "");
+      if (statusFilter === "failed") {
+        const byKind = new Map<FailureKind, string[]>();
+        for (const id of finishedIds) {
+          if (!failedSet.has(id) || pendingRemove.has(id) || !matches(id)) {
+            continue;
+          }
+          const item = meta.get(id);
+          const kind = classifyFailure(item?.error, item?.rawLog);
+          const group = byKind.get(kind);
+          if (group) group.push(id);
+          else byKind.set(kind, [id]);
+        }
+        if (byKind.size > 0) {
           next.push({
             kind: "heading",
-            key: `day:${key}`,
-            label: dayLabel(first?.updatedAt, t),
-            level: 3,
+            key: "history",
+            label: t("queue.history"),
+            level: 2,
           });
-          for (const id of ids) {
+          for (const group of FAILURE_GROUPS) {
+            const ids = byKind.get(group.kind);
+            if (!ids || ids.length === 0) continue;
             next.push({
-              kind: "item",
-              key: `finished:${id}`,
-              id,
-              selectable: selectableSet.has(id),
-              titleLevel: 4,
+              kind: "heading",
+              key: `failure:${group.kind}`,
+              label: t(group.labelKey, { count: ids.length }),
+              level: 3,
             });
+            for (const id of ids) {
+              next.push({
+                kind: "item",
+                key: `finished:${id}`,
+                id,
+                selectable: selectableSet.has(id),
+                titleLevel: 4,
+              });
+            }
+          }
+        }
+      } else {
+        const buckets = new Map<string, string[]>();
+        for (const id of finishedIds) {
+          if (pendingRemove.has(id) || !matches(id)) continue;
+          if (statusFilter === "completed" && !completedSet.has(id)) {
+            continue;
+          }
+          const key = dayKey(meta.get(id)?.updatedAt);
+          const bucket = buckets.get(key);
+          if (bucket) bucket.push(id);
+          else buckets.set(key, [id]);
+        }
+
+        if (buckets.size > 0) {
+          next.push({
+            kind: "heading",
+            key: "history",
+            label: t("queue.history"),
+            level: 2,
+          });
+          for (const [key, ids] of buckets) {
+            const first = meta.get(ids[0] ?? "");
+            next.push({
+              kind: "heading",
+              key: `day:${key}`,
+              label: dayLabel(first?.updatedAt, t),
+              level: 3,
+            });
+            for (const id of ids) {
+              next.push({
+                kind: "item",
+                key: `finished:${id}`,
+                id,
+                selectable: selectableSet.has(id),
+                titleLevel: 4,
+              });
+            }
           }
         }
       }
@@ -379,6 +446,16 @@ export function QueuePage() {
             ? "resumedCount"
             : "stoppedCount";
       toast.success(t(`queue.${key}` as const, { count: ids.length }));
+    } catch (error) {
+      toast.error(t("queue.bulkFailed"), { description: String(error) });
+    }
+  };
+
+  const retryRecoverable = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    try {
+      await resumeMany(ids);
+      toast.success(t("queue.retriedCount", { count: ids.length }));
     } catch (error) {
       toast.error(t("queue.bulkFailed"), { description: String(error) });
     }
@@ -534,10 +611,18 @@ export function QueuePage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void runBulk("resume", failedIds)}
+              disabled={recoverableFailedIds.length === 0}
+              onClick={() => void retryRecoverable(recoverableFailedIds)}
+              title={
+                recoverableFailedIds.length === 0
+                  ? t("queue.retryRecoverableNone")
+                  : t("queue.retryRecoverableHint")
+              }
             >
               <RotateCcw />{" "}
-              {t("queue.retryFailed", { count: failedIds.length })}
+              {t("queue.retryRecoverable", {
+                count: recoverableFailedIds.length,
+              })}
             </Button>
           )}
           {downloadDir && (

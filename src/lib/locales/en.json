@@ -164,7 +164,13 @@
     "revealInFolder": "Reveal in folder",
     "rawLog": "Raw log",
     "noOutput": "No output recorded.",
-    "retryFailed": "Retry failed ({{count}})",
+    "retryRecoverable": "Retry recoverable ({{count}})",
+    "retryRecoverableHint": "Retries failures that might succeed. Unavailable and removed videos are skipped.",
+    "retryRecoverableNone": "Nothing here can be retried. These videos are unavailable or removed.",
+    "retriedCount": "Retrying {{count}} downloads.",
+    "failureRetryable": "Recoverable ({{count}})",
+    "failureNeedsAction": "Needs cookies or settings ({{count}})",
+    "failurePermanent": "Unavailable or removed ({{count}})",
     "openFolder": "Open downloads folder",
     "selectAll": "Select all",
     "selected": "{{count}} selected",
@@ -442,13 +448,17 @@
       "title": "Sign-in required",
       "message": "The site thinks this is automated traffic. Import cookies from your browser or sign in to continue."
     },
+    "rate_limited": {
+      "title": "YouTube temporarily rate-limited downloads",
+      "message": "This session hit YouTube's rate limit. Wait a little while, import cookies from a signed-in browser, or set a proxy in Settings, then retry."
+    },
     "po_token": {
       "title": "Proof-of-origin token required",
       "message": "YouTube now requires a proof-of-origin token for this video. Import cookies or update the engine."
     },
     "cookies": {
-      "title": "Could not read browser cookies",
-      "message": "yt-dlp could not read that browser's cookie store. Quit the browser completely (not just its window), use Test cookies in Settings, or export a cookies.txt file instead."
+      "title": "Could not read cookies",
+      "message": "yt-dlp could not read the browser cookie store or cookies.txt file. Quit the browser completely (not just its window) and use Test cookies in Settings, or export a fresh cookies.txt file with Get cookies.txt LOCALLY."
     },
     "js_runtime": {
       "title": "JavaScript runtime missing",

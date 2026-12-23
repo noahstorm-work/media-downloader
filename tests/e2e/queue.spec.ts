@@ -615,3 +615,60 @@ test("keeps queue order and reports when Download next fails", async ({
     "Queued Track 3",
   ]);
 });
+
+test("groups failures and retries only recoverable ones", async ({ page }) => {
+  await installTauriMock(page, { failed: 4 });
+  await page.addInitScript(() => {
+    const setFailure = (title: string, error: string) => {
+      const item = window.__downloads.find((entry) => entry.title === title);
+      if (!item) return;
+      item.error = error;
+      item.rawLog = error;
+    };
+    setFailure(
+      "Failed 1",
+      "ERROR: [youtube] a: This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour.",
+    );
+    setFailure(
+      "Failed 2",
+      "ERROR: [youtube] b: Sign in to confirm your age. This video may be inappropriate for some users.",
+    );
+    setFailure(
+      "Failed 3",
+      "ERROR: [youtube] c: Video unavailable. This video has not been made available",
+    );
+    setFailure("Failed 4", "ERROR: read timed out");
+  });
+  await page.goto("/queue");
+
+  await page.getByRole("button", { name: "Failed", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Recoverable (2)" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Needs cookies or settings (1)" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Unavailable or removed (1)" }),
+  ).toBeVisible();
+
+  const retry = page.getByRole("button", { name: "Retry recoverable (2)" });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(page.getByText("Retrying 2 downloads.")).toBeVisible();
+
+  const statuses = await page.evaluate(() =>
+    Object.fromEntries(
+      window.__downloads.map((item) => [item.title, item.status]),
+    ),
+  );
+  expect(statuses).toEqual({
+    "Failed 1": "queued",
+    "Failed 2": "failed",
+    "Failed 3": "failed",
+    "Failed 4": "queued",
+  });
+  await expect(
+    page.getByRole("button", { name: "Retry recoverable (0)" }),
+  ).toBeDisabled();
+});

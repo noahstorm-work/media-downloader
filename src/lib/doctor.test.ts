@@ -6,6 +6,7 @@ import en from "./locales/en.json";
 const CODES = [
   "forbidden",
   "bot_check",
+  "rate_limited",
   "auth",
   "cookies",
   "po_token",
@@ -46,6 +47,28 @@ describe("diagnose", () => {
     ).toBe("bot_check");
   });
 
+  it("treats YouTube session rate limits as temporary", () => {
+    expect(
+      diagnose(
+        "ERROR: [youtube] abc: This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour.",
+      ),
+    ).toEqual({
+      code: "rate_limited",
+      actions: ["retry", "importCookies", "openSettings"],
+    });
+    expect(diagnose("ERROR: HTTP Error 429: Too Many Requests")?.code).toBe(
+      "rate_limited",
+    );
+  });
+
+  it("explains a cookies file that is not in Netscape format", () => {
+    expect(
+      diagnose(
+        "ERROR: 'C:\\Users\\me\\cookies.txt' does not look like a Netscape format cookies file",
+      )?.code,
+    ).toBe("cookies");
+  });
+
   it("explains a browser cookie store it cannot read", () => {
     expect(diagnose("ERROR: Could not copy Chrome cookie database")?.code).toBe(
       "cookies",
@@ -84,6 +107,24 @@ describe("diagnose", () => {
       code: "unavailable",
       actions: ["openInBrowser", "openSettings"],
     });
+  });
+
+  it("treats removed and copyright-blocked videos as unavailable", () => {
+    expect(
+      diagnose(
+        "ERROR: [youtube] abc: This video has been removed for violating YouTube's Community Guidelines",
+      )?.code,
+    ).toBe("unavailable");
+    expect(
+      diagnose(
+        "ERROR: [youtube] abc: Video unavailable. It was removed following a copyright removal request by SME",
+      )?.code,
+    ).toBe("unavailable");
+    expect(
+      diagnose(
+        "ERROR: [youtube] abc: Video unavailable. This video has been removed by the uploader",
+      )?.code,
+    ).toBe("unavailable");
   });
 
   it("treats a removed page as unavailable", () => {

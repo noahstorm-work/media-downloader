@@ -32,6 +32,8 @@ export interface MockDownload {
   outputPath?: string;
   createdAt?: string;
   queuePriority?: number;
+  error?: string;
+  rawLog?: string;
 }
 
 /**
@@ -48,6 +50,7 @@ export async function installTauriMock(
     playlist?: number;
     queuedPlaylist?: number;
     interrupted?: number;
+    failed?: number;
   } = {},
 ): Promise<void> {
   await page.addInitScript(
@@ -59,6 +62,7 @@ export async function installTauriMock(
       playlist,
       queuedPlaylist,
       interrupted,
+      failed,
     }) => {
       const downloads: MockDownload[] = [];
       const callbacks = new Map<number, (event: unknown) => void>();
@@ -194,6 +198,31 @@ export async function installTauriMock(
             Date.UTC(2026, 0, 4, 0, 0, index + 1),
           ).toISOString(),
           rawLog: "",
+        } as unknown as MockDownload);
+      }
+
+      for (let index = 0; index < failed; index += 1) {
+        const error =
+          "ERROR: [youtube] failed: Video unavailable. This video is not available";
+        downloads.push({
+          id: `failed-${index}`,
+          url: "https://www.youtube.com/watch?v=failed",
+          title: `Failed ${index + 1}`,
+          uploader: "Seed Channel",
+          duration: 60,
+          status: "failed",
+          progress: 0,
+          totalSize: 1_000_000,
+          downloadedSize: 0,
+          format: settings.defaultFormat,
+          error,
+          rawLog: error,
+          createdAt: new Date(
+            Date.UTC(2026, 0, 5, 0, 0, failed - index),
+          ).toISOString(),
+          updatedAt: new Date(
+            Date.UTC(2026, 0, 5, 0, 0, failed - index),
+          ).toISOString(),
         } as unknown as MockDownload);
       }
 
@@ -565,6 +594,7 @@ export async function installTauriMock(
       playlist: options.playlist ?? 0,
       queuedPlaylist: options.queuedPlaylist ?? 0,
       interrupted: options.interrupted ?? 0,
+      failed: options.failed ?? 0,
     },
   );
 }

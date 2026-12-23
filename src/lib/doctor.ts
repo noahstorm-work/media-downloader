@@ -30,13 +30,28 @@ export function diagnose(rawLog: string): Diagnosis | null {
     return { code: "bot_check", actions: ["importCookies", "openSettings"] };
   }
 
+  // A per-session rate limit is temporary; it clears after a cool-down or with
+  // fresh cookies, unlike a private or removed video.
+  if (
+    lower.includes("rate-limited by youtube") ||
+    lower.includes("current session has been rate-limited") ||
+    lower.includes("http error 429") ||
+    lower.includes("too many requests")
+  ) {
+    return {
+      code: "rate_limited",
+      actions: ["retry", "importCookies", "openSettings"],
+    };
+  }
+
   // Check this before the general cookie match: a locked browser store is a
   // local problem with a different fix than "you need to sign in".
   if (
     lower.includes("unsupported browser") ||
     lower.includes("failed to decrypt") ||
     (lower.includes("could not copy") && lower.includes("cookie")) ||
-    (lower.includes("cookie") && lower.includes("database"))
+    (lower.includes("cookie") && lower.includes("database")) ||
+    lower.includes("does not look like a netscape")
   ) {
     return { code: "cookies", actions: ["importCookies", "updateEngine"] };
   }
@@ -98,6 +113,14 @@ export function diagnose(rawLog: string): Diagnosis | null {
   if (
     lower.includes("video is unavailable") ||
     lower.includes("video unavailable") ||
+    lower.includes("video is not available") ||
+    lower.includes("video has been removed") ||
+    lower.includes("video has been deleted") ||
+    lower.includes("removed for violating") ||
+    lower.includes("removed by the uploader") ||
+    lower.includes("copyright removal") ||
+    lower.includes("blocked due to the claimed content") ||
+    lower.includes("account associated with this video has been terminated") ||
     lower.includes(": not found") ||
     lower.includes("video not found") ||
     lower.includes("track not found") ||

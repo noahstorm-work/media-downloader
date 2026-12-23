@@ -12,6 +12,8 @@ declare global {
       updatedAt?: string;
       queuePriority?: number;
       format?: { kind?: string };
+      error?: string;
+      rawLog?: string;
     }>;
     __emit: (payload: unknown) => void;
     /** Set before the app loads to make the updater report a release. */
@@ -40,6 +42,7 @@ declare global {
       suggestedUrl?: string | null;
       preview?: unknown;
       previewError?: string;
+      previewDelayMs?: number;
       apply?: unknown;
       applyError?: string;
     };
