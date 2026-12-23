@@ -832,6 +832,24 @@ pub(crate) fn is_bot_check_error(message: &str) -> bool {
         || message.contains("sign in to confirm you are not a bot")
 }
 
+/// YouTube's explicit session rate limit, raised after a burst of requests.
+/// Unlike the bot wall it usually clears within an hour, so the queue waits a
+/// full hour before its one automatic retry. Importing cookies or setting a
+/// proxy still releases the hold immediately.
+pub(crate) fn is_youtube_session_rate_limit_error(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    message.contains("rate-limited by youtube")
+        || message.contains("current session has been rate-limited")
+        || message.contains("http error 429")
+        || message.contains("too many requests")
+}
+
+/// Any YouTube throttle that should pause YouTube starts and retry once: the
+/// bot wall or the explicit session rate limit.
+pub(crate) fn is_youtube_rate_limit_error(message: &str) -> bool {
+    is_bot_check_error(message) || is_youtube_session_rate_limit_error(message)
+}
+
 /// Whether a URL belongs to YouTube, and should therefore be paced after a
 /// bot check. Uses the parsed host so a search query that merely contains
 /// "youtube.com" is not mistaken for a YouTube download.
@@ -1937,6 +1955,30 @@ mod output_tests {
         assert!(!is_bot_check_error("ERROR: Sign in to confirm your age"));
         assert!(!is_bot_check_error(
             "ERROR: HTTP Error 429: Too Many Requests"
+        ));
+    }
+
+    #[test]
+    fn recognises_youtube_session_rate_limits() {
+        use super::{
+            is_bot_check_error, is_youtube_rate_limit_error, is_youtube_session_rate_limit_error,
+        };
+
+        let message = "ERROR: [youtube] aSY4-A4xSbE: This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour.";
+        assert!(is_youtube_session_rate_limit_error(message));
+        assert!(is_youtube_rate_limit_error(message));
+        assert!(is_youtube_session_rate_limit_error(
+            "ERROR: HTTP Error 429: Too Many Requests"
+        ));
+        assert!(is_youtube_rate_limit_error(
+            "ERROR: Sign in to confirm you're not a bot"
+        ));
+        assert!(!is_bot_check_error(message));
+        assert!(!is_youtube_session_rate_limit_error(
+            "ERROR: [youtube] abc: Video unavailable"
+        ));
+        assert!(!is_youtube_session_rate_limit_error(
+            "ERROR: Sign in to confirm your age"
         ));
     }
 

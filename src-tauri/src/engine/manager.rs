@@ -14,7 +14,8 @@ use tokio_util::sync::CancellationToken;
 use crate::db::Database;
 use crate::engine::organizer::unique_path;
 use crate::engine::ytdlp::{
-    is_bot_check_error, is_engine_stale_error, is_transient_error, is_youtube_url, YtDlp,
+    is_engine_stale_error, is_transient_error, is_youtube_rate_limit_error,
+    is_youtube_session_rate_limit_error, is_youtube_url, YtDlp,
 };
 use crate::models::{
     AppSettings, DownloadEvent, DownloadItem, DownloadStatus, FormatSelection, MediaKind,
@@ -39,6 +40,11 @@ const PACING_RECOVERY_SUCCESSES: u32 = 3;
 /// clears within minutes for a short burst and can take an hour after a long
 /// one, so each further check waits longer instead of retrying in a tight loop.
 const BOT_CHECK_COOLDOWNS: [u64; 6] = [120, 300, 600, 1200, 2400, 3600];
+
+/// YouTube's explicit session rate limit says it can last up to an hour, so
+/// wait the whole window before the one automatic retry. A bot wall starts at
+/// two minutes instead.
+const YOUTUBE_SESSION_RATE_LIMIT_COOLDOWN: Duration = Duration::from_secs(3600);
 
 fn bot_check_cooldown(streak: u32) -> Duration {
     let index = (streak.saturating_sub(1) as usize).min(BOT_CHECK_COOLDOWNS.len() - 1);
@@ -72,12 +78,13 @@ struct YoutubeBackoff {
 }
 
 impl YoutubeBackoff {
-    /// Record a bot check and return the cool-down before YouTube starts
-    /// again. Escalates the cool-down, turns on pacing and restarts the
-    /// recovery count.
-    fn note_bot_check(&mut self, now: Instant) -> Duration {
+    /// Record a throttle (bot wall or session rate limit) and return the
+    /// cool-down before YouTube starts again. Escalates the cool-down, turns
+    /// on pacing and restarts the recovery count. A floor lets a session rate
+    /// limit wait its full window without changing the bot-wall schedule.
+    fn note_throttle(&mut self, now: Instant, minimum: Duration) -> Duration {
         self.streak = self.streak.saturating_add(1);
-        let cooldown = bot_check_cooldown(self.streak);
+        let cooldown = bot_check_cooldown(self.streak).max(minimum);
         self.blocked_until = Some(now + cooldown);
         self.pacing = true;
         self.paced_successes = 0;
@@ -661,9 +668,15 @@ impl DownloadManager {
         self.spawn_schedule();
     }
 
-    /// Record a bot check and return the cool-down before YouTube starts again.
-    fn note_bot_check(&self) -> Duration {
-        self.youtube.lock().note_bot_check(Instant::now())
+    /// Record a YouTube throttle and return the cool-down before YouTube
+    /// starts again. Session rate limits wait at least an hour.
+    fn note_youtube_throttle(&self, session_rate_limited: bool) -> Duration {
+        let minimum = if session_rate_limited {
+            YOUTUBE_SESSION_RATE_LIMIT_COOLDOWN
+        } else {
+            Duration::ZERO
+        };
+        self.youtube.lock().note_throttle(Instant::now(), minimum)
     }
 
     /// A YouTube download finished, so this address is serving requests again.
@@ -672,7 +685,7 @@ impl DownloadManager {
     }
 
     /// Cookies or a proxy were just configured. Drop the YouTube gate and
-    /// retry the items waiting on a bot check, so the new source is used now
+    /// retry the items waiting on a throttle, so the new source is used now
     /// instead of at the end of the cool-down.
     pub fn release_youtube_hold(self: &Arc<Self>) {
         self.youtube.lock().release_hold();
@@ -685,7 +698,10 @@ impl DownloadManager {
                     Some(item) => {
                         let guard = item.lock();
                         guard.status == DownloadStatus::Failed
-                            && guard.error.as_deref().is_some_and(is_bot_check_error)
+                            && guard
+                                .error
+                                .as_deref()
+                                .is_some_and(is_youtube_rate_limit_error)
                     }
                     None => false,
                 }
@@ -697,7 +713,7 @@ impl DownloadManager {
         self.spawn_schedule();
     }
 
-    /// Retry a bot-checked item after its cool-down. resume() ignores items the
+    /// Retry a throttled item after its cool-down. resume() ignores items the
     /// user paused, cancelled or removed in the meantime.
     fn schedule_resume(self: &Arc<Self>, id: String, after: Duration) {
         let manager = self.clone();
@@ -1039,25 +1055,38 @@ impl DownloadManager {
             }
         }
 
-        // YouTube's bot wall is a rate limit on this address, not a broken
-        // video. Pause YouTube starts, then retry this item once after the
-        // cool-down. Cookies or a proxy set in the meantime are picked up by
-        // the retry because base_command reads them fresh.
-        let bot_check = result
+        // YouTube's bot wall and explicit session rate limit are throttles on
+        // this address/session, not a broken video. Pause YouTube starts, then
+        // retry this item once after the cool-down. Cookies or a proxy set in
+        // the meantime release the hold and are picked up by the retry because
+        // base_command reads them fresh.
+        let throttle = result
             .as_ref()
             .err()
-            .is_some_and(|err| is_bot_check_error(&err.to_string()));
-        if bot_check && is_youtube_url(&url) && !cancel.is_cancelled() {
-            let cooldown = self.note_bot_check();
-            let _ = tx.send(DownloadEvent::Log {
-                id: id.clone(),
-                line: format!(
-                    "YouTube is limiting downloads from this network. Pausing YouTube downloads for {} and retrying once afterwards...",
-                    describe_duration(cooldown)
-                ),
-            });
-            if self.bot_retried.lock().insert(id.clone()) {
-                self.schedule_resume(id.clone(), cooldown);
+            .map(|err| err.to_string())
+            .filter(|message| is_youtube_rate_limit_error(message));
+        if let Some(message) = throttle {
+            let session_rate_limited = is_youtube_session_rate_limit_error(&message);
+            if is_youtube_url(&url) && !cancel.is_cancelled() {
+                let cooldown = self.note_youtube_throttle(session_rate_limited);
+                let line = if session_rate_limited {
+                    format!(
+                        "YouTube rate-limited this session. Pausing YouTube downloads for {} and retrying once afterwards...",
+                        describe_duration(cooldown)
+                    )
+                } else {
+                    format!(
+                        "YouTube is limiting downloads from this network. Pausing YouTube downloads for {} and retrying once afterwards...",
+                        describe_duration(cooldown)
+                    )
+                };
+                let _ = tx.send(DownloadEvent::Log {
+                    id: id.clone(),
+                    line,
+                });
+                if self.bot_retried.lock().insert(id.clone()) {
+                    self.schedule_resume(id.clone(), cooldown);
+                }
             }
         }
 
@@ -1295,7 +1324,7 @@ mod backoff_tests {
 
     use super::{
         bot_check_cooldown, describe_duration, youtube_gate, YoutubeBackoff, YoutubeGate,
-        PACING_RECOVERY_SUCCESSES, YOUTUBE_START_GAP,
+        PACING_RECOVERY_SUCCESSES, YOUTUBE_SESSION_RATE_LIMIT_COOLDOWN, YOUTUBE_START_GAP,
     };
 
     #[test]
@@ -1333,6 +1362,23 @@ mod backoff_tests {
             youtube_gate(now + Duration::from_secs(121), &backoff, 0),
             YoutubeGate::Start
         );
+    }
+
+    #[test]
+    fn session_rate_limits_wait_an_hour_before_retrying() {
+        let now = Instant::now();
+        let mut backoff = YoutubeBackoff::default();
+        let cooldown = backoff.note_throttle(now, YOUTUBE_SESSION_RATE_LIMIT_COOLDOWN);
+        assert_eq!(cooldown, Duration::from_secs(3600));
+        assert_eq!(
+            youtube_gate(now + Duration::from_secs(3599), &backoff, 0),
+            YoutubeGate::WaitUntil(now + Duration::from_secs(3600))
+        );
+        assert_eq!(
+            youtube_gate(now + Duration::from_secs(3601), &backoff, 0),
+            YoutubeGate::Start
+        );
+        assert!(backoff.pacing, "a session rate limit also turns on pacing");
     }
 
     #[test]
@@ -1377,7 +1423,7 @@ mod backoff_tests {
         backoff.note_success();
         assert!(!backoff.pacing, "successes before a bot check do not pace");
 
-        let cooldown = backoff.note_bot_check(now);
+        let cooldown = backoff.note_throttle(now, Duration::ZERO);
         assert_eq!(cooldown, Duration::from_secs(120));
         assert!(backoff.pacing);
         assert_eq!(backoff.paced_successes, 0);
@@ -1405,13 +1451,13 @@ mod backoff_tests {
     fn another_bot_check_restarts_pacing_recovery() {
         let now = Instant::now();
         let mut backoff = YoutubeBackoff::default();
-        backoff.note_bot_check(now);
+        backoff.note_throttle(now, Duration::ZERO);
         backoff.note_success();
         backoff.note_success();
         assert_eq!(backoff.paced_successes, 2);
 
         // The successes reset the cool-down streak, not just the pacing count.
-        let cooldown = backoff.note_bot_check(now);
+        let cooldown = backoff.note_throttle(now, Duration::ZERO);
         assert_eq!(cooldown, Duration::from_secs(120));
         assert!(backoff.pacing);
         assert_eq!(
@@ -1431,8 +1477,8 @@ mod backoff_tests {
     fn setting_cookies_or_proxy_releases_hold_and_pacing() {
         let now = Instant::now();
         let mut backoff = YoutubeBackoff::default();
-        backoff.note_bot_check(now);
-        backoff.note_bot_check(now);
+        backoff.note_throttle(now, Duration::ZERO);
+        backoff.note_throttle(now, Duration::ZERO);
         backoff.next_start = Some(now + YOUTUBE_START_GAP);
 
         backoff.release_hold();
@@ -1444,7 +1490,10 @@ mod backoff_tests {
         assert_eq!(youtube_gate(now, &backoff, 3), YoutubeGate::Start);
 
         // A later bot check starts the escalation from the first cooldown.
-        assert_eq!(backoff.note_bot_check(now), Duration::from_secs(120));
+        assert_eq!(
+            backoff.note_throttle(now, Duration::ZERO),
+            Duration::from_secs(120)
+        );
     }
 }
 
