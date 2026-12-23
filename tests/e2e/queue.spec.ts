@@ -644,6 +644,32 @@ test("retries a cookie failure after fixing it from its diagnosis", async ({
     .toBe("queued");
 });
 
+test("retries selected failed downloads with the bulk resume button", async ({
+  page,
+}) => {
+  await installTauriMock(page, { failed: 2 });
+  await page.goto("/queue");
+
+  await page.getByRole("button", { name: "Failed", exact: true }).click();
+  await page.getByLabel("Select Failed 1").check();
+  await page.getByLabel("Select Failed 2").check();
+  await page
+    .getByRole("group", { name: "Bulk actions" })
+    .getByRole("button", { name: "Resume", exact: true })
+    .click();
+
+  await expect(page.getByText("Resumed 2 downloads.")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__downloads
+          .filter((item) => (item.title ?? "").startsWith("Failed"))
+          .map((item) => item.status),
+      ),
+    )
+    .toEqual(["queued", "queued"]);
+});
+
 test("groups failures and retries only recoverable ones", async ({ page }) => {
   await installTauriMock(page, { failed: 4 });
   await page.addInitScript(() => {

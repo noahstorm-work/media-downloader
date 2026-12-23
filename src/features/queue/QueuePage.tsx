@@ -184,6 +184,7 @@ export function QueuePage() {
   const normalized = query.trim().toLowerCase();
 
   const pausedSet = useMemo(() => new Set(pausedIds), [pausedIds]);
+  const failedSet = useMemo(() => new Set(failedIds), [failedIds]);
   const pausableAll = useMemo(
     () => activeIds.filter((id) => !pausedSet.has(id)),
     [activeIds, pausedSet],
@@ -361,8 +362,11 @@ export function QueuePage() {
   const pausable = usingSelection
     ? selectedIds.filter((id) => pausableSet.has(id))
     : pausableAll;
+  // Failed rows are selectable and the backend retries them through the same
+  // resume path. Keep "Resume all" limited to paused and cancelled downloads so
+  // a permanent failure is never retried just because it sits in the history.
   const resumable = usingSelection
-    ? selectedIds.filter((id) => resumableSet.has(id))
+    ? selectedIds.filter((id) => resumableSet.has(id) || failedSet.has(id))
     : resumableAll;
   const stoppable = usingSelection
     ? selectedIds.filter((id) => stoppableSet.has(id))
