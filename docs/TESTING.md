@@ -521,6 +521,26 @@ pin moved to 2026.12.12, and both PeerTube rows passed locally through
 `pnpm probe:canary --only peertube-video` and `--only peertube-playlist`
 (16 s and 19 s). No other canary row changed.
 
+Result recorded for 0.22.4 (Windows): release run
+[51371159348](https://github.com/noahstorm-work/media-downloader/actions/runs/51371159348)
+passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
+Linux, passed the Windows MSI and NSIS and Linux installer smoke jobs, checked
+the macOS installers inside both macOS build jobs, finalized the draft, and
+uploaded all 18 assets. After publishing,
+`pnpm verify:release --tag v0.22.4` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums; the published `latest.json` lists
+version 0.22.4 with 11 platforms and the changelog notes. The ignored
+published-package test downloaded the 58,015,317-byte Windows package, verified
+its signature, and rejected a flipped byte with
+`The signature verification failed`. Locally, Prettier, ESLint, TypeScript,
+97 Vitest tests, 55 script tests, the production build and the 24 queue plus 19
+Home Playwright tests were clean on the tagged code. CI run
+[51371143296](https://github.com/noahstorm-work/media-downloader/actions/runs/51371143296)
+passed its checks, audits and Windows and Linux builds; its macOS build was
+cancelled by a concurrent run, the first re-run hit the runner's transient
+`hdiutil: couldn't eject "disk4" - Resource busy` DMG bundling error, and the
+second re-run passed.
+
 Result recorded for 0.22.3 (Windows): release run
 [51352908842](https://github.com/noahstorm-work/media-downloader/actions/runs/51352908842)
 passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
