@@ -6,6 +6,17 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.22.3] - 2026-12-23
+
+### Fixed
+
+- Failed downloads whose diagnosis needs a local fix now offer **Retry** in
+  the Download Doctor, including cookie, 403, JavaScript runtime and bot-check
+  diagnoses, so a row can be retried right after changing settings.
+- Download Doctor explanations now use the stored error line as well as the
+  raw log, matching the queue failure groups, so a failed row with an empty
+  log still shows its diagnosis and actions.
+
 ## [0.22.2] - 2026-12-23
 
 ### Changed
