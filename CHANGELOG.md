@@ -6,6 +6,20 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.22.5] - 2026-12-24
+
+### Added
+
+- Saving Settings while downloads are failing now offers **Review failed (N)**
+  in the save toast, which opens the Queue already filtered to failed
+  downloads. Queue status filters are kept in the URL, so
+  `/queue?status=failed` can be linked or reloaded directly.
+
+### Changed
+
+- Queue row pause, resume, retry and cancel controls now name the download
+  they act on in their accessible labels and tooltips.
+
 ## [0.22.4] - 2026-12-23
 
 ### Fixed
