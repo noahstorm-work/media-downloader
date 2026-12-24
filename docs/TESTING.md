@@ -1124,7 +1124,10 @@ failed lookup from its diagnosis" cover both. Failed rows are selectable, and
 when only failed rows are selected the bulk action is labelled **Retry** and
 re-queues them, while **Resume all** stays limited to paused and cancelled
 downloads; the browser test "retries selected failed downloads with the bulk
-resume button" covers it.
+resume button" covers it. **Retry needs action** re-queues only the
+needs-cookies-or-settings group after a settings or cookies change, leaving
+recoverable and permanent failures alone; the browser test "retries only
+needs-action failures after settings change" covers the split.
 When failed rows are waiting, saving Settings adds a **Review failed (N)**
 action to the save toast that opens `/queue?status=failed`. The queue keeps
 its status filter in the URL, so that view can be linked or reloaded directly.

@@ -26,7 +26,8 @@ powered by **yt-dlp**.
   `track` tag in the media metadata, and an optional `<playlist>.m3u8` written next to the files.
 - Queue with pause / retry / cancel, plus **bulk actions**: select any rows (or select all)
   and pause, retry or stop hundreds of downloads in one click, with one-click retry of
-  recoverable failures or of selected failed rows, concurrency limits, bandwidth caps, resume
+  recoverable failures, of the needs-action group after fixing cookies or settings, or of
+  selected failed rows, concurrency limits, bandwidth caps, resume
   of partial files, and aggregate progress for the whole run on the taskbar/dock icon. A
   queued row can be moved to the front with **Download next**. When failed downloads are waiting, saving Settings offers a **Review failed** link that opens the queue filtered to them.
 - Downloads interrupted by a quit or crash resume from their saved position on the next

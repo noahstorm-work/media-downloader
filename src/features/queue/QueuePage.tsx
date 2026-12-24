@@ -133,16 +133,23 @@ export function QueuePage() {
   const activeIds = useDownloadStore(useShallow(selectActiveIds));
   const finishedIds = useDownloadStore(useShallow(selectFinishedIds));
   const failedIds = useDownloadStore(useShallow(selectFailedIds));
-  const recoverableFailedIds = useMemo(() => {
+  const { recoverableFailedIds, needsActionFailedIds } = useMemo(() => {
     const meta = new Map(
       useDownloadStore.getState().items.map((item) => [item.id, item]),
     );
-    return failedIds.filter((id) => {
+    const recoverable: string[] = [];
+    const needsAction: string[] = [];
+    for (const id of failedIds) {
       const item = meta.get(id);
-      return item
-        ? classifyFailure(item.error, item.rawLog) === "retryable"
-        : false;
-    });
+      if (!item) continue;
+      const kind = classifyFailure(item.error, item.rawLog);
+      if (kind === "retryable") recoverable.push(id);
+      else if (kind === "needs_action") needsAction.push(id);
+    }
+    return {
+      recoverableFailedIds: recoverable,
+      needsActionFailedIds: needsAction,
+    };
   }, [failedIds]);
   const pausedIds = useDownloadStore(useShallow(selectPausedIds));
   const stoppedIds = useDownloadStore(useShallow(selectStoppedIds));
@@ -480,7 +487,7 @@ export function QueuePage() {
     }
   };
 
-  const retryRecoverable = async (ids: string[]) => {
+  const retryFailed = async (ids: string[]) => {
     if (ids.length === 0) return;
     try {
       await resumeMany(ids);
@@ -641,7 +648,7 @@ export function QueuePage() {
               variant="outline"
               size="sm"
               disabled={recoverableFailedIds.length === 0}
-              onClick={() => void retryRecoverable(recoverableFailedIds)}
+              onClick={() => void retryFailed(recoverableFailedIds)}
               title={
                 recoverableFailedIds.length === 0
                   ? t("queue.retryRecoverableNone")
@@ -651,6 +658,24 @@ export function QueuePage() {
               <RotateCcw />{" "}
               {t("queue.retryRecoverable", {
                 count: recoverableFailedIds.length,
+              })}
+            </Button>
+          )}
+          {failedIds.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={needsActionFailedIds.length === 0}
+              onClick={() => void retryFailed(needsActionFailedIds)}
+              title={
+                needsActionFailedIds.length === 0
+                  ? t("queue.retryNeedsActionNone")
+                  : t("queue.retryNeedsActionHint")
+              }
+            >
+              <RotateCcw />{" "}
+              {t("queue.retryNeedsAction", {
+                count: needsActionFailedIds.length,
               })}
             </Button>
           )}
