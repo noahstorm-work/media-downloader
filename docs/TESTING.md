@@ -521,6 +521,27 @@ pin moved to 2026.12.12, and both PeerTube rows passed locally through
 `pnpm probe:canary --only peertube-video` and `--only peertube-playlist`
 (16 s and 19 s). No other canary row changed.
 
+Result recorded for 0.22.5 (Windows): release run
+[51578671946](https://github.com/noahstorm-work/media-downloader/actions/runs/51578671946)
+passed `checks` on the tag. The first attempt's Apple Silicon job failed in
+**Download the bundled engines** with `fetch failed` while downloading Deno
+v2.9.8; rerunning the failed jobs built Windows, macOS (Apple Silicon and
+Intel) and Linux, passed the Windows MSI and NSIS and Linux installer smoke
+jobs, checked the macOS installers inside both macOS build jobs, finalized the
+draft, and uploaded all 18 assets. After publishing,
+`pnpm verify:release --tag v0.22.5` reported 11 platform entries signed by
+`1bf616b33a99454a` and 7 matching checksums; the published `latest.json` lists
+version 0.22.5 with 11 platforms and the changelog notes. The ignored
+published-package test downloaded the 58,016,030-byte Windows package, verified
+its signature, and rejected a flipped byte with
+`The signature verification failed`. Locally, Prettier, ESLint, TypeScript,
+97 Vitest tests, 55 script tests, 43 settings and queue Playwright tests and
+the production build were clean on the tagged code. Master CI runs
+[51578671751](https://github.com/noahstorm-work/media-downloader/actions/runs/51578671751)
+on the release commit and
+[51578514910](https://github.com/noahstorm-work/media-downloader/actions/runs/51578514910)
+on the feature commit passed.
+
 Result recorded for 0.22.4 (Windows): release run
 [51371159348](https://github.com/noahstorm-work/media-downloader/actions/runs/51371159348)
 passed `checks` on the tag, built Windows, macOS (Apple Silicon and Intel) and
@@ -1104,6 +1125,13 @@ when only failed rows are selected the bulk action is labelled **Retry** and
 re-queues them, while **Resume all** stays limited to paused and cancelled
 downloads; the browser test "retries selected failed downloads with the bulk
 resume button" covers it.
+When failed rows are waiting, saving Settings adds a **Review failed (N)**
+action to the save toast that opens `/queue?status=failed`. The queue keeps
+its status filter in the URL, so that view can be linked or reloaded directly.
+The browser test "offers to review failed downloads after saving settings"
+covers the handoff. Queue row pause, resume, retry and cancel controls include
+the download title in their accessible names and tooltips, checked by the queue
+test "names row actions after their download".
 
 ## Large playlists and whole-run progress
 
