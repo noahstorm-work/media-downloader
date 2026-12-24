@@ -6,6 +6,14 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.22.6] - 2026-12-24
+
+### Added
+
+- Failed downloads that need cookies or settings fixed can now be re-queued
+  in one click with **Retry needs action (N)**, leaving recoverable and
+  unavailable failures untouched.
+
 ## [0.22.5] - 2026-12-24
 
 ### Added
