@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -154,7 +154,28 @@ export function QueuePage() {
   const downloadDir = useSettingsStore((state) => state.settings.downloadDir);
 
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const statusParam = searchParams.get("status");
+  const statusFilter: StatusFilter =
+    statusParam === "active" ||
+    statusParam === "failed" ||
+    statusParam === "completed"
+      ? statusParam
+      : "all";
+  const setStatusFilter = useCallback(
+    (next: StatusFilter) => {
+      setSearchParams(
+        (current) => {
+          const params = new URLSearchParams(current);
+          if (next === "all") params.delete("status");
+          else params.set("status", next);
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;

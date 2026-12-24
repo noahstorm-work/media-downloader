@@ -5,6 +5,7 @@ import { Save } from "lucide-react";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useDownloadStore } from "@/stores/downloadStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { AppearanceSection } from "./AppearanceSection";
 import { CookiesSection } from "./CookiesSection";
@@ -41,6 +42,21 @@ export function SettingsPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [activeSection, setActiveSection] = useState<string>(SECTIONS[0].id);
+  const saveSettings = useCallback(async () => {
+    const failed = useDownloadStore
+      .getState()
+      .items.filter((item) => item.status === "failed").length;
+    return save(
+      failed > 0
+        ? {
+            action: {
+              label: t("settings.toasts.reviewFailed", { count: failed }),
+              onClick: () => navigate("/queue?status=failed"),
+            },
+          }
+        : undefined,
+    );
+  }, [navigate, save, t]);
 
   useEffect(() => {
     void load();
@@ -55,12 +71,12 @@ export function SettingsPage() {
         event.key.toLowerCase() === "s"
       ) {
         event.preventDefault();
-        void save();
+        void saveSettings();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [save]);
+  }, [saveSettings]);
 
   // The update banner links here with #updates; the section nav links with the
   // other anchors. Scroll once the form exists.
@@ -267,7 +283,7 @@ export function SettingsPage() {
 
       {!dirty && (
         <div className="flex justify-end">
-          <Button onClick={() => void save()}>
+          <Button onClick={() => void saveSettings()}>
             <Save aria-hidden="true" /> {t("settings.save")}
           </Button>
         </div>
@@ -282,7 +298,7 @@ export function SettingsPage() {
                 {t("settings.saveHint", { ctrl: t("common.ctrl") })}
               </p>
             </div>
-            <Button onClick={() => void save()}>
+            <Button onClick={() => void saveSettings()}>
               <Save aria-hidden="true" /> {t("settings.save")}
             </Button>
           </div>

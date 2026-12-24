@@ -42,7 +42,9 @@ interface SettingsState {
   loaded: boolean;
   load: () => Promise<AppSettings>;
   update: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
-  save: () => Promise<boolean>;
+  save: (options?: {
+    action?: { label: string; onClick: () => void };
+  }) => Promise<boolean>;
 }
 
 export const useSettingsStore = create<SettingsState>()((set, get) => ({
@@ -78,7 +80,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     });
   },
 
-  save: async () => {
+  save: async (options) => {
     const next = get().settings;
     try {
       await api.saveSettings(next);
@@ -93,7 +95,10 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
         saved: next,
         dirty: signature(get().settings) !== signature(next),
       });
-      toast.success(i18n.t("settings.toasts.saved"));
+      toast.success(
+        i18n.t("settings.toasts.saved"),
+        options?.action ? { action: options.action } : undefined,
+      );
       return true;
     } catch (error) {
       toast.error(i18n.t("settings.toasts.saveFailed"), {

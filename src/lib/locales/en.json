@@ -338,6 +338,7 @@
     "saving": "Saving…",
     "toasts": {
       "saved": "Settings saved.",
+      "reviewFailed": "Review failed ({{count}})",
       "loadFailed": "Could not load settings.",
       "saveFailed": "Could not save settings.",
       "engineFailed": "Could not read engine status.",

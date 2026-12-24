@@ -28,7 +28,7 @@ powered by **yt-dlp**.
   and pause, retry or stop hundreds of downloads in one click, with one-click retry of
   recoverable failures or of selected failed rows, concurrency limits, bandwidth caps, resume
   of partial files, and aggregate progress for the whole run on the taskbar/dock icon. A
-  queued row can be moved to the front with **Download next**.
+  queued row can be moved to the front with **Download next**. When failed downloads are waiting, saving Settings offers a **Review failed** link that opens the queue filtered to them.
 - Downloads interrupted by a quit or crash resume from their saved position on the next
   launch, marked **Interrupted** in the queue until they finish. A setting can leave them
   paused instead.

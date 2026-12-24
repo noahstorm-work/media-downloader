@@ -50,6 +50,23 @@ test("warns about unsaved changes and saves with Ctrl+S", async ({ page }) => {
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 });
 
+test("offers to review failed downloads after saving settings", async ({
+  page,
+}) => {
+  await installTauriMock(page, { failed: 2 });
+  await page.goto("/settings");
+  await page.getByLabel("Download folder").fill("C:\\Users\\test\\Videos");
+  await page.getByRole("button", { name: "Save settings" }).click();
+
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Review failed (2)" }).click();
+
+  await expect(page).toHaveURL(/\/queue\?status=failed$/);
+  await expect(
+    page.getByRole("heading", { name: "Unavailable or removed (2)" }),
+  ).toBeVisible();
+});
+
 test("saves browser cookies and keeps one source at a time", async ({
   page,
 }) => {
