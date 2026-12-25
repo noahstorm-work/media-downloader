@@ -14,6 +14,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useShallow } from "zustand/react/shallow";
 import {
   ArrowUp,
+  ClipboardCopy,
   Download,
   FileVideo,
   FolderOpen,
@@ -38,6 +39,8 @@ import {
 } from "@/components/ui/context-menu";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { cn } from "@/lib/utils";
+import { copyText } from "@/lib/clipboard";
+import { buildFailureReport } from "@/lib/failureReport";
 import { classifyFailure, type FailureKind } from "@/lib/failures";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
 import { runCompletion } from "@/lib/taskbar";
@@ -497,6 +500,21 @@ export function QueuePage() {
     }
   };
 
+  const copyFailureReport = async () => {
+    const failed = useDownloadStore
+      .getState()
+      .items.filter((item) => item.status === "failed");
+    if (failed.length === 0) return;
+    try {
+      await copyText(buildFailureReport(failed));
+      toast.success(t("queue.failureReportCopied"));
+    } catch (error) {
+      toast.error(t("queue.failureReportCopyFailed"), {
+        description: String(error),
+      });
+    }
+  };
+
   const stopMany = async (ids: string[]) => {
     if (ids.length === 0) return;
     try {
@@ -677,6 +695,17 @@ export function QueuePage() {
               {t("queue.retryNeedsAction", {
                 count: needsActionFailedIds.length,
               })}
+            </Button>
+          )}
+          {failedIds.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void copyFailureReport()}
+              title={t("queue.failureReportHint")}
+            >
+              <ClipboardCopy />{" "}
+              {t("queue.failureReport", { count: failedIds.length })}
             </Button>
           )}
           {downloadDir && (

@@ -1153,7 +1153,14 @@ its status filter in the URL, so that view can be linked or reloaded directly.
 The browser test "offers to review failed downloads after saving settings"
 covers the handoff. Queue row pause, resume, retry and cancel controls include
 the download title in their accessible names and tooltips, checked by the queue
-test "names row actions after their download".
+test "names row actions after their download". **Copy failed report (N)** copies a grouped
+summary built by `src/lib/failureReport.ts`: total and per-group counts,
+per-group headings with newest failures first, titles, URLs, diagnoses and
+one-line errors, ending with a reminder to review personal data before sharing.
+`src/lib/failureReport.test.ts` covers grouping, ordering, log fallback and the
+empty report, and the browser test "copies a grouped failure report for support"
+covers the queue button, keyboard activation, clipboard content and success
+toast.
 
 ## Large playlists and whole-run progress
 

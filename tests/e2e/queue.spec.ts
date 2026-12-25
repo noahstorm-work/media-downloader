@@ -791,3 +791,85 @@ test("retries only needs-action failures after settings change", async ({
     page.getByRole("button", { name: "Retry needs action (0)" }),
   ).toBeDisabled();
 });
+
+test("copies a grouped failure report for support", async ({ page }) => {
+  await installTauriMock(page, { failed: 4 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          (
+            window as unknown as { __copiedFailureReport?: string }
+          ).__copiedFailureReport = text;
+        },
+      },
+    });
+    const setFailure = (title: string, error: string, url: string) => {
+      const item = window.__downloads.find((entry) => entry.title === title);
+      if (!item) return;
+      item.url = url;
+      item.error = error;
+      item.rawLog = error;
+    };
+    setFailure(
+      "Failed 1",
+      "ERROR: [youtube] a: This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour.",
+      "https://www.youtube.com/watch?v=rate",
+    );
+    setFailure(
+      "Failed 2",
+      "ERROR: [youtube] b: Sign in to confirm your age. This video may be inappropriate for some users.",
+      "https://www.youtube.com/watch?v=age",
+    );
+    setFailure(
+      "Failed 3",
+      "ERROR: [youtube] c: Video unavailable. This video has not been made available",
+      "https://www.youtube.com/watch?v=removed",
+    );
+    setFailure(
+      "Failed 4",
+      "ERROR: [youtube] d: Private video. Sign in if you've been granted access to this video",
+      "https://www.youtube.com/watch?v=private",
+    );
+  });
+  await page.goto("/queue?status=failed");
+
+  const reportButton = page.getByRole("button", {
+    name: "Copy failed report (4)",
+  });
+  await expect(reportButton).toBeVisible();
+  await reportButton.focus();
+  await page.keyboard.press("Enter");
+
+  await expect(
+    page.getByText("Failure report copied. Review before sharing."),
+  ).toBeVisible();
+  const copied = await page.evaluate(
+    () =>
+      (window as unknown as { __copiedFailureReport?: string })
+        .__copiedFailureReport,
+  );
+  expect(copied).toContain("# Media Downloader failed downloads");
+  expect(copied).toContain(
+    "- Total: 4 (recoverable: 1, needs action: 2, unavailable or removed: 1)",
+  );
+  expect(copied).toContain("## Recoverable (1)");
+  expect(copied).toContain("## Needs cookies or settings (2)");
+  expect(copied).toContain("## Unavailable or removed (1)");
+  expect(copied).toContain(
+    "1. Failed 2\n   - URL: https://www.youtube.com/watch?v=age\n   - Diagnosis: age_restricted",
+  );
+  expect(copied).toContain(
+    "2. Failed 4\n   - URL: https://www.youtube.com/watch?v=private\n   - Diagnosis: private",
+  );
+  expect(copied).toContain(
+    "1. Failed 1\n   - URL: https://www.youtube.com/watch?v=rate\n   - Diagnosis: rate_limited",
+  );
+  expect(copied).toContain(
+    "1. Failed 3\n   - URL: https://www.youtube.com/watch?v=removed\n   - Diagnosis: unavailable",
+  );
+  expect(copied).toContain(
+    "_Review before sharing: titles, links and error messages can contain personal data._",
+  );
+});
