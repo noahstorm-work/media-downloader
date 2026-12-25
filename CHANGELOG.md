@@ -6,6 +6,15 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.22.9] - 2026-12-25
+
+### Added
+
+- Failed downloads that are permanently unavailable or removed can now be
+  cleared from the Queue in one step with **Remove unavailable (N)**. It asks
+  for confirmation, keeps recoverable and needs-action failures, and offers a
+  six-second **Undo** before the history entries are deleted.
+
 ## [0.22.8] - 2026-12-25
 
 ### Changed
