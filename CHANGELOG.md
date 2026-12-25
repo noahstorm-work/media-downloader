@@ -6,6 +6,25 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.22.8] - 2026-12-25
+
+### Changed
+
+- Settings fields now expose clean labels and hint descriptions to assistive
+  technology, with buttons kept outside field labels and section links moving
+  focus to the chosen section heading.
+- Clearing or resetting a field action now returns keyboard focus to the input
+  it belongs to, including the Home URL field, playlist filter, Library search
+  and cookie file path.
+- Playlist folder **Sync** buttons now name the playlist they sync, and the
+  playlist sync dialog keeps focus inside it while phases change.
+
+### Fixed
+
+- Pasting several links announces the review panel and moves focus to it.
+  Failed, loading and finished Home lookups move focus to their error, loading
+  or result content, including a diagnostic Download Doctor panel.
+
 ## [0.22.7] - 2026-12-25
 
 ### Added
