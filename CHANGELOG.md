@@ -6,6 +6,15 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.22.7] - 2026-12-25
+
+### Added
+
+- Failed downloads can be copied as a grouped support report with **Copy failed
+  report (N)** in the Queue. The report includes total and per-group counts,
+  titles, links, diagnoses and one-line errors, plus a reminder to review
+  personal data before sharing.
+
 ## [0.22.6] - 2026-12-24
 
 ### Added
