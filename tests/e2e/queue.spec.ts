@@ -831,7 +831,9 @@ test("removes only unavailable failures with confirmation and undo", async ({
     "Remove 2 unavailable or removed failures from the list? Other failures are kept.",
   );
 
-  await expect(page.getByText("Removed 2 unavailable failures.")).toBeVisible();
+  await expect(
+    page.getByText("Removed 2 unavailable failures.").last(),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Queue", level: 1 }),
   ).toBeFocused();
@@ -861,7 +863,9 @@ test("removes only unavailable failures with confirmation and undo", async ({
   expect(await page.evaluate(() => window.__downloads.length)).toBe(4);
 
   await page.getByRole("button", { name: "Remove unavailable (2)" }).click();
-  await expect(page.getByText("Removed 2 unavailable failures.")).toBeVisible();
+  await expect(
+    page.getByText("Removed 2 unavailable failures.").last(),
+  ).toBeVisible();
   await expect
     .poll(
       () =>
