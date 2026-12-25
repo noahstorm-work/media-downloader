@@ -79,12 +79,14 @@ export function SettingsPage() {
   }, [saveSettings]);
 
   // The update banner links here with #updates; the section nav links with the
-  // other anchors. Scroll once the form exists.
+  // other anchors. Scroll and move focus to the section heading once the form
+  // exists, so Tab continues into that section instead of its top.
   useEffect(() => {
     if (!loaded) return;
     const id = location.hash.replace(/^#/, "");
     if (!id) return;
     document.getElementById(id)?.scrollIntoView({ block: "start" });
+    document.getElementById(id)?.querySelector<HTMLElement>("h2")?.focus();
   }, [loaded, location.hash]);
 
   // The Download Doctor links here with ?focus=cookies; wait for the form so
@@ -202,6 +204,7 @@ export function SettingsPage() {
     setActiveSection(id);
     if (window.location.hash === `#${id}`) {
       document.getElementById(id)?.scrollIntoView({ block: "start" });
+      document.getElementById(id)?.querySelector<HTMLElement>("h2")?.focus();
     } else {
       navigate({ hash: id }, { replace: true });
     }

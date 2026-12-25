@@ -105,7 +105,11 @@ test("previews and applies a playlist sync, asking for a legacy URL once", async
     },
   );
 
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Sync Seed Playlist with the live playlist",
+    })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Find the live playlist" }),
   ).toBeVisible();
@@ -157,7 +161,11 @@ test("reports an up-to-date playlist without offering to apply", async ({
   await installTauriMock(page, { playlist: 1 });
   await page.goto("/library");
 
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Sync Seed Playlist with the live playlist",
+    })
+    .click();
   await expect(
     page.getByText("This folder already matches the playlist."),
   ).toBeVisible();
@@ -180,7 +188,11 @@ test("shows a failed preview and lets the user retry", async ({ page }) => {
       previewError: "Could not load the playlist: network is down",
     };
   });
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Sync Seed Playlist with the live playlist",
+    })
+    .click();
   await expect(page.getByRole("alert")).toContainText(
     "Could not load the playlist: network is down",
   );
@@ -204,7 +216,11 @@ test("shows progress, file count and elapsed time while checking the playlist", 
     window.__mockSyncConfig = { previewDelayMs: 3200 };
   });
 
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Sync Seed Playlist with the live playlist",
+    })
+    .click();
   const dialog = page.getByRole("dialog");
   await expect(
     dialog.getByRole("progressbar", { name: "Checking the playlist" }),
@@ -235,7 +251,11 @@ test("explains a still-running check after 20 seconds", async ({ page }) => {
     window.__mockSyncConfig = { previewDelayMs: 60_000 };
   });
 
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Sync Seed Playlist with the live playlist",
+    })
+    .click();
   const dialog = page.getByRole("dialog");
   await expect(
     dialog.getByText("Large playlists can take a minute or two."),

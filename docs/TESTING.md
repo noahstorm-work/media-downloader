@@ -1207,6 +1207,20 @@ On 2026-12-16 the fast layers passed on Windows: `pnpm test` (84),
 1 ignored), `pnpm lint`, `pnpm typecheck`, `pnpm format:check`,
 `cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`.
 
+## Keyboard and accessibility
+
+`tests/e2e/accessibility.spec.ts` checks the primary keyboard flows in the
+rendered app: Settings fields keep buttons out of labels and expose hint
+descriptions, Settings section navigation lands focus on the section heading,
+the cookie file Clear action returns focus to the field, Home multi-link paste
+focuses and announces its review panel, Home cancel and result clearing restore
+the URL field, failed and retried Home lookups move focus through the alert,
+loading status and result heading, Library search clear and missing-file
+cleanup return focus to search, playlist folders name their playlist in the
+Sync button, and the playlist sync dialog keeps focus inside itself across
+loading, results, retries and closing. The existing touch-target spec continues
+to check 44px targets across the app.
+
 ## What stays manual
 
 CI does not download media (the canary only reads metadata), cannot verify OS

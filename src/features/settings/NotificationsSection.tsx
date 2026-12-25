@@ -21,7 +21,10 @@ export function NotificationsSection() {
 
   return (
     <section className="border-border bg-card space-y-4 rounded-lg border p-5">
-      <h2 className="text-sm font-semibold">
+      <h2
+        tabIndex={-1}
+        className="text-sm font-semibold focus-visible:outline-none"
+      >
         {t("settings.notificationSection")}
       </h2>
       <div className="space-y-1">

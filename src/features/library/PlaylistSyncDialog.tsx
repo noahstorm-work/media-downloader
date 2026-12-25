@@ -168,6 +168,17 @@ export function PlaylistSyncDialog({
     };
   }, []);
 
+  // Controls can disappear when the phase changes (for example Preview turns
+  // into the loading state). Keep focus inside the dialog so keyboard users do
+  // not fall back to the document body while the next phase arrives.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.contains(document.activeElement)) {
+      dialog.focus();
+    }
+  }, [phase]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -264,7 +275,11 @@ export function PlaylistSyncDialog({
         className="border-border bg-background max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-lg border p-5 shadow-xl focus:outline-none"
       >
         <div className="flex items-start justify-between gap-4">
-          <h2 id="playlist-sync-title" className="text-lg font-semibold">
+          <h2
+            id="playlist-sync-title"
+            aria-live="polite"
+            className="text-lg font-semibold"
+          >
             {title}
           </h2>
           <Button

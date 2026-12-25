@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -23,6 +23,10 @@ import { openFile } from "@/lib/files";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { CookieCheck } from "@/lib/types";
 import { Field, inputClass } from "./Fields";
+import { hintId } from "./fieldIds";
+
+const COOKIE_BROWSER_ID = "settings-cookies-browser";
+const COOKIE_FILE_ID = "settings-cookies-file";
 
 const COOKIE_BROWSERS = [
   { value: "chrome", label: "Chrome" },
@@ -51,6 +55,7 @@ export function CookiesSection() {
   );
   const [testingCookies, setTestingCookies] = useState(false);
   const [cookieCheck, setCookieCheck] = useState<CookieCheck | null>(null);
+  const cookieFileRef = useRef<HTMLInputElement>(null);
 
   const chooseCookies = async () => {
     try {
@@ -97,13 +102,21 @@ export function CookiesSection() {
 
   return (
     <section className="border-border bg-card space-y-4 rounded-lg border p-5">
-      <h2 className="text-sm font-semibold">{t("settings.cookiesSection")}</h2>
+      <h2
+        tabIndex={-1}
+        className="text-sm font-semibold focus-visible:outline-none"
+      >
+        {t("settings.cookiesSection")}
+      </h2>
       <div id="cookies-settings" className="scroll-mt-6 space-y-3">
         <Field
           label={t("settings.cookiesBrowser")}
           hint={t("settings.cookiesBrowserHint")}
+          htmlFor={COOKIE_BROWSER_ID}
         >
           <input
+            id={COOKIE_BROWSER_ID}
+            aria-describedby={hintId(COOKIE_BROWSER_ID)}
             list="cookie-browsers"
             value={settings.cookiesBrowser ?? ""}
             onChange={(event) => {
@@ -124,9 +137,16 @@ export function CookiesSection() {
             ))}
           </datalist>
         </Field>
-        <Field label={t("settings.cookies")} hint={t("settings.cookiesHint")}>
+        <Field
+          label={t("settings.cookies")}
+          hint={t("settings.cookiesHint")}
+          htmlFor={COOKIE_FILE_ID}
+        >
           <div className="flex gap-2">
             <input
+              id={COOKIE_FILE_ID}
+              ref={cookieFileRef}
+              aria-describedby={hintId(COOKIE_FILE_ID)}
               value={settings.cookiesFile ?? ""}
               onChange={(event) => {
                 update("cookiesFile", event.target.value);
@@ -151,6 +171,7 @@ export function CookiesSection() {
                 onClick={() => {
                   update("cookiesFile", "");
                   setCookieCheck(null);
+                  cookieFileRef.current?.focus();
                 }}
                 aria-label={t("settings.clearCookies")}
                 title={t("settings.clearCookies")}

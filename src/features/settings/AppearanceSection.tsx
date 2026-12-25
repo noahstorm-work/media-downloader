@@ -29,10 +29,16 @@ export function AppearanceSection() {
 
   return (
     <section className="border-border bg-card space-y-4 rounded-lg border p-5">
-      <h2 className="text-sm font-semibold">{t("settings.appearance")}</h2>
+      <h2
+        tabIndex={-1}
+        className="text-sm font-semibold focus-visible:outline-none"
+      >
+        {t("settings.appearance")}
+      </h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label={t("settings.theme")}>
+        <Field label={t("settings.theme")} htmlFor="settings-theme">
           <select
+            id="settings-theme"
             value={theme}
             onChange={(event) => changeTheme(event.target.value as Theme)}
             className={inputClass}
@@ -42,8 +48,9 @@ export function AppearanceSection() {
             <option value="dark">{t("settings.themeDark")}</option>
           </select>
         </Field>
-        <Field label={t("settings.language")}>
+        <Field label={t("settings.language")} htmlFor="settings-language">
           <select
+            id="settings-language"
             value={settings.language}
             onChange={(event) => changeLanguage(event.target.value)}
             className={inputClass}

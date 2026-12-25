@@ -278,6 +278,7 @@ export function LibraryPage() {
           { count: ids.length },
         ),
       );
+      searchRef.current?.focus();
     } catch (error) {
       toast.error(t("library.removeMissingFailed"), {
         description: String(error),
@@ -291,6 +292,7 @@ export function LibraryPage() {
     () => new Set(),
   );
   const columns = useColumnCount();
+  const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
 
@@ -431,6 +433,7 @@ export function LibraryPage() {
             aria-hidden="true"
           />
           <input
+            ref={searchRef}
             data-search-input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -447,7 +450,10 @@ export function LibraryPage() {
           {query && (
             <button
               type="button"
-              onClick={() => setQuery("")}
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}
               aria-label={t("library.clearSearch")}
               title={t("library.clearSearch")}
               className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center rounded transition-colors focus-visible:ring-2 focus-visible:outline-none"
@@ -523,6 +529,7 @@ export function LibraryPage() {
           {sortedPlaylists.length > 0 && !searching && (
             <Button variant="ghost" size="sm" onClick={toggleEveryFolder}>
               <ChevronDown
+                aria-hidden="true"
                 className={cn(
                   "transition-transform",
                   everyFolderOpen && "rotate-180",
@@ -577,16 +584,19 @@ export function LibraryPage() {
           </p>
           {completed.length === 0 ? (
             <Button className="mt-4" onClick={() => navigate("/")}>
-              <Download /> {t("library.emptyAction")}
+              <Download aria-hidden="true" /> {t("library.emptyAction")}
             </Button>
           ) : (
             <Button
               className="mt-4"
               variant="outline"
               size="sm"
-              onClick={resetFilters}
+              onClick={() => {
+                resetFilters();
+                searchRef.current?.focus();
+              }}
             >
-              <X /> {t("library.resetFilters")}
+              <X aria-hidden="true" /> {t("library.resetFilters")}
             </Button>
           )}
         </div>
@@ -786,7 +796,7 @@ const PlaylistFolder = memo(function PlaylistFolder({
           size="sm"
           className="mr-3 shrink-0"
           onClick={() => onSync(group)}
-          aria-label={t("library.sync")}
+          aria-label={t("library.syncPlaylistTitle", { title: group.title })}
           title={t("library.syncPlaylistTitle", { title: group.title })}
         >
           <RefreshCw aria-hidden="true" />
@@ -887,14 +897,14 @@ const LibraryCard = memo(function LibraryCard({
                 size="sm"
                 onClick={() => void openFile(item.outputPath!)}
               >
-                <ExternalLink /> {t("common.open")}
+                <ExternalLink aria-hidden="true" /> {t("common.open")}
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => void revealFile(item.outputPath!)}
               >
-                <FolderOpen /> {t("common.folder")}
+                <FolderOpen aria-hidden="true" /> {t("common.folder")}
               </Button>
             </>
           )}
@@ -903,7 +913,7 @@ const LibraryCard = memo(function LibraryCard({
             size="sm"
             onClick={() => onDownloadAgain(item)}
           >
-            <RotateCcw /> {t("library.downloadAgain")}
+            <RotateCcw aria-hidden="true" /> {t("library.downloadAgain")}
           </Button>
         </div>
       </div>

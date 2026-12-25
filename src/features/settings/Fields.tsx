@@ -1,21 +1,30 @@
 import type { ReactNode } from "react";
+import { hintId } from "./fieldIds";
 
 /** A labelled form control with an optional hint under it. */
 export function Field({
   label,
   hint,
+  htmlFor,
   children,
 }: {
   label: string;
   hint?: string;
+  htmlFor: string;
   children: ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1 text-sm font-medium">
-      <span className="text-muted-foreground">{label}</span>
+    <div className="flex flex-col gap-1 text-sm font-medium">
+      <label htmlFor={htmlFor} className="text-muted-foreground">
+        {label}
+      </label>
       {children}
-      {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
-    </label>
+      {hint && (
+        <span id={hintId(htmlFor)} className="text-muted-foreground text-xs">
+          {hint}
+        </span>
+      )}
+    </div>
   );
 }
 

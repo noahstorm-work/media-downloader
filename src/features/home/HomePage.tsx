@@ -76,6 +76,10 @@ export function HomePage() {
   const [pendingLinks, setPendingLinks] = useState<string[]>([]);
   const [watchClipboard, setWatchClipboard] = useState(false);
   const urlInputRef = useRef<HTMLInputElement>(null);
+  const multiRegionRef = useRef<HTMLDivElement>(null);
+  const loadingRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const userFetchRef = useRef(false);
   const diagnosis = error ? diagnose(error) : null;
 
   // Pasting several links at once offers to queue them all instead of
@@ -88,14 +92,48 @@ export function HomePage() {
       if (links.length > 1) {
         setPendingLinks(links);
         setUrl("");
-      } else {
-        setPendingLinks([]);
-        setUrl(links[0] ?? trimmed);
+        return;
       }
+      setPendingLinks([]);
+      setUrl(links[0] ?? trimmed);
       urlInputRef.current?.focus();
     },
     [setUrl],
   );
+
+  const startFetch = useCallback(() => {
+    userFetchRef.current = true;
+    void fetchMetadata();
+  }, [fetchMetadata]);
+
+  // A pasted batch gets its own review panel; move focus there so the next
+  // Tab reaches Queue all instead of the (now empty) URL field.
+  useEffect(() => {
+    if (pendingLinks.length > 1) multiRegionRef.current?.focus();
+  }, [pendingLinks.length]);
+
+  // Retry buttons disappear while the lookup restarts; keep focus on the
+  // loading status instead of letting it fall back to the document body.
+  useEffect(() => {
+    if (
+      loading &&
+      (!document.activeElement || document.activeElement === document.body)
+    ) {
+      loadingRef.current?.focus();
+    }
+  }, [loading]);
+
+  // Finish a user-started lookup on its result or error, so keyboard and
+  // screen-reader users land on the new content.
+  useEffect(() => {
+    if (loading || !userFetchRef.current) return;
+    userFetchRef.current = false;
+    if (result) {
+      document.getElementById("home-result-heading")?.focus();
+    } else if (error) {
+      errorRef.current?.focus();
+    }
+  }, [error, loading, result]);
 
   const isUrlDrag = (event: DragEvent<HTMLElement>) => {
     const types = Array.from(event.dataTransfer.types);
@@ -295,17 +333,35 @@ export function HomePage() {
           </p>
         </div>
         {result && (
-          <Button variant="ghost" size="sm" onClick={reset}>
-            <X /> {t("home.clear")}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              reset();
+              urlInputRef.current?.focus();
+            }}
+          >
+            <X aria-hidden="true" /> {t("home.clear")}
           </Button>
         )}
       </header>
+
+      <div role="status" aria-live="polite" className="sr-only">
+        {pendingLinks.length > 1
+          ? t(
+              pendingLinks.length === 1
+                ? "home.multiTitle_one"
+                : "home.multiTitle_other",
+              { count: pendingLinks.length },
+            )
+          : ""}
+      </div>
 
       <form
         className="flex flex-wrap gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          void fetchMetadata();
+          startFetch();
         }}
       >
         <div className="relative min-w-0 flex-1">
@@ -365,9 +421,12 @@ export function HomePage() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => void cancelFetch()}
+            onClick={() => {
+              void cancelFetch();
+              urlInputRef.current?.focus();
+            }}
           >
-            <X /> {t("home.cancel")}
+            <X aria-hidden="true" /> {t("home.cancel")}
           </Button>
         )}
         <Button type="submit" disabled={loading}>
@@ -382,9 +441,11 @@ export function HomePage() {
 
       {pendingLinks.length > 1 && (
         <div
+          ref={multiRegionRef}
           role="region"
           aria-label={t("home.multiLabel")}
-          className="border-border bg-card flex flex-wrap items-start gap-4 rounded-lg border p-4"
+          tabIndex={-1}
+          className="border-border bg-card focus-visible:ring-ring flex flex-wrap items-start gap-4 rounded-lg border p-4 focus-visible:ring-2 focus-visible:outline-none"
         >
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">
@@ -413,7 +474,10 @@ export function HomePage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setPendingLinks([])}
+              onClick={() => {
+                setPendingLinks([]);
+                urlInputRef.current?.focus();
+              }}
             >
               <X aria-hidden="true" /> {t("home.multiClear")}
             </Button>
@@ -429,9 +493,11 @@ export function HomePage() {
 
       {loading && (
         <div
+          ref={loadingRef}
           role="status"
           aria-live="polite"
-          className="border-border text-muted-foreground flex items-center gap-3 rounded-lg border border-dashed p-6 text-sm"
+          tabIndex={-1}
+          className="border-border text-muted-foreground focus-visible:ring-ring flex items-center gap-3 rounded-lg border border-dashed p-6 text-sm focus-visible:ring-2 focus-visible:outline-none"
         >
           <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           {t("home.fetchingHint")}
@@ -441,12 +507,12 @@ export function HomePage() {
       {error &&
         !loading &&
         (diagnosis ? (
-          <div className="border-border bg-card space-y-3 rounded-lg border p-4">
-            <DownloadDoctor
-              rawLog={error}
-              url={url}
-              onRetry={() => void fetchMetadata()}
-            />
+          <div
+            ref={errorRef}
+            tabIndex={-1}
+            className="border-border bg-card focus-visible:ring-ring space-y-3 rounded-lg border p-4 focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <DownloadDoctor rawLog={error} url={url} onRetry={startFetch} />
             <details className="text-muted-foreground text-xs">
               <summary className="inline-flex min-h-11 cursor-pointer items-center select-none">
                 {t("home.rawLog")}
@@ -456,19 +522,17 @@ export function HomePage() {
               </p>
             </details>
             {!diagnosis.actions.includes("retry") && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void fetchMetadata()}
-              >
-                <RotateCcw /> {t("home.retry")}
+              <Button size="sm" variant="outline" onClick={startFetch}>
+                <RotateCcw aria-hidden="true" /> {t("home.retry")}
               </Button>
             )}
           </div>
         ) : (
           <div
+            ref={errorRef}
             role="alert"
-            className="border-destructive/40 bg-destructive/5 rounded-lg border p-4"
+            tabIndex={-1}
+            className="border-destructive/40 bg-destructive/5 focus-visible:ring-ring rounded-lg border p-4 focus-visible:ring-2 focus-visible:outline-none"
           >
             <p className="text-destructive text-sm font-medium">
               {t("home.fetchErrorTitle")}
@@ -480,9 +544,9 @@ export function HomePage() {
               className="mt-3"
               size="sm"
               variant="outline"
-              onClick={() => void fetchMetadata()}
+              onClick={startFetch}
             >
-              <RotateCcw /> {t("home.retry")}
+              <RotateCcw aria-hidden="true" /> {t("home.retry")}
             </Button>
           </div>
         ))}
@@ -512,7 +576,11 @@ export function HomePage() {
               />
             )}
             <div className="min-w-0">
-              <h2 className="truncate text-lg font-semibold">
+              <h2
+                id="home-result-heading"
+                tabIndex={-1}
+                className="truncate text-lg font-semibold focus-visible:outline-none"
+              >
                 {result.video.title}
               </h2>
               <p className="text-muted-foreground text-sm">
@@ -535,7 +603,7 @@ export function HomePage() {
 
           <div className="flex justify-end">
             <Button onClick={() => void downloadVideo()}>
-              <Download /> {t("home.addToQueue")}
+              <Download aria-hidden="true" /> {t("home.addToQueue")}
             </Button>
           </div>
         </div>
@@ -574,6 +642,7 @@ function PlaylistView({
 }) {
   const { t } = useTranslation();
   const selectAllRef = useRef<HTMLInputElement>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Anchor for Shift-click range selection, as a position in the visible list.
   const lastClickedRef = useRef<number | null>(null);
@@ -632,7 +701,13 @@ function PlaylistView({
     <div className="space-y-4">
       <div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
         <div>
-          <h2 className="text-lg font-semibold">{playlist.title}</h2>
+          <h2
+            id="home-result-heading"
+            tabIndex={-1}
+            className="text-lg font-semibold focus-visible:outline-none"
+          >
+            {playlist.title}
+          </h2>
           <p className="text-muted-foreground text-sm tabular-nums">
             {playlist.uploader ?? t("common.unknown")} ·{" "}
             {t("home.playlistVideos", { count: playlist.items.length })}
@@ -658,6 +733,7 @@ function PlaylistView({
           aria-hidden="true"
         />
         <input
+          ref={filterInputRef}
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
           onKeyDown={(event) => {
@@ -674,7 +750,10 @@ function PlaylistView({
         {filter && (
           <button
             type="button"
-            onClick={() => setFilter("")}
+            onClick={() => {
+              setFilter("");
+              filterInputRef.current?.focus();
+            }}
             aria-label={t("home.clearFilter")}
             title={t("home.clearFilter")}
             className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center rounded transition-colors focus-visible:ring-2 focus-visible:outline-none"
@@ -793,13 +872,14 @@ function PlaylistView({
               onClick={() => {
                 lastClickedRef.current = null;
                 setSelected(new Set());
+                selectAllRef.current?.focus();
               }}
             >
               <X aria-hidden="true" /> {t("home.clearSelection")}
             </Button>
           )}
           <Button onClick={onDownload} disabled={selected.size === 0}>
-            <Download /> {t("home.downloadSelected")}
+            <Download aria-hidden="true" /> {t("home.downloadSelected")}
           </Button>
         </div>
       </div>

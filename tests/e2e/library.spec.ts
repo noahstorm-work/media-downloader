@@ -29,7 +29,9 @@ test("folds playlist downloads into an expandable folder", async ({ page }) => {
   await installTauriMock(page, { playlist: 3 });
   await page.goto("/library");
 
-  const folder = page.getByRole("button", { name: /Seed Playlist/ });
+  const folder = page.getByRole("button", {
+    name: /^Seed Playlist \d+ files/,
+  });
   await expect(folder).toBeVisible();
   await expect(folder).toHaveAttribute("aria-expanded", "false");
   await expect(

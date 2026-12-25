@@ -11,6 +11,12 @@ import {
 } from "@/lib/paths";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { Field, inputClass } from "./Fields";
+import { hintId } from "./fieldIds";
+
+const SINGLE_PATTERN_ID = "settings-filename-pattern";
+const PLAYLIST_PATTERN_ID = "settings-playlist-filename-pattern";
+const BANDWIDTH_ID = "settings-bandwidth";
+const PROXY_ID = "settings-proxy";
 
 function PreviewRow({ label, path }: { label: string; path: string }) {
   return (
@@ -57,13 +63,22 @@ export function DownloadsSection() {
 
   return (
     <section className="border-border bg-card space-y-4 rounded-lg border p-5">
-      <h2 className="text-sm font-semibold">{t("settings.downloads")}</h2>
-      <Field label={t("settings.downloadFolder")}>
+      <h2
+        tabIndex={-1}
+        className="text-sm font-semibold focus-visible:outline-none"
+      >
+        {t("settings.downloads")}
+      </h2>
+      <Field
+        label={t("settings.downloadFolder")}
+        htmlFor="settings-download-dir"
+      >
         <div className="flex gap-2">
           <input
+            id="settings-download-dir"
             value={settings.downloadDir}
             onChange={(event) => update("downloadDir", event.target.value)}
-            placeholder="C:\\Users\\…\\Downloads"
+            placeholder="C:\\Users\\.\\Downloads"
             className={`${inputClass} flex-1`}
           />
           <Button
@@ -89,8 +104,11 @@ export function DownloadsSection() {
         <Field
           label={t("settings.singlePattern")}
           hint={t("settings.singlePatternHint")}
+          htmlFor={SINGLE_PATTERN_ID}
         >
           <input
+            id={SINGLE_PATTERN_ID}
+            aria-describedby={hintId(SINGLE_PATTERN_ID)}
             value={settings.filenamePattern}
             onChange={(event) => update("filenamePattern", event.target.value)}
             className={inputClass}
@@ -99,8 +117,11 @@ export function DownloadsSection() {
         <Field
           label={t("settings.playlistPattern")}
           hint={t("settings.playlistPatternHint")}
+          htmlFor={PLAYLIST_PATTERN_ID}
         >
           <input
+            id={PLAYLIST_PATTERN_ID}
+            aria-describedby={hintId(PLAYLIST_PATTERN_ID)}
             value={settings.playlistFilenamePattern}
             onChange={(event) =>
               update("playlistFilenamePattern", event.target.value)
@@ -138,8 +159,9 @@ export function DownloadsSection() {
         />
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label={t("settings.concurrency")}>
+        <Field label={t("settings.concurrency")} htmlFor="settings-concurrency">
           <input
+            id="settings-concurrency"
             type="number"
             min={1}
             max={8}
@@ -153,8 +175,11 @@ export function DownloadsSection() {
         <Field
           label={t("settings.bandwidth")}
           hint={t("settings.bandwidthHint")}
+          htmlFor={BANDWIDTH_ID}
         >
           <input
+            id={BANDWIDTH_ID}
+            aria-describedby={hintId(BANDWIDTH_ID)}
             value={settings.bandwidthLimit ?? ""}
             onChange={(event) => update("bandwidthLimit", event.target.value)}
             placeholder="4M"
@@ -162,8 +187,14 @@ export function DownloadsSection() {
           />
         </Field>
       </div>
-      <Field label={t("settings.proxy")} hint={t("settings.proxyHint")}>
+      <Field
+        label={t("settings.proxy")}
+        hint={t("settings.proxyHint")}
+        htmlFor={PROXY_ID}
+      >
         <input
+          id={PROXY_ID}
+          aria-describedby={hintId(PROXY_ID)}
           value={settings.proxy ?? ""}
           onChange={(event) => update("proxy", event.target.value)}
           placeholder="socks5://127.0.0.1:1080"

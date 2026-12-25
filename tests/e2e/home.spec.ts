@@ -524,6 +524,7 @@ test("filters and range-selects a large playlist", async ({ page }) => {
   await expect(page.getByText("120 selected · 2:00:00 total")).toBeVisible();
   await page.getByRole("button", { name: "Clear selection" }).click();
   await expect(page.getByText("0 selected · 0:00 total")).toBeVisible();
+  await expect(page.getByLabel("Select all")).toBeFocused();
 
   const checkboxes = page.locator(
     'input[type="checkbox"][aria-label^="Select Track"]',
@@ -542,6 +543,7 @@ test("filters and range-selects a large playlist", async ({ page }) => {
 
   await page.getByRole("button", { name: "Clear filter" }).click();
   await expect(filter).toHaveValue("");
+  await expect(filter).toBeFocused();
   await page
     .getByRole("checkbox", { name: "Select Track 1", exact: true })
     .check();

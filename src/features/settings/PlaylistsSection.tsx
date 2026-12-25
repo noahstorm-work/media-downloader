@@ -8,7 +8,12 @@ export function PlaylistsSection() {
 
   return (
     <section className="border-border bg-card space-y-4 rounded-lg border p-5">
-      <h2 className="text-sm font-semibold">{t("settings.playlists")}</h2>
+      <h2
+        tabIndex={-1}
+        className="text-sm font-semibold focus-visible:outline-none"
+      >
+        {t("settings.playlists")}
+      </h2>
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"

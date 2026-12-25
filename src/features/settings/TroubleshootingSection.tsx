@@ -28,7 +28,10 @@ export function TroubleshootingSection() {
   return (
     <section className="border-border bg-card space-y-4 rounded-lg border p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">
+        <h2
+          tabIndex={-1}
+          className="text-sm font-semibold focus-visible:outline-none"
+        >
           {t("settings.troubleshooting")}
         </h2>
         <Button
