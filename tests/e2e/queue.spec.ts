@@ -792,6 +792,131 @@ test("retries only needs-action failures after settings change", async ({
   ).toBeDisabled();
 });
 
+test("removes only unavailable failures with confirmation and undo", async ({
+  page,
+}) => {
+  await installTauriMock(page, { failed: 4 });
+  await page.addInitScript(() => {
+    const setFailure = (title: string, error: string) => {
+      const item = window.__downloads.find((entry) => entry.title === title);
+      if (!item) return;
+      item.error = error;
+      item.rawLog = error;
+    };
+    setFailure(
+      "Failed 1",
+      "ERROR: [youtube] a: The current session has been rate-limited by YouTube for up to an hour.",
+    );
+    setFailure(
+      "Failed 2",
+      "ERROR: [youtube] b: Video unavailable. This video is not available",
+    );
+    setFailure(
+      "Failed 3",
+      "ERROR: [youtube] c: Video unavailable. This video has been removed by the uploader",
+    );
+    setFailure(
+      "Failed 4",
+      "ERROR: [youtube] d: Sign in to confirm your age. This video may be inappropriate for some users.",
+    );
+  });
+  await page.goto("/queue?status=failed");
+
+  const cleanup = page.getByRole("button", { name: "Remove unavailable (2)" });
+  await expect(cleanup).toBeVisible();
+  await cleanup.click();
+  const prompt = await page.evaluate(() => window.__lastMessage);
+  expect(prompt?.title).toBe("Remove unavailable");
+  expect(prompt?.message).toBe(
+    "Remove 2 unavailable or removed failures from the list? Other failures are kept.",
+  );
+
+  await expect(page.getByText("Removed 2 unavailable failures.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Queue", level: 1 }),
+  ).toBeFocused();
+  await expect(page.getByTestId("queue-row")).toHaveCount(2);
+  await expect(
+    page.getByTestId("queue-row").filter({ hasText: "Failed 2" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByTestId("queue-row").filter({ hasText: "Failed 3" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByTestId("queue-row").filter({ hasText: "Failed 1" }),
+  ).toBeVisible();
+  await expect(
+    page.getByTestId("queue-row").filter({ hasText: "Failed 4" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Remove unavailable (2)" }),
+  ).toHaveCount(0);
+  expect(await page.evaluate(() => window.__downloads.length)).toBe(4);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("queue-row")).toHaveCount(4);
+  await expect(
+    page.getByRole("button", { name: "Remove unavailable (2)" }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.__downloads.length)).toBe(4);
+
+  await page.getByRole("button", { name: "Remove unavailable (2)" }).click();
+  await expect(page.getByText("Removed 2 unavailable failures.")).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() =>
+          window.__downloads.map((item) => item.title).sort(),
+        ),
+      { timeout: 9000 },
+    )
+    .toEqual(["Failed 1", "Failed 4"]);
+});
+
+test("keeps unavailable failures when cleanup is cancelled or fails", async ({
+  page,
+}) => {
+  await installTauriMock(page, { failed: 2 });
+  await page.addInitScript(() => {
+    for (const item of window.__downloads) {
+      item.error =
+        "ERROR: [youtube] abc: Video unavailable. This video is not available";
+      item.rawLog = item.error;
+    }
+  });
+  await page.goto("/queue?status=failed");
+
+  const cleanup = page.getByRole("button", { name: "Remove unavailable (2)" });
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Cancel";
+  });
+  await cleanup.click();
+  await expect(page.getByTestId("queue-row")).toHaveCount(2);
+  await expect(cleanup).toBeFocused();
+  expect(await page.evaluate(() => window.__downloads.length)).toBe(2);
+
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Ok";
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "remove_download") throw new Error("disk locked");
+      return original(cmd, args);
+    };
+  });
+  await cleanup.click();
+  await expect(page.getByTestId("queue-row")).toHaveCount(0);
+  await expect
+    .poll(() => page.getByTestId("queue-row").count(), { timeout: 9000 })
+    .toBe(2);
+  await expect(
+    page.getByText("Could not update the selected downloads."),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.__downloads.length)).toBe(2);
+  await expect(
+    page.getByRole("button", { name: "Remove unavailable (2)" }),
+  ).toBeVisible();
+});
+
 test("copies a grouped failure report for support", async ({ page }) => {
   await installTauriMock(page, { failed: 4 });
   await page.addInitScript(() => {

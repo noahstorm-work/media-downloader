@@ -1196,7 +1196,14 @@ one-line errors, ending with a reminder to review personal data before sharing.
 `src/lib/failureReport.test.ts` covers grouping, ordering, log fallback and the
 empty report, and the browser test "copies a grouped failure report for support"
 covers the queue button, keyboard activation, clipboard content and success
-toast.
+toast. **Remove unavailable (N)** clears only the permanent group from the
+list: it asks for confirmation naming the count, hides those rows immediately
+and offers the same six-second **Undo** window as removing one history row, so
+the entries are deleted only after the window closes. Cancelling or a failed
+deletion leaves the rows in place. The browser tests "removes only unavailable
+failures with confirmation and undo" and "keeps unavailable failures when
+cleanup is cancelled or fails" cover the scope, confirmation, undo, delayed
+removal, focus returned to the Queue heading and the failure path.
 
 ## Large playlists and whole-run progress
 

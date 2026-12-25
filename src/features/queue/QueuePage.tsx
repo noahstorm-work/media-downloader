@@ -136,24 +136,28 @@ export function QueuePage() {
   const activeIds = useDownloadStore(useShallow(selectActiveIds));
   const finishedIds = useDownloadStore(useShallow(selectFinishedIds));
   const failedIds = useDownloadStore(useShallow(selectFailedIds));
-  const { recoverableFailedIds, needsActionFailedIds } = useMemo(() => {
-    const meta = new Map(
-      useDownloadStore.getState().items.map((item) => [item.id, item]),
-    );
-    const recoverable: string[] = [];
-    const needsAction: string[] = [];
-    for (const id of failedIds) {
-      const item = meta.get(id);
-      if (!item) continue;
-      const kind = classifyFailure(item.error, item.rawLog);
-      if (kind === "retryable") recoverable.push(id);
-      else if (kind === "needs_action") needsAction.push(id);
-    }
-    return {
-      recoverableFailedIds: recoverable,
-      needsActionFailedIds: needsAction,
-    };
-  }, [failedIds]);
+  const { recoverableFailedIds, needsActionFailedIds, permanentFailedIds } =
+    useMemo(() => {
+      const meta = new Map(
+        useDownloadStore.getState().items.map((item) => [item.id, item]),
+      );
+      const recoverable: string[] = [];
+      const needsAction: string[] = [];
+      const permanent: string[] = [];
+      for (const id of failedIds) {
+        const item = meta.get(id);
+        if (!item) continue;
+        const kind = classifyFailure(item.error, item.rawLog);
+        if (kind === "retryable") recoverable.push(id);
+        else if (kind === "needs_action") needsAction.push(id);
+        else permanent.push(id);
+      }
+      return {
+        recoverableFailedIds: recoverable,
+        needsActionFailedIds: needsAction,
+        permanentFailedIds: permanent,
+      };
+    }, [failedIds]);
   const pausedIds = useDownloadStore(useShallow(selectPausedIds));
   const stoppedIds = useDownloadStore(useShallow(selectStoppedIds));
   const completedIds = useDownloadStore(useShallow(selectCompletedIds));
@@ -201,6 +205,7 @@ export function QueuePage() {
   );
   const selectAllRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
 
@@ -210,7 +215,15 @@ export function QueuePage() {
     () => new Set(),
   );
   const pendingRemoveRef = useRef<Set<string>>(new Set());
-  const removeTimersRef = useRef<Map<string, number>>(new Map());
+  const pendingRemovalsRef = useRef<
+    Map<number, { ids: string[]; timer: number }>
+  >(new Map());
+  const removalSeqRef = useRef(0);
+
+  const removablePermanentIds = useMemo(
+    () => permanentFailedIds.filter((id) => !pendingRemove.has(id)),
+    [pendingRemove, permanentFailedIds],
+  );
 
   const normalized = query.trim().toLowerCase();
 
@@ -531,6 +544,49 @@ export function QueuePage() {
     setSelected(new Set());
   };
 
+  const beginRemoveMany = useCallback(
+    (ids: string[], message: string) => {
+      const fresh = ids.filter((id) => !pendingRemoveRef.current.has(id));
+      if (fresh.length === 0) return;
+      for (const id of fresh) pendingRemoveRef.current.add(id);
+      setPendingRemove(new Set(pendingRemoveRef.current));
+
+      const batchId = ++removalSeqRef.current;
+      const timer = window.setTimeout(() => {
+        pendingRemovalsRef.current.delete(batchId);
+        void useDownloadStore
+          .getState()
+          .removeMany(fresh)
+          .catch((error) => {
+            toast.error(t("queue.bulkFailed"), {
+              description: String(error),
+            });
+          })
+          .finally(() => {
+            for (const id of fresh) pendingRemoveRef.current.delete(id);
+            setPendingRemove(new Set(pendingRemoveRef.current));
+          });
+      }, REMOVE_UNDO_MS);
+      pendingRemovalsRef.current.set(batchId, { ids: fresh, timer });
+
+      toast(message, {
+        duration: REMOVE_UNDO_MS,
+        action: {
+          label: t("common.undo"),
+          onClick: () => {
+            const batch = pendingRemovalsRef.current.get(batchId);
+            if (!batch) return;
+            window.clearTimeout(batch.timer);
+            pendingRemovalsRef.current.delete(batchId);
+            for (const id of batch.ids) pendingRemoveRef.current.delete(id);
+            setPendingRemove(new Set(pendingRemoveRef.current));
+          },
+        },
+      });
+    },
+    [t],
+  );
+
   const beginRemove = useCallback(
     (id: string) => {
       if (pendingRemoveRef.current.has(id)) return;
@@ -538,46 +594,14 @@ export function QueuePage() {
         .getState()
         .items.find((entry) => entry.id === id);
       const label = item?.title ?? item?.url;
-      pendingRemoveRef.current.add(id);
-      setPendingRemove(new Set(pendingRemoveRef.current));
-
-      const commit = () => {
-        removeTimersRef.current.delete(id);
-        pendingRemoveRef.current.delete(id);
-        void useDownloadStore
-          .getState()
-          .remove(id)
-          .catch((error) => {
-            toast.error(t("queue.bulkFailed"), {
-              description: String(error),
-            });
-          })
-          .finally(() => setPendingRemove(new Set(pendingRemoveRef.current)));
-      };
-
-      const timer = window.setTimeout(commit, REMOVE_UNDO_MS);
-      removeTimersRef.current.set(id, timer);
-
-      toast(
+      beginRemoveMany(
+        [id],
         label
           ? t("queue.removed", { title: label })
           : t("queue.removedFallback"),
-        {
-          duration: REMOVE_UNDO_MS,
-          action: {
-            label: t("common.undo"),
-            onClick: () => {
-              const pendingTimer = removeTimersRef.current.get(id);
-              if (pendingTimer !== undefined) window.clearTimeout(pendingTimer);
-              removeTimersRef.current.delete(id);
-              pendingRemoveRef.current.delete(id);
-              setPendingRemove(new Set(pendingRemoveRef.current));
-            },
-          },
-        },
       );
     },
-    [t],
+    [beginRemoveMany, t],
   );
 
   const requestRemove = useCallback(
@@ -605,6 +629,26 @@ export function QueuePage() {
     },
     [beginRemove, t],
   );
+
+  const removeUnavailable = async () => {
+    if (removablePermanentIds.length === 0) return;
+    try {
+      const ok = await confirm(
+        t("queue.removeUnavailableConfirm", {
+          count: removablePermanentIds.length,
+        }),
+        { title: t("queue.removeUnavailableTitle"), kind: "warning" },
+      );
+      if (!ok) return;
+    } catch {
+      return;
+    }
+    beginRemoveMany(
+      removablePermanentIds,
+      t("queue.removedUnavailable", { count: removablePermanentIds.length }),
+    );
+    headingRef.current?.focus();
+  };
 
   const clearHistory = async () => {
     try {
@@ -652,7 +696,13 @@ export function QueuePage() {
     <div className="mx-auto max-w-5xl space-y-6 p-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{t("queue.title")}</h1>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-2xl font-semibold focus-visible:outline-none"
+          >
+            {t("queue.title")}
+          </h1>
           <p className="text-muted-foreground mt-1 text-sm tabular-nums">
             {t("queue.summary", {
               active: activeIds.length,
@@ -706,6 +756,19 @@ export function QueuePage() {
             >
               <ClipboardCopy />{" "}
               {t("queue.failureReport", { count: failedIds.length })}
+            </Button>
+          )}
+          {removablePermanentIds.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void removeUnavailable()}
+              title={t("queue.removeUnavailableHint")}
+            >
+              <Trash2 aria-hidden="true" />{" "}
+              {t("queue.removeUnavailable", {
+                count: removablePermanentIds.length,
+              })}
             </Button>
           )}
           {downloadDir && (
