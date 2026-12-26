@@ -1,6 +1,6 @@
 [package]
 name = "media_downloader"
-version = "0.22.9"
+version = "0.22.10"
 description = "Media Downloader - cross-platform video, audio and playlist downloader"
 authors = ["Media Downloader Contributors"]
 edition = "2021"

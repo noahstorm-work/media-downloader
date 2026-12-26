@@ -6,6 +6,26 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.22.10] - 2026-12-26
+
+### Changed
+
+- Settings checkbox hints are now announced as part of each control's
+  description. Unsaved changes are announced to screen readers, saving moves
+  focus to the Settings heading when the save bar disappears, and keyboard
+  shortcuts respect the leave-with-unsaved-changes guard.
+- Library cards and Queue rows open their context menu from Shift+F10 or the
+  Context Menu key, return focus when the menu closes or an action runs, and
+  move focus to the Queue heading after a row is removed.
+- The Format Picker links its codec, bitrate and audio-only source hints to the
+  related controls, and Download Doctor sends **Open settings** to the proxy,
+  engine or cookies section the diagnosis needs.
+- AppShell announces route and theme changes, moves focus into the page after
+  navigation links and Ctrl+1..4, returns to the download form with Ctrl+L, and
+  keeps the skip link working.
+- The Library missing-file banner now announces only the count and hint while
+  keeping its Remove unavailable action outside the live status.
+
 ## [0.22.9] - 2026-12-25
 
 ### Added
