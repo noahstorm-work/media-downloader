@@ -204,14 +204,19 @@ export function DownloadsSection() {
       <div className="space-y-1">
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input
+            id="settings-resume-on-launch"
             type="checkbox"
             checked={settings.resumeOnLaunch}
             onChange={(event) => update("resumeOnLaunch", event.target.checked)}
+            aria-describedby={hintId("settings-resume-on-launch")}
             className="size-4"
           />
           {t("settings.resumeOnLaunch")}
         </label>
-        <p className="text-muted-foreground text-xs">
+        <p
+          id={hintId("settings-resume-on-launch")}
+          className="text-muted-foreground text-xs"
+        >
           {t("settings.resumeOnLaunchHint")}
         </p>
       </div>

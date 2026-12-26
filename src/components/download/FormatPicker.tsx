@@ -1,4 +1,4 @@
-import type { ChangeEvent } from "react";
+import { useId, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AUDIO_BITRATES,
@@ -58,6 +58,7 @@ function Select({
   onChange,
   formatOption,
   disabled,
+  describedBy,
 }: {
   label: string;
   value: string;
@@ -65,6 +66,7 @@ function Select({
   onChange: (value: string) => void;
   formatOption?: (option: string) => string;
   disabled?: boolean;
+  describedBy?: string;
 }) {
   return (
     <label className="text-muted-foreground flex flex-col gap-1 text-xs font-medium">
@@ -72,6 +74,7 @@ function Select({
       <select
         value={value}
         disabled={disabled}
+        aria-describedby={describedBy}
         onChange={(event) => onChange(event.target.value)}
         className="border-input bg-background text-foreground focus-visible:ring-ring h-11 rounded-md border px-2 text-sm shadow-sm outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
       >
@@ -102,7 +105,7 @@ function Toggle({
         onChange={(event: ChangeEvent<HTMLInputElement>) =>
           onChange(event.target.checked)
         }
-        className="border-input size-4 rounded"
+        className="border-input focus-visible:ring-ring size-4 rounded focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
       />
       {label}
     </label>
@@ -111,6 +114,10 @@ function Toggle({
 
 export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
   const { t } = useTranslation();
+  const id = useId();
+  const audioOnlySourceId = `${id}-audio-only-source`;
+  const codecHintId = `${id}-codec-hint`;
+  const bitrateHintId = `${id}-bitrate-hint`;
   const set = <K extends keyof FormatSelection>(
     key: K,
     next: FormatSelection[K],
@@ -153,6 +160,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
       <div
         role="group"
         aria-label={t("format.kindLabel")}
+        aria-describedby={hasVideo ? undefined : audioOnlySourceId}
         className="bg-muted inline-flex w-full rounded-md p-1"
       >
         {(["video", "audio"] as MediaKind[]).map((option) => (
@@ -175,7 +183,10 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
       </div>
 
       {!hasVideo && (
-        <p className="text-muted-foreground -mt-1 text-xs">
+        <p
+          id={audioOnlySourceId}
+          className="text-muted-foreground -mt-1 text-xs"
+        >
           {t("format.audioOnlySource")}
         </p>
       )}
@@ -209,6 +220,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
               label={t("format.videoCodec")}
               value={value.videoCodec ?? "auto"}
               options={VIDEO_CODECS}
+              describedBy={codecHintId}
               onChange={(videoCodec) => set("videoCodec", videoCodec)}
               formatOption={(codec) => {
                 switch (codec) {
@@ -235,7 +247,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
               }
             />
           </div>
-          <p className="text-muted-foreground text-xs">
+          <p id={codecHintId} className="text-muted-foreground text-xs">
             {t("format.codecHint")}
           </p>
         </>
@@ -270,6 +282,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
                 label={t("format.bitrate")}
                 value={value.audioQuality ?? "best"}
                 options={AUDIO_BITRATES}
+                describedBy={bitrateHintId}
                 onChange={(audioQuality) => set("audioQuality", audioQuality)}
                 formatOption={(quality) =>
                   quality === "best" ? t("format.bestAudio") : `${quality} kbps`
@@ -304,7 +317,7 @@ export function FormatPicker({ value, onChange, media }: FormatPickerProps) {
             />
           </div>
           {!bitrateIgnored && (
-            <p className="text-muted-foreground text-xs">
+            <p id={bitrateHintId} className="text-muted-foreground text-xs">
               {t("format.bitrateHint")}
             </p>
           )}

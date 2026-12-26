@@ -43,7 +43,9 @@ test("warns about unsaved changes and saves with Ctrl+S", async ({ page }) => {
   await page.goto("/settings");
 
   await page.getByLabel("Download folder").fill("C:\\Users\\test\\Videos");
-  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: "Unsaved changes" }),
+  ).toBeVisible();
 
   await page.keyboard.press("Control+s");
   await expect(page.getByText("Settings saved.")).toBeVisible();
@@ -366,7 +368,9 @@ test("saves notification toggles and sends a test notification", async ({
     ]);
 
   await failed.uncheck();
-  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: "Unsaved changes" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
 
@@ -412,13 +416,24 @@ test("asks before leaving settings with unsaved changes", async ({ page }) => {
   });
   await page.getByRole("link", { name: "Library" }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: "Unsaved changes" }),
+  ).toBeVisible();
 
   const prompt = await page.evaluate(() => window.__lastMessage);
   expect(prompt?.title).toBe("Unsaved changes");
   expect(prompt?.message).toBe(
     "You have unsaved changes. Leave without saving?",
   );
+
+  await page.evaluate(() => {
+    window.__lastMessage = undefined;
+  });
+  await page.keyboard.press("Control+l");
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect
+    .poll(() => page.evaluate(() => window.__lastMessage?.title))
+    .toBe("Unsaved changes");
 
   await page.evaluate(() => {
     window.__mockMessageResponse = "Ok";

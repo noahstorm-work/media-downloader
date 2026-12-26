@@ -37,6 +37,7 @@ import {
   ContextMenu,
   MenuItem,
 } from "@/components/ui/context-menu";
+import { contextMenuAnchor, isContextMenuKey } from "@/lib/contextMenu";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { cn } from "@/lib/utils";
 import { copyText } from "@/lib/clipboard";
@@ -194,12 +195,18 @@ export function QueuePage() {
     x: number;
     y: number;
     id: string;
+    focusTarget: HTMLElement;
   } | null>(null);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
-  const openContextMenu = useCallback((event: React.MouseEvent, id: string) => {
-    event.preventDefault();
-    setContextMenu({ x: event.clientX, y: event.clientY, id });
-  }, []);
+  const openContextMenu = useCallback(
+    (
+      event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>,
+      id: string,
+    ) => {
+      setContextMenu({ ...contextMenuAnchor(event), id });
+    },
+    [],
+  );
   const [selected, setSelected] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -626,6 +633,13 @@ export function QueuePage() {
         }
       }
       beginRemove(id);
+      // The row and its menu disappear immediately; keep focus on the page
+      // instead of dropping it on document.body.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) {
+          headingRef.current?.focus();
+        }
+      });
     },
     [beginRemove, t],
   );
@@ -1013,6 +1027,7 @@ export function QueuePage() {
           x={contextMenu.x}
           y={contextMenu.y}
           id={contextMenu.id}
+          focusTarget={contextMenu.focusTarget}
           onClose={closeContextMenu}
           onRemove={requestRemove}
         />
@@ -1040,12 +1055,14 @@ function QueueContextMenu({
   x,
   y,
   id,
+  focusTarget,
   onClose,
   onRemove,
 }: {
   x: number;
   y: number;
   id: string;
+  focusTarget: HTMLElement | null;
   onClose: () => void;
   onRemove: (id: string) => void;
 }) {
@@ -1077,6 +1094,7 @@ function QueueContextMenu({
       y={y}
       label={t("queue.rowActions", { title })}
       onClose={onClose}
+      returnFocus={focusTarget}
     >
       {item.status === "completed" && item.outputPath && (
         <>
@@ -1315,7 +1333,10 @@ const QueueRow = memo(function QueueRow({
   checked?: boolean;
   onToggle?: (id: string) => void;
   onRemove: (id: string) => void;
-  onContextMenu?: (event: React.MouseEvent, id: string) => void;
+  onContextMenu?: (
+    event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>,
+    id: string,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const item = useDownloadStore((state) =>
@@ -1341,8 +1362,12 @@ const QueueRow = memo(function QueueRow({
   return (
     <div
       data-testid="queue-row"
+      tabIndex={-1}
       onContextMenu={(event) => onContextMenu?.(event, item.id)}
-      className="border-border bg-card rounded-lg border p-4"
+      onKeyDown={(event) => {
+        if (isContextMenuKey(event)) onContextMenu?.(event, item.id);
+      }}
+      className="border-border bg-card focus-visible:ring-ring rounded-lg border p-4 focus-visible:ring-2 focus-visible:outline-none"
     >
       <div className="flex items-start gap-3">
         {onToggle && (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diagnose } from "./doctor";
+import { diagnose, settingsFocusForDiagnosis } from "./doctor";
 import en from "./locales/en.json";
 
 /** Every diagnosis code must have a matching translation entry. */
@@ -211,6 +211,15 @@ describe("diagnose", () => {
 
   it("returns null for unknown output", () => {
     expect(diagnose("[download] 100% of 3.2MiB")).toBeNull();
+  });
+
+  it("sends every settings diagnosis to the right section", () => {
+    expect(settingsFocusForDiagnosis("bot_check")).toBe("proxy");
+    expect(settingsFocusForDiagnosis("rate_limited")).toBe("proxy");
+    expect(settingsFocusForDiagnosis("region")).toBe("proxy");
+    expect(settingsFocusForDiagnosis("js_runtime")).toBe("engine");
+    expect(settingsFocusForDiagnosis("unavailable")).toBe("cookies");
+    expect(settingsFocusForDiagnosis("format")).toBeNull();
   });
 
   it("has translations for every diagnosis and action", () => {

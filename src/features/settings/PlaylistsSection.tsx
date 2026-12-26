@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { hintId } from "./fieldIds";
 
 export function PlaylistsSection() {
   const { t } = useTranslation();
@@ -27,14 +28,21 @@ export function PlaylistsSection() {
       </label>
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
+          id="settings-create-m3u8"
           type="checkbox"
           checked={settings.createM3u8}
           onChange={(event) => update("createM3u8", event.target.checked)}
+          aria-describedby={hintId("settings-create-m3u8")}
           className="size-4"
         />
         {t("settings.m3u8")}
       </label>
-      <p className="text-muted-foreground text-xs">{t("settings.m3u8Hint")}</p>
+      <p
+        id={hintId("settings-create-m3u8")}
+        className="text-muted-foreground text-xs"
+      >
+        {t("settings.m3u8Hint")}
+      </p>
     </section>
   );
 }

@@ -63,6 +63,54 @@ test("settings fields expose clean labels and descriptions", async ({
     /A cookies\.txt file exported from your browser/,
   );
 
+  await expect(
+    page.getByRole("checkbox", { name: "Notify when a download finishes" }),
+  ).toHaveAccessibleDescription(
+    "A short desktop notification with the file title.",
+  );
+  await expect(
+    page.getByRole("checkbox", { name: "Notify when a download fails" }),
+  ).toHaveAccessibleDescription(
+    "Useful when a long queue runs in the background.",
+  );
+  await expect(
+    page.getByRole("checkbox", {
+      name: "Resume unfinished downloads when the app starts",
+    }),
+  ).toHaveAccessibleDescription(
+    "Downloads cut off by a quit or crash pick up where they left off. Turn this off to leave them paused until you resume them.",
+  );
+  await expect(
+    page.getByRole("checkbox", {
+      name: "Keep running in the tray when the window is closed",
+    }),
+  ).toHaveAccessibleDescription(
+    "The tray icon can reopen the window or quit the app. Takes effect after saving.",
+  );
+  await expect(
+    page.getByRole("checkbox", {
+      name: "Write an .m3u8 playlist file next to the downloads",
+    }),
+  ).toHaveAccessibleDescription(
+    "Playlist order is also written into the track metadata, so audio files stay in order in other players.",
+  );
+  await expect(
+    page.getByRole("checkbox", { name: "Check for updates automatically" }),
+  ).toHaveAccessibleDescription(
+    "Checks once at launch. Nothing is downloaded until you ask.",
+  );
+
+  const danglingDescriptions = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("[aria-describedby]"))
+      .filter((element) =>
+        (element.getAttribute("aria-describedby") ?? "")
+          .split(/\s+/)
+          .some((id) => id && !document.getElementById(id)),
+      )
+      .map((element) => element.outerHTML.slice(0, 120)),
+  );
+  expect(danglingDescriptions).toEqual([]);
+
   const multiControlLabels = await page.evaluate(() =>
     Array.from(document.querySelectorAll("label"))
       .filter(
@@ -264,6 +312,11 @@ test("removing missing files returns focus to the library search", async ({
   });
   await page.goto("/library");
   await expect(page.getByText("2 files are missing")).toBeVisible();
+  const missingStatus = page
+    .getByRole("status")
+    .filter({ hasText: "2 files are missing" });
+  await expect(missingStatus).toBeVisible();
+  await expect(missingStatus.getByRole("button")).toHaveCount(0);
   await page.getByRole("button", { name: "Remove missing" }).click();
   await expect(page.getByText("Removed 2 missing downloads.")).toBeVisible();
   await expect(
@@ -355,4 +408,384 @@ test("playlist sync error retry keeps focus inside the dialog", async ({
     dialog.getByText("This folder already matches the playlist."),
   ).toBeVisible();
   await expect(dialog).toBeFocused();
+});
+
+test("saving settings announces the dirty state and lands focus on the heading", async ({
+  page,
+}) => {
+  await installTauriMock(page);
+  await page.goto("/settings");
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
+
+  const unsaved = page
+    .getByRole("status")
+    .filter({ hasText: "Unsaved changes" });
+  await expect(unsaved).toHaveCount(0);
+
+  const notify = page.getByRole("checkbox", {
+    name: "Notify when a download finishes",
+  });
+  await notify.click();
+  await expect(unsaved).toHaveCount(1);
+  await expect(unsaved).toHaveText("Unsaved changes");
+  await expect(notify).toBeFocused();
+
+  await page
+    .getByRole("button", { name: "Save settings", exact: true })
+    .click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await expect(unsaved).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeFocused();
+});
+
+test("library cards open their context menu from the keyboard", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 1 });
+  await page.goto("/library");
+  const card = page.locator("article", { hasText: "Video 1" });
+  const open = card.getByRole("button", { name: "Open", exact: true });
+  await open.focus();
+
+  await page.keyboard.press("Shift+F10");
+  const menu = page.getByRole("menu", { name: "More actions for Video 1" });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(open).toBeFocused();
+
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ContextMenu",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("End");
+  const favorite = menu.getByRole("menuitem", { name: "Add to favorites" });
+  await expect(favorite).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(
+    card.getByRole("button", { name: "Remove from favorites" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(open).toBeFocused();
+});
+
+test("queue rows open their context menu from the keyboard", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 1 });
+  await page.goto("/queue");
+  const trigger = page.getByRole("button", {
+    name: "More actions for Video 1",
+  });
+  await trigger.focus();
+
+  await page.keyboard.press("Shift+F10");
+  const menu = page.getByRole("menu", {
+    name: "More actions for Video 1",
+  });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ContextMenu",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test("removing a queue row from its context menu returns focus to the heading", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 1 });
+  await page.goto("/queue");
+  const trigger = page.getByRole("button", {
+    name: "More actions for Video 1",
+  });
+  await trigger.focus();
+  await page.keyboard.press("Shift+F10");
+  const menu = page.getByRole("menu", {
+    name: "More actions for Video 1",
+  });
+  await page.keyboard.press("End");
+  await expect(menu.getByRole("menuitem", { name: "Remove" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId("queue-row")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Queue", exact: true }),
+  ).toBeFocused();
+});
+
+test("download doctor keeps its actions outside the diagnosed status", async ({
+  page,
+}) => {
+  await installTauriMock(page, { failed: 1 });
+  await page.addInitScript(() => {
+    const item = window.__downloads.find((entry) => entry.title === "Failed 1");
+    if (!item) return;
+    item.error =
+      "ERROR: [youtube] failed: Video unavailable. This video has been removed by the uploader";
+    item.rawLog = "";
+  });
+  await page.goto("/queue");
+  await page.getByRole("button", { name: "Failed", exact: true }).click();
+
+  const status = page
+    .getByRole("status")
+    .filter({ hasText: "Video unavailable" });
+  await expect(status).toBeVisible();
+  await expect(status.getByRole("button")).toHaveCount(0);
+
+  await page
+    .getByRole("button", { name: "Open settings", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/settings\?focus=cookies$/);
+  await expect(
+    page.getByLabel("Read cookies from a browser (optional)"),
+  ).toBeFocused();
+});
+
+test("download doctor opens settings at the proxy for a bot check", async ({
+  page,
+}) => {
+  await installTauriMock(page);
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        throw new Error(
+          "ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you're not a bot",
+        );
+      }
+      return original(cmd, args);
+    };
+  });
+
+  await page
+    .getByLabel("Video, track or playlist URL")
+    .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await expect(
+    page.getByText("YouTube is limiting this network"),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Open settings", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/settings\?focus=proxy$/);
+  await expect(
+    page.getByRole("textbox", { name: "Proxy (optional)", exact: true }),
+  ).toBeFocused();
+});
+
+test("download doctor opens settings at the engine heading", async ({
+  page,
+}) => {
+  await installTauriMock(page);
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        throw new Error(
+          "ERROR: yt-dlp needs no supported JavaScript runtime for YouTube",
+        );
+      }
+      return original(cmd, args);
+    };
+  });
+
+  await page
+    .getByLabel("Video, track or playlist URL")
+    .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await expect(page.getByText("JavaScript runtime missing")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Open settings", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/settings\?focus=engine$/);
+  await expect(
+    page.getByRole("heading", { name: "Engine", exact: true }),
+  ).toBeFocused();
+});
+
+test("format picker links hints to its controls and works from the keyboard", async ({
+  page,
+}) => {
+  await installTauriMock(page);
+  await page.goto("/");
+  await page
+    .getByLabel("Video, track or playlist URL")
+    .fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Sample Video Title" }),
+  ).toBeVisible();
+
+  const kindGroup = page.getByRole("group", { name: "Format type" });
+  expect(await kindGroup.getAttribute("aria-describedby")).toBeNull();
+  await expect(
+    page.getByRole("combobox", { name: "Codec", exact: true }),
+  ).toHaveAccessibleDescription(
+    "MP4, MOV and AVI prefer H.264/AAC for maximum compatibility. MKV/WebM keep AV1/VP9 + Opus. Pick a codec to force one, or leave Auto.",
+  );
+
+  const summary = page.getByText("Advanced options", { exact: true });
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  const embedMetadata = page.getByRole("checkbox", {
+    name: "Embed metadata",
+  });
+  await expect(embedMetadata).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(embedMetadata).toBeFocused();
+  const wasChecked = await embedMetadata.isChecked();
+  await page.keyboard.press("Space");
+  await expect(embedMetadata).toBeChecked({ checked: !wasChecked });
+
+  await page.getByRole("button", { name: "Audio only" }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Bitrate", exact: true }),
+  ).toHaveAccessibleDescription(
+    "192 kbps is a good balance. 320 kbps makes the largest MP3/M4A files; the source is usually 128–160 kbps.",
+  );
+});
+
+test("audio-only format pickers describe why video is unavailable", async ({
+  page,
+}) => {
+  await installTauriMock(page);
+  await page.goto("/");
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        return {
+          video: {
+            id: "flickermood",
+            title: "Flickermood",
+            webpageUrl: "https://soundcloud.com/forss/flickermood",
+            uploader: "Forss",
+            duration: 214,
+            thumbnail: "",
+            isLive: false,
+            formats: [
+              {
+                formatId: "aac_160k",
+                ext: "m4a",
+                vcodec: "none",
+                acodec: "mp4a",
+                abr: 160,
+                quality: "160 kbps",
+                kind: "audio",
+              },
+            ],
+            subtitles: [],
+          },
+        };
+      }
+      return original(cmd, args);
+    };
+  });
+
+  await page
+    .getByLabel("Video, track or playlist URL")
+    .fill("https://soundcloud.com/forss/flickermood");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await expect(
+    page.getByRole("group", { name: "Format type" }),
+  ).toHaveAccessibleDescription(
+    "This source has no video stream, so it will be saved as audio.",
+  );
+  await expect(
+    page.getByRole("button", { name: "Video", exact: true }),
+  ).toBeDisabled();
+});
+
+test("navigation moves focus into the page and announces route and theme changes", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 2 });
+  await page.goto("/library");
+  await expect(
+    page.getByRole("heading", { name: "Library", exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Queue", exact: true }).click();
+  await expect(page).toHaveURL(/\/queue$/);
+  await expect(page.locator("#main-scroll")).toBeFocused();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Queue page" }),
+  ).toHaveCount(1);
+
+  await page.keyboard.press("Control+3");
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(page.locator("#main-scroll")).toBeFocused();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Library page" }),
+  ).toHaveCount(1);
+
+  await page.keyboard.press("Control+4");
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.locator("#main-scroll")).toBeFocused();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Settings page" }),
+  ).toHaveCount(1);
+
+  await page.keyboard.press("Control+2");
+  await expect(page).toHaveURL(/\/queue$/);
+  await expect(page.locator("#main-scroll")).toBeFocused();
+
+  await page.keyboard.press("Control+1");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByLabel("Video, track or playlist URL")).toBeFocused();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Download page" }),
+  ).toHaveCount(1);
+
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(page.locator("#main-scroll")).toBeFocused();
+
+  await page.keyboard.press("Control+l");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByLabel("Video, track or playlist URL")).toBeFocused();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Download page" }),
+  ).toHaveCount(1);
+
+  const themeButton = page.getByRole("button", { name: /^Theme:/ });
+  const initialLabel = await themeButton.getAttribute("aria-label");
+  await themeButton.click();
+  await expect(themeButton).not.toHaveAttribute(
+    "aria-label",
+    initialLabel ?? "",
+  );
+  await expect(
+    page.getByRole("status").filter({ hasText: "Theme changed to" }),
+  ).toHaveText("Theme changed to Light.");
 });

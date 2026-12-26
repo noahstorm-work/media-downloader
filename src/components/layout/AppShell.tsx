@@ -1,6 +1,6 @@
-import { useEffect, Suspense } from "react";
+import { useEffect, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Download,
   Library,
@@ -21,6 +21,12 @@ import type { Theme } from "@/stores/themeStore";
 
 const THEME_ORDER: Theme[] = ["system", "light", "dark"];
 const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
+const ROUTE_LABEL_KEYS: Record<string, string> = {
+  "/": "nav.home",
+  "/queue": "nav.queue",
+  "/library": "nav.library",
+  "/settings": "nav.settings",
+};
 
 /** Shown for the moment it takes a page chunk to load from disk. */
 function PageSkeleton() {
@@ -44,6 +50,9 @@ function PageSkeleton() {
 export function AppShell() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [themeAnnouncement, setThemeAnnouncement] = useState("");
+  const previousPathRef = useRef(location.pathname);
   const startListener = useDownloadStore((state) => state.startListener);
   // Select a number, not the items array: ten progress events per second must
   // not re-render the navigation shell.
@@ -84,6 +93,27 @@ export function AppShell() {
     void useUpdateStore.getState().check({ silent: true });
   }, [settingsLoaded, autoCheckUpdates]);
 
+  const routeLabelKey = ROUTE_LABEL_KEYS[location.pathname];
+  const routeAnnouncement = routeLabelKey
+    ? t("nav.pageAnnounced", { page: t(routeLabelKey) })
+    : "";
+
+  // Move focus into the content after a route change unless the new page
+  // already focused something inside it (autofocus, ?focus=, etc.).
+  useEffect(() => {
+    const pathname = location.pathname;
+    if (previousPathRef.current === pathname) return;
+    previousPathRef.current = pathname;
+    const frame = requestAnimationFrame(() => {
+      const main = document.getElementById("main-scroll");
+      if (!main) return;
+      const active = document.activeElement;
+      if (active instanceof Node && main.contains(active)) return;
+      main.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [location.pathname, t]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
@@ -107,6 +137,18 @@ export function AppShell() {
         if (editing) return;
         event.preventDefault();
         navigate(route);
+        requestAnimationFrame(() => {
+          const main = document.getElementById("main-scroll");
+          if (
+            main &&
+            !(
+              document.activeElement instanceof Node &&
+              main.contains(document.activeElement)
+            )
+          ) {
+            main.focus();
+          }
+        });
         return;
       }
       if (event.key.toLowerCase() === "l") {
@@ -115,6 +157,9 @@ export function AppShell() {
         if (input instanceof HTMLInputElement) {
           input.focus();
           input.select();
+        } else {
+          // Home's autofocus puts focus in the URL field once it mounts.
+          navigate("/");
         }
         return;
       }
@@ -142,27 +187,44 @@ export function AppShell() {
   ];
 
   const ThemeIcon = THEME_ICON[theme];
+  const themeName = (value: Theme) =>
+    t(
+      `settings.${value === "system" ? "themeSystem" : value === "light" ? "themeLight" : "themeDark"}`,
+    );
   const cycleTheme = () => {
     const next =
       THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
     setTheme(next);
     useSettingsStore.getState().update("theme", next);
     void useSettingsStore.getState().save();
+    setThemeAnnouncement(t("nav.themeChanged", { theme: themeName(next) }));
   };
 
-  const themeLabel = t(
-    `settings.${theme === "system" ? "themeSystem" : theme === "light" ? "themeLight" : "themeDark"}`,
-  );
+  const themeLabel = themeName(theme);
 
   return (
     <div className="bg-background text-foreground flex h-screen overflow-hidden">
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {routeAnnouncement}
+      </div>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {themeAnnouncement}
+      </div>
       <a
         href="#main-scroll"
         onClick={(event) => {
           event.preventDefault();
-          requestAnimationFrame(() =>
-            document.getElementById("main-scroll")?.focus(),
-          );
+          document.getElementById("main-scroll")?.focus();
         }}
         className="bg-primary text-primary-foreground sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:inline-flex focus:min-h-11 focus:min-w-11 focus:items-center focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:shadow-lg"
       >

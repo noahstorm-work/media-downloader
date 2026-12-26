@@ -29,6 +29,7 @@ import { confirm } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, MenuItem } from "@/components/ui/context-menu";
+import { contextMenuAnchor, isContextMenuKey } from "@/lib/contextMenu";
 import { api } from "@/lib/tauri";
 import { formatBytes, formatDuration } from "@/lib/format";
 import { openFile, revealFile } from "@/lib/files";
@@ -235,6 +236,7 @@ export function LibraryPage() {
     x: number;
     y: number;
     item: DownloadItem;
+    focusTarget: HTMLElement;
   } | null>(null);
   const [syncGroup, setSyncGroup] = useState<PlaylistGroup | null>(null);
   const openSync = useCallback((group: PlaylistGroup) => {
@@ -243,9 +245,11 @@ export function LibraryPage() {
   const closeSync = useCallback(() => setSyncGroup(null), []);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const openContextMenu = useCallback(
-    (event: React.MouseEvent, item: DownloadItem) => {
-      event.preventDefault();
-      setContextMenu({ x: event.clientX, y: event.clientY, item });
+    (
+      event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>,
+      item: DownloadItem,
+    ) => {
+      setContextMenu({ ...contextMenuAnchor(event), item });
     },
     [],
   );
@@ -464,24 +468,36 @@ export function LibraryPage() {
         </div>
       </header>
 
-      {missingCount > 0 && (
+      <div
+        className={cn(
+          missingCount > 0
+            ? "flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4"
+            : "sr-only",
+        )}
+      >
         <div
           role="status"
-          className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4"
+          aria-live="polite"
+          aria-atomic="true"
+          className="min-w-0 flex-1"
         >
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium tabular-nums">
-              {t(
-                missingCount === 1
-                  ? "library.missingTitle_one"
-                  : "library.missingTitle_other",
-                { count: missingCount },
-              )}
-            </p>
-            <p className="text-muted-foreground mt-0.5 text-xs">
-              {t("library.missingHint")}
-            </p>
-          </div>
+          {missingCount > 0 && (
+            <>
+              <p className="text-sm font-medium tabular-nums">
+                {t(
+                  missingCount === 1
+                    ? "library.missingTitle_one"
+                    : "library.missingTitle_other",
+                  { count: missingCount },
+                )}
+              </p>
+              <p className="text-muted-foreground mt-0.5 text-xs">
+                {t("library.missingHint")}
+              </p>
+            </>
+          )}
+        </div>
+        {missingCount > 0 && (
           <Button
             type="button"
             variant="outline"
@@ -490,8 +506,8 @@ export function LibraryPage() {
           >
             <Trash2 aria-hidden="true" /> {t("library.removeMissing")}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -674,6 +690,7 @@ export function LibraryPage() {
             title: contextMenu.item.title ?? contextMenu.item.url,
           })}
           onClose={closeContextMenu}
+          returnFocus={contextMenu.focusTarget}
         >
           {contextMenu.item.outputPath &&
             !missingIds.has(contextMenu.item.id) && (
@@ -820,13 +837,20 @@ const LibraryCard = memo(function LibraryCard({
   missing: boolean;
   onToggleFavorite: (id: string) => void;
   onDownloadAgain: (item: DownloadItem) => void;
-  onContextMenu: (event: React.MouseEvent, item: DownloadItem) => void;
+  onContextMenu: (
+    event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>,
+    item: DownloadItem,
+  ) => void;
 }) {
   const { t } = useTranslation();
   return (
     <article
+      tabIndex={-1}
       onContextMenu={(event) => onContextMenu(event, item)}
-      className="border-border bg-card hover:border-foreground/20 flex flex-col overflow-hidden rounded-lg border transition-colors"
+      onKeyDown={(event) => {
+        if (isContextMenuKey(event)) onContextMenu(event, item);
+      }}
+      className="border-border bg-card hover:border-foreground/20 focus-visible:ring-ring flex flex-col overflow-hidden rounded-lg border transition-colors focus-visible:ring-2 focus-visible:outline-none"
     >
       <div className="bg-muted relative aspect-video w-full overflow-hidden">
         {item.thumbnail ? (

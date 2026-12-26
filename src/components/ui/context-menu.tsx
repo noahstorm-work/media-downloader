@@ -1,5 +1,7 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -17,6 +19,8 @@ const ANCHOR_GAP = 4;
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
+
+const MenuFocusContext = createContext<(() => void) | null>(null);
 
 /**
  * Keyboard behavior shared by both menus: focus an item on open, move with
@@ -141,12 +145,15 @@ export function ContextMenu({
   y,
   label,
   onClose,
+  returnFocus,
   children,
 }: {
   x: number;
   y: number;
   label: string;
   onClose: () => void;
+  /** Element that opened the menu; focus returns here when it closes. */
+  returnFocus?: HTMLElement | null;
   children: ReactNode;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -181,29 +188,40 @@ export function ContextMenu({
     });
   }, [x, y]);
 
+  const restoreFocus = useCallback(() => {
+    if (returnFocus?.isConnected) {
+      returnFocus.focus();
+      return;
+    }
+    const previous = previouslyFocused.current;
+    if (previous?.isConnected) previous.focus();
+  }, [returnFocus]);
+
   const handleClose = useCallback(
-    (restoreFocus?: boolean) => {
-      if (restoreFocus) previouslyFocused.current?.focus();
+    (restoreFocusNow?: boolean) => {
+      if (restoreFocusNow) restoreFocus();
       onClose();
     },
-    [onClose],
+    [onClose, restoreFocus],
   );
 
   useMenuDismiss(menuRef, null, handleClose);
   useMenuKeyboard(menuRef, position !== null, "first", handleClose);
 
   return createPortal(
-    <div
-      ref={menuRef}
-      role="menu"
-      aria-label={label}
-      tabIndex={-1}
-      data-context-menu
-      style={menuStyle(position)}
-      className={menuClassName}
-    >
-      {children}
-    </div>,
+    <MenuFocusContext.Provider value={restoreFocus}>
+      <div
+        ref={menuRef}
+        role="menu"
+        aria-label={label}
+        tabIndex={-1}
+        data-context-menu
+        style={menuStyle(position)}
+        className={menuClassName}
+      >
+        {children}
+      </div>
+    </MenuFocusContext.Provider>,
     document.body,
   );
 }
@@ -286,11 +304,15 @@ export function MenuItem({
   onClick: () => void;
   destructive?: boolean;
 }) {
+  const restoreFocus = useContext(MenuFocusContext);
   return (
     <button
       type="button"
       role="menuitem"
-      onClick={onClick}
+      onClick={() => {
+        restoreFocus?.();
+        onClick();
+      }}
       className={cn(
         "focus-visible:ring-ring hover:bg-accent flex min-h-11 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none",
         destructive && "text-destructive hover:bg-destructive/10",

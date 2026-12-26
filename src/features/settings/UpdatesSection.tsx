@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Download, RefreshCw, RotateCw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUpdateStore } from "@/stores/updateStore";
+import { hintId } from "./fieldIds";
 
 /**
  * Update controls live in Settings so the startup banner only has to point at
@@ -171,14 +172,21 @@ export function UpdatesSection({
 
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
+          id="settings-auto-updates"
           type="checkbox"
           checked={autoCheck}
           onChange={(event) => onAutoCheckChange(event.target.checked)}
+          aria-describedby={hintId("settings-auto-updates")}
           className="size-4"
         />
         {t("updates.auto")}
       </label>
-      <p className="text-muted-foreground text-xs">{t("updates.autoHint")}</p>
+      <p
+        id={hintId("settings-auto-updates")}
+        className="text-muted-foreground text-xs"
+      >
+        {t("updates.autoHint")}
+      </p>
       <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
         <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
         {t("updates.signedHint")}

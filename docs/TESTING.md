@@ -1253,16 +1253,27 @@ On 2026-12-16 the fast layers passed on Windows: `pnpm test` (84),
 ## Keyboard and accessibility
 
 `tests/e2e/accessibility.spec.ts` checks the primary keyboard flows in the
-rendered app: Settings fields keep buttons out of labels and expose hint
+rendered app: Settings fields and checkbox hints expose clean labels and
 descriptions, Settings section navigation lands focus on the section heading,
-the cookie file Clear action returns focus to the field, Home multi-link paste
-focuses and announces its review panel, Home cancel and result clearing restore
-the URL field, failed and retried Home lookups move focus through the alert,
-loading status and result heading, Library search clear and missing-file
-cleanup return focus to search, playlist folders name their playlist in the
-Sync button, and the playlist sync dialog keeps focus inside itself across
-loading, results, retries and closing. The existing touch-target spec continues
-to check 44px targets across the app.
+unsaved changes are announced and saving lands focus on the page heading, the
+cookie file Clear action returns focus to the field, and dirty Settings guards
+also stop keyboard shortcuts. Home multi-link paste focuses and announces its
+review panel, Home cancel and result clearing restore the URL field, failed and
+retried Home lookups move focus through the alert, loading status and result
+heading, and the Format Picker links its scoped hints to codec, bitrate and
+audio-only source controls while its Toggle and Advanced options work from the
+keyboard. Download Doctor keeps its buttons outside the announced diagnosis and
+sends Open settings to the proxy, engine or cookies section the diagnosis
+needs. Library search clear and missing-file cleanup return focus to search,
+the missing-file status excludes its action button, and Library cards and Queue
+rows open their context menu from Shift+F10 or the Context Menu key, return
+focus on Escape and actions, and hand focus to the Queue heading after a row is
+removed. Playlist folders name their playlist in the Sync button, and the
+playlist sync dialog keeps focus inside itself across loading, results, retries
+and closing. AppShell announces route and theme changes, moves focus into the
+page for navigation links and Ctrl+1..4, focuses the URL field or returns Home
+with Ctrl+L, and keeps the skip link working. The existing touch-target spec
+continues to check 44px targets across the app.
 
 ## What stays manual
 

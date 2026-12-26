@@ -4,6 +4,7 @@ import { BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { sendDesktopNotification } from "@/lib/notifications";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { hintId } from "./fieldIds";
 
 export function NotificationsSection() {
   const { t } = useTranslation();
@@ -30,30 +31,40 @@ export function NotificationsSection() {
       <div className="space-y-1">
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input
+            id="settings-notify-complete"
             type="checkbox"
             checked={settings.notifyOnComplete}
             onChange={(event) =>
               update("notifyOnComplete", event.target.checked)
             }
+            aria-describedby={hintId("settings-notify-complete")}
             className="size-4"
           />
           {t("settings.notifications.complete")}
         </label>
-        <p className="text-muted-foreground text-xs">
+        <p
+          id={hintId("settings-notify-complete")}
+          className="text-muted-foreground text-xs"
+        >
           {t("settings.notifications.completeHint")}
         </p>
       </div>
       <div className="space-y-1">
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input
+            id="settings-notify-failed"
             type="checkbox"
             checked={settings.notifyOnFailed}
             onChange={(event) => update("notifyOnFailed", event.target.checked)}
+            aria-describedby={hintId("settings-notify-failed")}
             className="size-4"
           />
           {t("settings.notifications.failed")}
         </label>
-        <p className="text-muted-foreground text-xs">
+        <p
+          id={hintId("settings-notify-failed")}
+          className="text-muted-foreground text-xs"
+        >
           {t("settings.notifications.failedHint")}
         </p>
       </div>

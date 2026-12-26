@@ -631,10 +631,7 @@ test("retries a cookie failure after fixing it from its diagnosis", async ({
 
   await page.getByRole("button", { name: "Failed", exact: true }).click();
   await expect(page.getByText("Could not read cookies")).toBeVisible();
-  await page
-    .getByRole("status")
-    .getByRole("button", { name: "Retry", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
 
   await expect
     .poll(() =>

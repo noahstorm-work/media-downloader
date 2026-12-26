@@ -12,6 +12,26 @@ export interface Diagnosis {
   actions: DoctorAction[];
 }
 
+export type SettingsFocusSection = "cookies" | "proxy" | "engine";
+
+/** Where "Open settings" should land for a diagnosis. */
+export function settingsFocusForDiagnosis(
+  code: string,
+): SettingsFocusSection | null {
+  switch (code) {
+    case "bot_check":
+    case "rate_limited":
+    case "region":
+      return "proxy";
+    case "js_runtime":
+      return "engine";
+    case "unavailable":
+      return "cookies";
+    default:
+      return null;
+  }
+}
+
 /** Map yt-dlp's error output to a friendly, translatable diagnosis. */
 export function diagnose(rawLog: string): Diagnosis | null {
   const lower = rawLog.toLowerCase();

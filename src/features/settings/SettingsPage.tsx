@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Save } from "lucide-react";
@@ -42,6 +42,8 @@ export function SettingsPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [activeSection, setActiveSection] = useState<string>(SECTIONS[0].id);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const wasDirtyRef = useRef(dirty);
   const saveSettings = useCallback(async () => {
     const failed = useDownloadStore
       .getState()
@@ -89,14 +91,35 @@ export function SettingsPage() {
     document.getElementById(id)?.querySelector<HTMLElement>("h2")?.focus();
   }, [loaded, location.hash]);
 
-  // The Download Doctor links here with ?focus=cookies; wait for the form so
-  // there is something to scroll to.
+  // The Download Doctor links here with ?focus=cookies|proxy|engine; wait for
+  // the form so there is something to scroll to and focus.
   useEffect(() => {
-    if (!loaded || searchParams.get("focus") !== "cookies") return;
-    const target = document.getElementById("cookies-settings");
-    target?.scrollIntoView({ block: "center" });
-    target?.querySelector<HTMLInputElement>("input")?.focus();
+    if (!loaded) return;
+    const focus = searchParams.get("focus");
+    if (focus === "cookies") {
+      const target = document.getElementById("cookies-settings");
+      target?.scrollIntoView({ block: "center" });
+      target?.querySelector<HTMLInputElement>("input")?.focus();
+    } else if (focus === "proxy") {
+      const proxy = document.getElementById("settings-proxy");
+      proxy?.scrollIntoView({ block: "center" });
+      if (proxy instanceof HTMLInputElement) proxy.focus();
+    } else if (focus === "engine") {
+      const section = document.getElementById("settings-engine");
+      section?.scrollIntoView({ block: "start" });
+      section?.querySelector<HTMLElement>("h2")?.focus();
+    }
   }, [loaded, searchParams]);
+
+  // Saving removes the focused Save button from the unsaved bar. When that
+  // leaves focus on the document body, land on the page heading instead.
+  useEffect(() => {
+    const wasDirty = wasDirtyRef.current;
+    wasDirtyRef.current = dirty;
+    if (!wasDirty || dirty) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) headingRef.current?.focus();
+  }, [dirty]);
 
   // Highlight the section nearest the top of the list while scrolling.
   useEffect(() => {
@@ -180,8 +203,9 @@ export function SettingsPage() {
         "1": "/",
         "2": "/queue",
         "3": "/library",
+        l: "/",
       };
-      const route = routes[event.key];
+      const route = routes[event.key.toLowerCase()];
       if (!route) return;
       event.preventDefault();
       event.stopPropagation();
@@ -228,11 +252,25 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-8 pb-24">
       <header>
-        <h1 className="text-2xl font-semibold">{t("settings.title")}</h1>
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-2xl font-semibold focus-visible:outline-none"
+        >
+          {t("settings.title")}
+        </h1>
         <p className="text-muted-foreground mt-1 text-sm">
           {t("settings.subtitle")}
         </p>
       </header>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {dirty ? t("settings.unsaved") : ""}
+      </div>
 
       <nav
         aria-label={t("settings.sections")}

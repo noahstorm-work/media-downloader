@@ -4,6 +4,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { Theme } from "@/stores/themeStore";
 import { Field, inputClass } from "./Fields";
+import { hintId } from "./fieldIds";
 
 const LANGUAGES = [
   { code: "en", label: "English" },
@@ -67,14 +68,19 @@ export function AppearanceSection() {
       </div>
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
+          id="settings-close-to-tray"
           type="checkbox"
           checked={settings.closeToTray}
           onChange={(event) => update("closeToTray", event.target.checked)}
+          aria-describedby={hintId("settings-close-to-tray")}
           className="size-4"
         />
         {t("settings.closeToTray")}
       </label>
-      <p className="text-muted-foreground text-xs">
+      <p
+        id={hintId("settings-close-to-tray")}
+        className="text-muted-foreground text-xs"
+      >
         {t("settings.closeToTrayHint")}
       </p>
     </section>

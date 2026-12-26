@@ -11,7 +11,9 @@
     "activeDownloads_one": "{{count}} active download",
     "activeDownloads_other": "{{count}} active downloads",
     "primary": "Main",
-    "themeButton": "Theme: {{theme}}. Click to change."
+    "themeButton": "Theme: {{theme}}. Click to change.",
+    "themeChanged": "Theme changed to {{theme}}.",
+    "pageAnnounced": "{{page}} page"
   },
   "common": {
     "unknown": "Unknown",
