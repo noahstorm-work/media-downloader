@@ -142,6 +142,14 @@ pub fn prioritize_download(
 }
 
 #[tauri::command]
+pub fn reorder_queue(
+    manager: State<'_, Arc<DownloadManager>>,
+    ids: Vec<String>,
+) -> Result<Vec<DownloadItem>, String> {
+    manager.reorder(&ids).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
 pub fn cancel_download(manager: State<'_, Arc<DownloadManager>>, id: String) {
     manager.cancel(&id);
 }

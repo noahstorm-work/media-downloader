@@ -999,3 +999,170 @@ test("copies a grouped failure report for support", async ({ page }) => {
     "_Review before sharing: titles, links and error messages can contain personal data._",
   );
 });
+
+test("reorders queued rows with Move up and Move down from both menus", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queuedPlaylist: 3 });
+  await page.goto("/queue");
+  const titles = page.locator('[data-testid="queue-row"] h3');
+  await expect(titles).toHaveText([
+    "Queued Track 1",
+    "Queued Track 2",
+    "Queued Track 3",
+  ]);
+
+  await page
+    .getByRole("button", { name: "More actions for Queued Track 1" })
+    .click();
+  const firstMenu = page.getByRole("menu", {
+    name: "More actions for Queued Track 1",
+  });
+  await expect(
+    firstMenu.getByRole("menuitem", { name: "Move up" }),
+  ).toBeDisabled();
+  await expect(
+    firstMenu.getByRole("menuitem", { name: "Move down" }),
+  ).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(firstMenu).toHaveCount(0);
+
+  await page
+    .getByRole("button", { name: "More actions for Queued Track 3" })
+    .click();
+  const lastMenu = page.getByRole("menu", {
+    name: "More actions for Queued Track 3",
+  });
+  await expect(
+    lastMenu.getByRole("menuitem", { name: "Move up" }),
+  ).toBeEnabled();
+  await expect(
+    lastMenu.getByRole("menuitem", { name: "Move down" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await page
+    .getByRole("button", { name: "More actions for Queued Track 2" })
+    .click();
+  await page.getByRole("menuitem", { name: "Move up" }).click();
+  await expect(
+    page.getByText("Moved \u201cQueued Track 2\u201d to position 1 of 3."),
+  ).toBeVisible();
+  await expect(titles).toHaveText([
+    "Queued Track 2",
+    "Queued Track 1",
+    "Queued Track 3",
+  ]);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.fromEntries(
+          window.__downloads.map((item) => [item.title, item.queuePriority]),
+        ),
+      ),
+    )
+    .toEqual({
+      "Queued Track 1": 2,
+      "Queued Track 2": 3,
+      "Queued Track 3": 1,
+    });
+
+  await page
+    .getByTestId("queue-row")
+    .filter({ hasText: "Queued Track 2" })
+    .click({ button: "right" });
+  const contextMenu = page.getByRole("menu", {
+    name: "More actions for Queued Track 2",
+  });
+  await expect(
+    contextMenu.getByRole("menuitem", { name: "Move up" }),
+  ).toBeDisabled();
+  await expect(
+    contextMenu.getByRole("menuitem", { name: "Move down" }),
+  ).toBeEnabled();
+  await contextMenu.getByRole("menuitem", { name: "Move down" }).click();
+  await expect(
+    page.getByText("Moved \u201cQueued Track 2\u201d to position 2 of 3."),
+  ).toBeVisible();
+  await expect(titles).toHaveText([
+    "Queued Track 1",
+    "Queued Track 2",
+    "Queued Track 3",
+  ]);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.fromEntries(
+          window.__downloads.map((item) => [item.title, item.queuePriority]),
+        ),
+      ),
+    )
+    .toEqual({
+      "Queued Track 1": 3,
+      "Queued Track 2": 2,
+      "Queued Track 3": 1,
+    });
+  const requests = await page.evaluate(() => window.__reorderRequests ?? []);
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toHaveLength(3);
+});
+
+test("reorders queued rows by dragging one row handle onto another row", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queuedPlaylist: 3 });
+  await page.goto("/queue");
+  const titles = page.locator('[data-testid="queue-row"] h3');
+  await expect(titles).toHaveText([
+    "Queued Track 1",
+    "Queued Track 2",
+    "Queued Track 3",
+  ]);
+  const handles = page.getByTestId("queue-drag-handle");
+  await expect(handles).toHaveCount(3);
+
+  await handles.nth(2).dragTo(page.getByTestId("queue-row").first());
+  await expect(
+    page.getByText("Moved \u201cQueued Track 3\u201d to position 1 of 3."),
+  ).toBeVisible();
+  await expect(titles).toHaveText([
+    "Queued Track 3",
+    "Queued Track 1",
+    "Queued Track 2",
+  ]);
+  await expect
+    .poll(() => page.evaluate(() => window.__reorderRequests?.length ?? 0))
+    .toBe(1);
+});
+
+test("keeps queue order and reports when reordering fails", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queuedPlaylist: 3 });
+  await page.goto("/queue");
+  const titles = page.locator('[data-testid="queue-row"] h3');
+  await expect(titles).toHaveText([
+    "Queued Track 1",
+    "Queued Track 2",
+    "Queued Track 3",
+  ]);
+  await page.evaluate(() => {
+    window.__mockReorderError = true;
+  });
+
+  await page
+    .getByRole("button", { name: "More actions for Queued Track 3" })
+    .click();
+  await page.getByRole("menuitem", { name: "Move up" }).click();
+  await expect(
+    page.getByText("Could not move \u201cQueued Track 3\u201d."),
+  ).toBeVisible();
+  await expect(page.getByText("Could not reorder the queue")).toBeVisible();
+  await expect(titles).toHaveText([
+    "Queued Track 1",
+    "Queued Track 2",
+    "Queued Track 3",
+  ]);
+  const requests = await page.evaluate(() => window.__reorderRequests ?? []);
+  expect(requests).toHaveLength(1);
+});

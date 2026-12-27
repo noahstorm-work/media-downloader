@@ -13,11 +13,13 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useShallow } from "zustand/react/shallow";
 import {
+  ArrowDown,
   ArrowUp,
   ClipboardCopy,
   Download,
   FileVideo,
   FolderOpen,
+  GripVertical,
   Link,
   MoreHorizontal,
   Music,
@@ -48,7 +50,13 @@ import { runCompletion } from "@/lib/taskbar";
 import { openFile, revealFile } from "@/lib/files";
 import { useDownloadStore } from "@/stores/downloadStore";
 import { useSettingsStore } from "@/stores/settingsStore";
-import { orderActive, orderFinished } from "./order";
+import {
+  moveQueuedItem,
+  moveQueuedItemTo,
+  orderActive,
+  orderFinished,
+  queuedIdsInOrder,
+} from "./order";
 import type { DownloadItem } from "@/lib/types";
 
 interface QueueState {
@@ -68,6 +76,9 @@ const FAILURE_GROUPS: Array<{
 ];
 
 type StatusFilter = "all" | "active" | "failed" | "completed";
+
+/** DataTransfer MIME type used while dragging a queued row. */
+const QUEUE_DRAG_MIME = "application/x-media-downloader-queue";
 
 /** How long a row stays undoable before it is really deleted. */
 const REMOVE_UNDO_MS = 6000;
@@ -163,6 +174,7 @@ export function QueuePage() {
   const stoppedIds = useDownloadStore(useShallow(selectStoppedIds));
   const completedIds = useDownloadStore(useShallow(selectCompletedIds));
   const clearFinished = useDownloadStore((state) => state.clearFinished);
+  const reorder = useDownloadStore((state) => state.reorder);
   const pauseMany = useDownloadStore((state) => state.pauseMany);
   const resumeMany = useDownloadStore((state) => state.resumeMany);
   const cancelMany = useDownloadStore((state) => state.cancelMany);
@@ -704,7 +716,57 @@ export function QueuePage() {
     },
   ];
 
+  const applyReorder = useCallback(
+    async (nextIds: string[], movedId: string) => {
+      const item = useDownloadStore
+        .getState()
+        .items.find((entry) => entry.id === movedId);
+      const title = item?.title ?? item?.url ?? "";
+      try {
+        await reorder(nextIds);
+        const ordered = queuedIdsInOrder(useDownloadStore.getState().items);
+        const total = ordered.length || nextIds.length;
+        const index = ordered.indexOf(movedId);
+        const position = index >= 0 ? index + 1 : total;
+        toast.success(t("queue.reordered", { title, position, total }));
+      } catch (error) {
+        toast.error(t("queue.reorderFailed", { title }), {
+          description: String(error),
+        });
+      }
+    },
+    [reorder, t],
+  );
+
+  const moveQueued = useCallback(
+    (id: string, direction: "up" | "down") => {
+      const next = moveQueuedItem(
+        useDownloadStore.getState().items,
+        id,
+        direction,
+      );
+      if (next) void applyReorder(next, id);
+    },
+    [applyReorder],
+  );
+
+  const dropQueued = useCallback(
+    (id: string, targetId: string) => {
+      const next = moveQueuedItemTo(
+        useDownloadStore.getState().items,
+        id,
+        targetId,
+      );
+      if (next) void applyReorder(next, id);
+    },
+    [applyReorder],
+  );
+
   const hasAny = activeIds.length > 0 || finishedIds.length > 0;
+  const queuedIds = queuedIdsInOrder(useDownloadStore.getState().items);
+  const queuedPositions = new Map(
+    queuedIds.map((id, index) => [id, index] as const),
+  );
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-8">
@@ -1014,6 +1076,17 @@ export function QueuePage() {
                     onToggle={entry.selectable ? toggle : undefined}
                     onRemove={requestRemove}
                     onContextMenu={openContextMenu}
+                    canMoveUp={
+                      queuedPositions.has(entry.id) &&
+                      (queuedPositions.get(entry.id) ?? 0) > 0
+                    }
+                    canMoveDown={
+                      queuedPositions.has(entry.id) &&
+                      (queuedPositions.get(entry.id) ?? 0) <
+                        queuedIds.length - 1
+                    }
+                    onMove={moveQueued}
+                    onDropOn={dropQueued}
                   />
                 )}
               </div>
@@ -1030,6 +1103,15 @@ export function QueuePage() {
           focusTarget={contextMenu.focusTarget}
           onClose={closeContextMenu}
           onRemove={requestRemove}
+          canMoveUp={
+            queuedPositions.has(contextMenu.id) &&
+            (queuedPositions.get(contextMenu.id) ?? 0) > 0
+          }
+          canMoveDown={
+            queuedPositions.has(contextMenu.id) &&
+            (queuedPositions.get(contextMenu.id) ?? 0) < queuedIds.length - 1
+          }
+          onMove={moveQueued}
         />
       )}
     </div>
@@ -1058,6 +1140,9 @@ function QueueContextMenu({
   focusTarget,
   onClose,
   onRemove,
+  canMoveUp,
+  canMoveDown,
+  onMove,
 }: {
   x: number;
   y: number;
@@ -1065,6 +1150,9 @@ function QueueContextMenu({
   focusTarget: HTMLElement | null;
   onClose: () => void;
   onRemove: (id: string) => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove: (id: string, direction: "up" | "down") => void;
 }) {
   const { t } = useTranslation();
   const item = useDownloadStore((state) =>
@@ -1119,15 +1207,37 @@ function QueueContextMenu({
         </>
       )}
       {item.status === "queued" && (
-        <MenuItem
-          icon={ArrowUp}
-          onClick={() => {
-            onClose();
-            void prioritizeDownload();
-          }}
-        >
-          {t("queue.downloadNext")}
-        </MenuItem>
+        <>
+          <MenuItem
+            icon={ArrowUp}
+            onClick={() => {
+              onClose();
+              void prioritizeDownload();
+            }}
+          >
+            {t("queue.downloadNext")}
+          </MenuItem>
+          <MenuItem
+            icon={ArrowUp}
+            disabled={!canMoveUp}
+            onClick={() => {
+              onClose();
+              onMove(item.id, "up");
+            }}
+          >
+            {t("queue.moveUp")}
+          </MenuItem>
+          <MenuItem
+            icon={ArrowDown}
+            disabled={!canMoveDown}
+            onClick={() => {
+              onClose();
+              onMove(item.id, "down");
+            }}
+          >
+            {t("queue.moveDown")}
+          </MenuItem>
+        </>
       )}
       {item.status === "downloading" && (
         <MenuItem
@@ -1327,6 +1437,10 @@ const QueueRow = memo(function QueueRow({
   onToggle,
   onRemove,
   onContextMenu,
+  canMoveUp = false,
+  canMoveDown = false,
+  onMove,
+  onDropOn,
 }: {
   id: string;
   titleLevel?: 3 | 4;
@@ -1337,6 +1451,10 @@ const QueueRow = memo(function QueueRow({
     event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>,
     id: string,
   ) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMove?: (id: string, direction: "up" | "down") => void;
+  onDropOn?: (id: string, targetId: string) => void;
 }) {
   const { t } = useTranslation();
   const item = useDownloadStore((state) =>
@@ -1346,6 +1464,7 @@ const QueueRow = memo(function QueueRow({
   const resume = useDownloadStore((state) => state.resume);
   const cancel = useDownloadStore((state) => state.cancel);
   const prioritizeDownload = usePrioritizeDownload(item);
+  const [dragOver, setDragOver] = useState(false);
 
   if (!item) return null;
 
@@ -1358,6 +1477,7 @@ const QueueRow = memo(function QueueRow({
     item.status === "paused";
   const title = item.title ?? item.url;
   const Title = titleLevel === 4 ? "h4" : "h3";
+  const queued = item.status === "queued";
 
   return (
     <div
@@ -1367,9 +1487,49 @@ const QueueRow = memo(function QueueRow({
       onKeyDown={(event) => {
         if (isContextMenuKey(event)) onContextMenu?.(event, item.id);
       }}
-      className="border-border bg-card focus-visible:ring-ring rounded-lg border p-4 focus-visible:ring-2 focus-visible:outline-none"
+      onDragOver={(event) => {
+        if (!queued || !onDropOn) return;
+        if (!Array.from(event.dataTransfer.types).includes(QUEUE_DRAG_MIME)) {
+          return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setDragOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setDragOver(false);
+        }
+      }}
+      onDrop={(event) => {
+        if (!queued || !onDropOn) return;
+        const sourceId = event.dataTransfer.getData(QUEUE_DRAG_MIME);
+        setDragOver(false);
+        if (!sourceId || sourceId === item.id) return;
+        event.preventDefault();
+        onDropOn(sourceId, item.id);
+      }}
+      className={cn(
+        "border-border bg-card focus-visible:ring-ring rounded-lg border p-4 focus-visible:ring-2 focus-visible:outline-none",
+        dragOver && "ring-primary ring-2",
+      )}
     >
       <div className="flex items-start gap-3">
+        {queued && (
+          <span
+            data-testid="queue-drag-handle"
+            draggable
+            aria-hidden="true"
+            title={t("queue.reorderHandle", { title })}
+            onDragStart={(event) => {
+              event.dataTransfer.setData(QUEUE_DRAG_MIME, item.id);
+              event.dataTransfer.effectAllowed = "move";
+            }}
+            className="text-muted-foreground hover:text-foreground -ml-1 flex h-11 w-5 shrink-0 cursor-grab items-center justify-center active:cursor-grabbing"
+          >
+            <GripVertical className="size-4" />
+          </span>
+        )}
         {onToggle && (
           <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
             <input
@@ -1535,15 +1695,37 @@ const QueueRow = memo(function QueueRow({
             {(close) => (
               <>
                 {item.status === "queued" && (
-                  <MenuItem
-                    icon={ArrowUp}
-                    onClick={() => {
-                      close();
-                      void prioritizeDownload();
-                    }}
-                  >
-                    {t("queue.downloadNext")}
-                  </MenuItem>
+                  <>
+                    <MenuItem
+                      icon={ArrowUp}
+                      onClick={() => {
+                        close();
+                        void prioritizeDownload();
+                      }}
+                    >
+                      {t("queue.downloadNext")}
+                    </MenuItem>
+                    <MenuItem
+                      icon={ArrowUp}
+                      disabled={!canMoveUp}
+                      onClick={() => {
+                        close();
+                        onMove?.(item.id, "up");
+                      }}
+                    >
+                      {t("queue.moveUp")}
+                    </MenuItem>
+                    <MenuItem
+                      icon={ArrowDown}
+                      disabled={!canMoveDown}
+                      onClick={() => {
+                        close();
+                        onMove?.(item.id, "down");
+                      }}
+                    >
+                      {t("queue.moveDown")}
+                    </MenuItem>
+                  </>
                 )}
                 {item.status === "completed" && item.outputPath && (
                   <>

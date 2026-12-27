@@ -34,6 +34,7 @@ interface DownloadState {
   pause: (id: string) => Promise<void>;
   resume: (id: string) => Promise<void>;
   prioritize: (id: string) => Promise<void>;
+  reorder: (ids: string[]) => Promise<void>;
   cancel: (id: string) => Promise<void>;
   pauseMany: (ids: string[]) => Promise<void>;
   resumeMany: (ids: string[]) => Promise<void>;
@@ -101,6 +102,24 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
           ? { ...item, queuePriority: updated.queuePriority }
           : item,
       ),
+    }));
+  },
+
+  reorder: async (ids) => {
+    const updated = await api.reorderQueue(ids);
+    if (updated.length === 0) return;
+    const changes = new Map(updated.map((item) => [item.id, item]));
+    set((state) => ({
+      items: state.items.map((item) => {
+        const change = changes.get(item.id);
+        return change
+          ? {
+              ...item,
+              queuePriority: change.queuePriority,
+              updatedAt: change.updatedAt,
+            }
+          : item;
+      }),
     }));
   },
 

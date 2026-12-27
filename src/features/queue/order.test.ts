@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type DownloadItem } from "@/lib/types";
-import { orderActive, orderFinished } from "./order";
+import {
+  moveQueuedId,
+  moveQueuedItem,
+  moveQueuedItemTo,
+  orderActive,
+  orderFinished,
+  queuedIdsInOrder,
+} from "./order";
 
 let sequence = 0;
 
@@ -106,6 +113,54 @@ describe("orderActive", () => {
       "Track 1",
       "Track 2",
     ]);
+  });
+});
+
+describe("queue reordering", () => {
+  it("lists only queued rows in scheduler order", () => {
+    const stored = [
+      playlist(4, { status: "downloading" }),
+      playlist(3, { queuePriority: 1 }),
+      playlist(2, { queuePriority: 5 }),
+      playlist(1, { status: "paused" }),
+    ];
+    expect(queuedIdsInOrder(stored)).toEqual([stored[2].id, stored[1].id]);
+  });
+
+  it("moves queued ids up and down and ignores no-op moves", () => {
+    expect(moveQueuedId(["a", "b", "c"], "c", 0)).toEqual(["c", "a", "b"]);
+    expect(moveQueuedId(["a", "b", "c"], "a", 2)).toEqual(["b", "c", "a"]);
+    expect(moveQueuedId(["a", "b"], "a", -5)).toBeNull();
+    expect(moveQueuedId(["a", "b"], "a", 1)).toEqual(["b", "a"]);
+    expect(moveQueuedId(["a", "b"], "missing", 0)).toBeNull();
+  });
+
+  it("moves an item one row and relative to a drop target", () => {
+    const stored = [playlist(1), playlist(2), playlist(3)];
+    expect(moveQueuedItem(stored, stored[1].id, "up")).toEqual([
+      stored[1].id,
+      stored[0].id,
+      stored[2].id,
+    ]);
+    expect(moveQueuedItem(stored, stored[0].id, "down")).toEqual([
+      stored[1].id,
+      stored[0].id,
+      stored[2].id,
+    ]);
+    expect(moveQueuedItem(stored, stored[0].id, "up")).toBeNull();
+    expect(moveQueuedItem(stored, stored[2].id, "down")).toBeNull();
+    expect(moveQueuedItemTo(stored, stored[0].id, stored[2].id)).toEqual([
+      stored[1].id,
+      stored[2].id,
+      stored[0].id,
+    ]);
+    expect(moveQueuedItemTo(stored, stored[0].id, "missing")).toBeNull();
+    // Paused rows are not part of the queued order.
+    const paused = playlist(4, { status: "paused" });
+    expect(
+      moveQueuedItemTo([...stored, paused], stored[0].id, paused.id),
+    ).toBeNull();
+    expect(moveQueuedItem([...stored, paused], paused.id, "up")).toBeNull();
   });
 });
 

@@ -50,6 +50,56 @@ export function orderActive(items: DownloadItem[]): DownloadItem[] {
   });
 }
 
+/** Queued rows in the order the scheduler will start them. */
+export function queuedIdsInOrder(items: readonly DownloadItem[]): string[] {
+  return orderActive([...items])
+    .filter((item) => item.status === "queued")
+    .map((item) => item.id);
+}
+
+/**
+ * Moves one queued id to a target index (front is 0). Returns null when the
+ * id is unknown or the move would keep the same order.
+ */
+export function moveQueuedId(
+  ids: readonly string[],
+  id: string,
+  targetIndex: number,
+): string[] | null {
+  const from = ids.indexOf(id);
+  if (from < 0) return null;
+  const to = Math.max(0, Math.min(ids.length - 1, targetIndex));
+  if (to === from) return null;
+  const next = [...ids];
+  next.splice(from, 1);
+  next.splice(to, 0, id);
+  return next;
+}
+
+/** Moves a queued row one step up or down in the scheduler order. */
+export function moveQueuedItem(
+  items: readonly DownloadItem[],
+  id: string,
+  direction: "up" | "down",
+): string[] | null {
+  const ids = queuedIdsInOrder(items);
+  const from = ids.indexOf(id);
+  if (from < 0) return null;
+  return moveQueuedId(ids, id, from + (direction === "up" ? -1 : 1));
+}
+
+/** Moves a queued row to where another queued row currently sits. */
+export function moveQueuedItemTo(
+  items: readonly DownloadItem[],
+  id: string,
+  targetId: string,
+): string[] | null {
+  const ids = queuedIdsInOrder(items);
+  const target = ids.indexOf(targetId);
+  if (target < 0) return null;
+  return moveQueuedId(ids, id, target);
+}
+
 /**
  * Finished rows, newest activity first. Items from the same playlist stay
  * together and in playlist order, so history never reads backwards.

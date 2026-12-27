@@ -239,6 +239,100 @@ fn prioritize_queued_item(
     Ok(snapshot)
 }
 
+fn queued_order_cmp(a: &DownloadItem, b: &DownloadItem) -> Ordering {
+    if a.queue_priority != b.queue_priority {
+        return b.queue_priority.cmp(&a.queue_priority);
+    }
+    let created = compare_created_at(&a.created_at, &b.created_at);
+    if created != Ordering::Equal {
+        return created;
+    }
+    a.playlist_index
+        .unwrap_or(i64::MAX)
+        .cmp(&b.playlist_index.unwrap_or(i64::MAX))
+}
+
+fn reorder_queued_items(
+    items: &HashMap<String, Arc<Mutex<DownloadItem>>>,
+    ids: &[String],
+    persist: impl FnOnce(&[DownloadItem]) -> Result<()>,
+) -> Result<Vec<DownloadItem>> {
+    if ids.is_empty() {
+        bail!("queue order cannot be empty");
+    }
+    let mut seen = HashSet::new();
+    for id in ids {
+        if !seen.insert(id.as_str()) {
+            bail!("duplicate download id in queue order");
+        }
+        let Some(entry) = items.get(id) else {
+            bail!("download not found");
+        };
+        if entry.lock().status != DownloadStatus::Queued {
+            bail!("only queued downloads can be reordered");
+        }
+    }
+
+    // Lock every row in a stable order so two reorders cannot deadlock.
+    let mut all: Vec<(String, Arc<Mutex<DownloadItem>>)> = items
+        .iter()
+        .map(|(id, item)| (id.clone(), item.clone()))
+        .collect();
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut guards: Vec<(String, parking_lot::MutexGuard<'_, DownloadItem>)> = all
+        .iter()
+        .map(|(id, item)| (id.clone(), item.lock()))
+        .collect();
+
+    let mut requested = Vec::with_capacity(ids.len());
+    for id in ids {
+        let Some(index) = guards.iter().position(|(entry_id, _)| entry_id == id) else {
+            bail!("download not found");
+        };
+        if guards[index].1.status != DownloadStatus::Queued {
+            bail!("only queued downloads can be reordered");
+        }
+        requested.push(index);
+    }
+    let requested_set: HashSet<usize> = requested.iter().copied().collect();
+    let mut remaining: Vec<usize> = guards
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (_, item))| {
+            (item.status == DownloadStatus::Queued && !requested_set.contains(&index))
+                .then_some(index)
+        })
+        .collect();
+    remaining.sort_by(|&a, &b| {
+        queued_order_cmp(&guards[a].1, &guards[b].1).then_with(|| guards[a].0.cmp(&guards[b].0))
+    });
+    let order: Vec<usize> = requested.into_iter().chain(remaining).collect();
+    let total = order.len();
+    let now = Utc::now().to_rfc3339();
+    let mut previous = Vec::new();
+    let mut changed = Vec::new();
+    for (position, index) in order.into_iter().enumerate() {
+        let next_priority = (total - position) as i64;
+        let guard = &mut guards[index].1;
+        if guard.queue_priority != next_priority {
+            previous.push((index, guard.clone()));
+            guard.queue_priority = next_priority;
+            guard.updated_at = now.clone();
+            changed.push(guard.clone());
+        }
+    }
+    if changed.is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Err(err) = persist(&changed) {
+        for (index, snapshot) in previous {
+            *guards[index].1 = snapshot;
+        }
+        return Err(err);
+    }
+    Ok(changed)
+}
+
 pub struct ItemMeta {
     pub title: Option<String>,
     pub thumbnail: Option<String>,
@@ -574,6 +668,17 @@ impl DownloadManager {
         };
         self.spawn_schedule();
         Ok(snapshot)
+    }
+
+    /// Persist an explicit queue order (front to back) for every queued row
+    /// so moves survive a restart and match the scheduler's priority order.
+    pub fn reorder(self: &Arc<Self>, ids: &[String]) -> Result<Vec<DownloadItem>> {
+        let snapshots = {
+            let items = self.items.lock();
+            reorder_queued_items(&items, ids, |changed| self.db.upsert_downloads(changed))?
+        };
+        self.spawn_schedule();
+        Ok(snapshots)
     }
 
     pub fn cancel(&self, id: &str) {
@@ -1723,5 +1828,202 @@ mod prioritize_tests {
         let entry = items.get("target").unwrap().lock();
         assert_eq!(entry.queue_priority, 2);
         assert_eq!(entry.updated_at, "2026-01-01T00:00:00Z");
+    }
+}
+
+#[cfg(test)]
+mod reorder_tests {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use parking_lot::Mutex;
+
+    use super::reorder_queued_items;
+    use crate::db::Database;
+    use crate::models::{DownloadItem, DownloadStatus, FormatSelection};
+
+    fn item(id: &str, status: DownloadStatus, priority: i64, created_at: &str) -> DownloadItem {
+        DownloadItem {
+            id: id.to_string(),
+            url: "https://example.com/video".to_string(),
+            title: Some(id.to_string()),
+            thumbnail: None,
+            uploader: None,
+            duration: None,
+            status,
+            progress: 0.0,
+            speed: None,
+            eta: None,
+            total_size: None,
+            downloaded_size: None,
+            format: FormatSelection::default(),
+            output_path: None,
+            error: None,
+            interrupted: false,
+            queue_priority: priority,
+            playlist_id: None,
+            playlist_index: None,
+            playlist_title: None,
+            created_at: created_at.to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+            raw_log: String::new(),
+        }
+    }
+
+    fn items_map(items: Vec<DownloadItem>) -> HashMap<String, Arc<Mutex<DownloadItem>>> {
+        items
+            .into_iter()
+            .map(|item| (item.id.clone(), Arc::new(Mutex::new(item))))
+            .collect()
+    }
+
+    #[test]
+    fn reorder_assigns_descending_priorities_and_persists_them() {
+        let path = std::env::temp_dir().join(format!(
+            "media-downloader-reorder-{}.db",
+            uuid::Uuid::new_v4()
+        ));
+        let db = Database::open(&path).expect("open temp database");
+        let items = items_map(vec![
+            item("a", DownloadStatus::Queued, 0, "2026-01-01T00:00:01Z"),
+            item("b", DownloadStatus::Queued, 0, "2026-01-01T00:00:02Z"),
+            item("c", DownloadStatus::Queued, 0, "2026-01-01T00:00:03Z"),
+            item("paused", DownloadStatus::Paused, 7, "2026-01-01T00:00:04Z"),
+            item(
+                "running",
+                DownloadStatus::Downloading,
+                9,
+                "2026-01-01T00:00:05Z",
+            ),
+        ]);
+
+        let updated =
+            reorder_queued_items(&items, &["c".to_string(), "a".to_string()], |changed| {
+                db.upsert_downloads(changed)
+            })
+            .expect("reorder persists");
+        assert_eq!(updated.len(), 3);
+
+        // Requested rows come first in the given order; the remaining queued
+        // rows follow in their previous scheduler order (oldest created_at).
+        assert_eq!(items.get("c").unwrap().lock().queue_priority, 3);
+        assert_eq!(items.get("a").unwrap().lock().queue_priority, 2);
+        assert_eq!(items.get("b").unwrap().lock().queue_priority, 1);
+        assert_eq!(items.get("paused").unwrap().lock().queue_priority, 7);
+        assert_eq!(items.get("running").unwrap().lock().queue_priority, 9);
+        for id in ["a", "b", "c"] {
+            assert_ne!(
+                items.get(id).unwrap().lock().updated_at,
+                "2026-01-01T00:00:00Z"
+            );
+        }
+
+        let stored: HashMap<String, i64> = db
+            .get_downloads()
+            .unwrap()
+            .into_iter()
+            .map(|item| (item.id, item.queue_priority))
+            .collect();
+        assert_eq!(stored.get("c"), Some(&3));
+        assert_eq!(stored.get("a"), Some(&2));
+        assert_eq!(stored.get("b"), Some(&1));
+        drop(db);
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn reorder_rejects_bad_input_without_changing_anything() {
+        let items = items_map(vec![
+            item("a", DownloadStatus::Queued, 4, "2026-01-01T00:00:01Z"),
+            item("b", DownloadStatus::Queued, 5, "2026-01-01T00:00:02Z"),
+            item("paused", DownloadStatus::Paused, 0, "2026-01-01T00:00:03Z"),
+            item(
+                "running",
+                DownloadStatus::Downloading,
+                0,
+                "2026-01-01T00:00:04Z",
+            ),
+            item("done", DownloadStatus::Completed, 0, "2026-01-01T00:00:05Z"),
+            item(
+                "cancelled",
+                DownloadStatus::Cancelled,
+                0,
+                "2026-01-01T00:00:06Z",
+            ),
+            item("failed", DownloadStatus::Failed, 0, "2026-01-01T00:00:07Z"),
+        ]);
+
+        let mut cases: Vec<(Vec<String>, &str)> = vec![
+            (vec![], "queue order cannot be empty"),
+            (
+                vec!["a".to_string(), "a".to_string()],
+                "duplicate download id in queue order",
+            ),
+            (vec!["missing".to_string()], "download not found"),
+        ];
+        for id in ["paused", "running", "done", "cancelled", "failed"] {
+            cases.push((
+                vec![id.to_string()],
+                "only queued downloads can be reordered",
+            ));
+        }
+
+        for (ids, expected) in cases {
+            let err =
+                reorder_queued_items(&items, &ids, |_| panic!("must not persist rejected order"))
+                    .expect_err("invalid reorder returns an error");
+            assert_eq!(err.to_string(), expected, "ids: {ids:?}");
+        }
+        for id in ["a", "b", "paused", "running", "done", "cancelled", "failed"] {
+            assert_eq!(
+                items.get(id).unwrap().lock().updated_at,
+                "2026-01-01T00:00:00Z"
+            );
+        }
+        assert_eq!(items.get("a").unwrap().lock().queue_priority, 4);
+        assert_eq!(items.get("b").unwrap().lock().queue_priority, 5);
+    }
+
+    #[test]
+    fn reorder_restores_every_row_when_persistence_fails() {
+        let items = items_map(vec![
+            item("a", DownloadStatus::Queued, 2, "2026-01-01T00:00:01Z"),
+            item("b", DownloadStatus::Queued, 1, "2026-01-01T00:00:02Z"),
+        ]);
+        let mut attempted: Vec<(String, i64)> = Vec::new();
+        let err = reorder_queued_items(&items, &["b".to_string(), "a".to_string()], |changed| {
+            attempted = changed
+                .iter()
+                .map(|item| (item.id.clone(), item.queue_priority))
+                .collect();
+            Err(anyhow::anyhow!("disk full"))
+        })
+        .expect_err("persistence failure is returned");
+
+        assert_eq!(err.to_string(), "disk full");
+        attempted.sort();
+        assert_eq!(attempted, vec![("a".to_string(), 1), ("b".to_string(), 2)]);
+        for (id, priority) in [("a", 2), ("b", 1)] {
+            let entry = items.get(id).unwrap().lock();
+            assert_eq!(entry.queue_priority, priority);
+            assert_eq!(entry.updated_at, "2026-01-01T00:00:00Z");
+        }
+    }
+
+    #[test]
+    fn reorder_skips_persistence_when_already_in_order() {
+        let items = items_map(vec![
+            item("a", DownloadStatus::Queued, 2, "2026-01-01T00:00:01Z"),
+            item("b", DownloadStatus::Queued, 1, "2026-01-01T00:00:02Z"),
+        ]);
+        let updated = reorder_queued_items(&items, &["a".to_string(), "b".to_string()], |_| {
+            panic!("unchanged priorities must not be rewritten")
+        })
+        .expect("already ordered queue is accepted");
+        assert!(updated.is_empty());
+        assert_eq!(
+            items.get("a").unwrap().lock().updated_at,
+            "2026-01-01T00:00:00Z"
+        );
     }
 }

@@ -49,6 +49,9 @@ export const api = {
   prioritizeDownload: (id: string) =>
     invoke<DownloadItem>("prioritize_download", { id }),
 
+  reorderQueue: (ids: string[]) =>
+    invoke<DownloadItem[]>("reorder_queue", { ids }),
+
   cancelDownload: (id: string) => invoke<void>("cancel_download", { id }),
 
   pauseDownloads: (ids: string[]) => invoke<void>("pause_downloads", { ids }),
