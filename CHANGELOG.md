@@ -6,6 +6,31 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.23.0] - 2026-12-27
+
+### Added
+
+- Duplicate-link protection now warns before queueing a URL that is already
+  queued, downloading, paused or in the Library, for single videos, pasted
+  multi-link batches and playlist selections, with a **Queue anyway** path.
+  Links use the same canonical URL rules as playlist sync, and Library
+  **Download again** warns when another active queue item already has that
+  link.
+- Queue rows can now be reordered by dragging one queued row onto another or
+  with **Move up** and **Move down** in the row and context menus. The new
+  `reorder_queue` command validates queued rows, persists the new order for
+  restarts, leaves other rows untouched and rolls back if saving fails.
+
+### Changed
+
+- Portaled context menus and the playlist sync dialog are wrapped in labelled
+  landmarks, and the sync dialog now marks the app behind it inert while open
+  without changing its focus trap, Escape handling or focus return.
+- Update download status announcements are throttled to meaningful steps once
+  per second while the progress bar keeps moving with every chunk.
+- The Playwright accessibility suite now runs axe-core across Home, Queue,
+  Library and Settings states, including menus and the sync dialog.
+
 ## [0.22.10] - 2026-12-26
 
 ### Changed
