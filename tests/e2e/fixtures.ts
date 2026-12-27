@@ -31,7 +31,14 @@ export interface MockDownload {
   status: string;
   outputPath?: string;
   createdAt?: string;
+  updatedAt?: string;
+  playlistIndex?: number;
+  playlistTitle?: string;
   queuePriority?: number;
+  uploader?: string;
+  progress?: number;
+  duration?: number;
+  thumbnail?: string;
   error?: string;
   rawLog?: string;
 }
@@ -394,7 +401,48 @@ export async function installTauriMock(
           downloads.push(item);
           return item;
         },
-        queue_playlist: () => [],
+        queue_playlist: (args) => {
+          const request = (args?.request ?? {}) as {
+            playlistId?: string;
+            playlistTitle?: string;
+            format?: typeof settings.defaultFormat;
+            items?: Array<{
+              url?: string;
+              title?: string;
+              thumbnail?: string;
+              uploader?: string;
+              duration?: number;
+              index?: number;
+            }>;
+          };
+          const state = window as unknown as {
+            __queuePlaylistRequests?: unknown[];
+          };
+          state.__queuePlaylistRequests = [
+            ...(state.__queuePlaylistRequests ?? []),
+            request,
+          ];
+          return (request.items ?? []).map((entry) => {
+            const item: MockDownload = {
+              id: `item-${nextId}`,
+              url: entry.url ?? "",
+              title: entry.title,
+              uploader: entry.uploader,
+              status: "queued",
+              progress: 0,
+              format: request.format ?? settings.defaultFormat,
+              playlistId: request.playlistId,
+              playlistTitle: request.playlistTitle,
+              playlistIndex: entry.index,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+              rawLog: "",
+            } as unknown as MockDownload;
+            nextId += 1;
+            downloads.push(item);
+            return item;
+          });
+        },
         preview_playlist_sync: async (args) => {
           const state = window as unknown as {
             __syncPreviewRequests?: Array<{
@@ -498,6 +546,62 @@ export async function installTauriMock(
             .reduce((max, entry) => Math.max(max, entry.queuePriority ?? 0), 0);
           item.queuePriority = highest + 1;
           return item;
+        },
+        reorder_queue: (args) => {
+          const state = window as unknown as {
+            __mockReorderError?: boolean;
+            __reorderRequests?: string[][];
+          };
+          const ids = (args?.ids as string[] | undefined) ?? [];
+          state.__reorderRequests = [
+            ...(state.__reorderRequests ?? []),
+            [...ids],
+          ];
+          if (state.__mockReorderError) {
+            throw new Error("Could not reorder the queue");
+          }
+          const seen = new Set<string>();
+          for (const id of ids) {
+            if (seen.has(id)) {
+              throw new Error("duplicate download id in queue order");
+            }
+            seen.add(id);
+            const item = downloads.find((entry) => entry.id === id);
+            if (!item) throw new Error("download not found");
+            if (item.status !== "queued") {
+              throw new Error("only queued downloads can be reordered");
+            }
+          }
+          const byPriority = (a: MockDownload, b: MockDownload) => {
+            const priority = (b.queuePriority ?? 0) - (a.queuePriority ?? 0);
+            if (priority !== 0) return priority;
+            const created = String(a.createdAt ?? "").localeCompare(
+              String(b.createdAt ?? ""),
+            );
+            if (created !== 0) return created;
+            return (
+              Number(a.playlistIndex ?? Number.MAX_SAFE_INTEGER) -
+              Number(b.playlistIndex ?? Number.MAX_SAFE_INTEGER)
+            );
+          };
+          const requested = ids.map((id) =>
+            downloads.find((entry) => entry.id === id),
+          ) as MockDownload[];
+          const remaining = downloads
+            .filter((entry) => entry.status === "queued" && !seen.has(entry.id))
+            .sort(byPriority);
+          const order = [...requested, ...remaining];
+          const total = order.length;
+          const changed: MockDownload[] = [];
+          for (const [index, item] of order.entries()) {
+            const nextPriority = total - index;
+            if ((item.queuePriority ?? 0) !== nextPriority) {
+              item.queuePriority = nextPriority;
+              item.updatedAt = new Date().toISOString();
+              changed.push({ ...item });
+            }
+          }
+          return changed;
         },
         cancel_download: () => null,
         pause_downloads: (args) =>

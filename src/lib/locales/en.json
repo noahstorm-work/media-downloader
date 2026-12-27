@@ -27,7 +27,10 @@
     "loading": "Loading…",
     "undo": "Undo",
     "copied": "Copied to clipboard.",
-    "copyLink": "Copy link"
+    "copyLink": "Copy link",
+    "cancel": "Cancel",
+    "queueAnyway": "Queue anyway",
+    "skipDuplicates": "Skip duplicates"
   },
   "status": {
     "queued": "Queued",
@@ -94,7 +97,21 @@
     "filterPlaylist": "Filter by title",
     "noPlaylistMatches": "No videos match this filter.",
     "clearSelection": "Clear selection",
-    "clearFilter": "Clear filter"
+    "clearFilter": "Clear filter",
+    "duplicateTitle": "Already in your downloads",
+    "duplicateQueued": "in the queue",
+    "duplicateDownloading": "downloading now",
+    "duplicatePaused": "paused in the queue",
+    "duplicateCompleted": "in your Library",
+    "duplicateSingle": "This link is already {{where}}. Queue it anyway?",
+    "duplicateMulti_one": "{{count}} link is already in your queue or Library. Queue it anyway?",
+    "duplicateMulti_other": "{{count}} links are already in your queue or Library. Queue them anyway?",
+    "duplicatePlaylist_one": "{{count}} selected video is already in your queue or Library. Queue it anyway?",
+    "duplicatePlaylist_other": "{{count}} selected videos are already in your queue or Library. Queue them anyway?",
+    "duplicatesAllSkipped": "Those links are already in your queue or Library.",
+    "duplicatePlaylistAllSkipped": "All selected videos are already in your queue or Library.",
+    "duplicatesSkipped_one": "Skipped {{count}} duplicate link already in your queue or Library.",
+    "duplicatesSkipped_other": "Skipped {{count}} duplicate links already in your queue or Library."
   },
   "format": {
     "video": "Video",
@@ -229,7 +246,12 @@
     "progressOverall": "Overall progress",
     "progressFiles_one": "{{done}} of {{count}} file",
     "progressFiles_other": "{{done}} of {{count}} files",
-    "rowActions": "More actions for {{title}}"
+    "rowActions": "More actions for {{title}}",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "reorderHandle": "Drag to reorder {{title}}",
+    "reordered": "Moved “{{title}}” to position {{position}} of {{total}}.",
+    "reorderFailed": "Could not move “{{title}}”."
   },
   "library": {
     "title": "Library",
@@ -317,7 +339,10 @@
     "syncFailedDetail": "Could not sync the playlist: {{detail}}",
     "syncApplied": "Synced “{{title}}”.",
     "syncReport": "{{moved}} files moved, {{trashed}} moved to Trash, {{queued}} queued.",
-    "syncMore": "and {{count}} more"
+    "syncMore": "and {{count}} more",
+    "duplicateTitle": "Already in your queue",
+    "duplicateActive": "This link is already in your queue. Queue it again?",
+    "syncDialogLabel": "Playlist sync for {{title}}"
   },
   "settings": {
     "title": "Settings",

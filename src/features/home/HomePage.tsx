@@ -19,14 +19,17 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { confirm } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { DownloadDoctor } from "@/components/download/DownloadDoctor";
 import { FormatPicker } from "@/components/download/FormatPicker";
 import { diagnose } from "@/lib/doctor";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { canonicalUrl, findDuplicate } from "@/lib/url";
 import {
   hasVideoFormats,
+  type DownloadStatus,
   type FormatSelection,
   type MediaInfo,
   type MetadataResult,
@@ -47,8 +50,9 @@ function extractLinks(text: string): string[] {
     const cleaned = token.replace(/^[<("']+|[>)"',.]+$/g, "");
     if (!/^https?:\/\//i.test(cleaned) && !/^www\./i.test(cleaned)) continue;
     const link = /^www\./i.test(cleaned) ? "https://" + cleaned : cleaned;
-    if (seen.has(link)) continue;
-    seen.add(link);
+    const key = canonicalUrl(link);
+    if (seen.has(key)) continue;
+    seen.add(key);
     links.push(link);
   }
   return links;
@@ -81,6 +85,25 @@ export function HomePage() {
   const errorRef = useRef<HTMLDivElement>(null);
   const userFetchRef = useRef(false);
   const diagnosis = error ? diagnose(error) : null;
+
+  const duplicateWhere = (status: DownloadStatus) =>
+    t(
+      status === "downloading"
+        ? "home.duplicateDownloading"
+        : status === "paused"
+          ? "home.duplicatePaused"
+          : status === "completed"
+            ? "home.duplicateCompleted"
+            : "home.duplicateQueued",
+    );
+
+  const skippedMessage = (count: number) =>
+    t(
+      count === 1
+        ? "home.duplicatesSkipped_one"
+        : "home.duplicatesSkipped_other",
+      { count },
+    );
 
   // Pasting several links at once offers to queue them all instead of
   // silently truncating to one. A single link keeps the usual fetch flow.
@@ -202,16 +225,53 @@ export function HomePage() {
   const queueAllLinks = async () => {
     const links = pendingLinks;
     if (links.length === 0) return;
+    const existing = useDownloadStore.getState().items;
+    const duplicates = links.filter((link) => findDuplicate(link, existing));
+    let toQueue = links;
+    if (duplicates.length > 0) {
+      let queueAnyway: boolean;
+      try {
+        queueAnyway = await confirm(
+          t(
+            duplicates.length === 1
+              ? "home.duplicateMulti_one"
+              : "home.duplicateMulti_other",
+            { count: duplicates.length },
+          ),
+          {
+            title: t("home.duplicateTitle"),
+            kind: "warning",
+            okLabel: t("common.queueAnyway"),
+            cancelLabel: t("common.skipDuplicates"),
+          },
+        );
+      } catch {
+        return;
+      }
+      if (!queueAnyway) {
+        toQueue = links.filter((link) => !findDuplicate(link, existing));
+        if (toQueue.length === 0) {
+          toast.info(t("home.duplicatesAllSkipped"));
+          setPendingLinks([]);
+          return;
+        }
+      }
+    }
+    const skipped = links.length - toQueue.length;
     const { queued, failed } = await queueMany(
-      links.map((link) => ({ url: link, format })),
+      toQueue.map((link) => ({ url: link, format })),
     );
     if (queued === 0) {
-      toast.error(t("home.multiFailed_other", { count: links.length, failed }));
+      toast.error(
+        t("home.multiFailed_other", { count: toQueue.length, failed }),
+      );
     } else if (failed === 0) {
+      const note = skipped > 0 ? skippedMessage(skipped) : undefined;
       toast.success(
         t(queued === 1 ? "home.multiQueued_one" : "home.multiQueued_other", {
           count: queued,
         }),
+        note ? { description: note } : undefined,
       );
     } else {
       toast.warning(t("home.multiFailed_other", { count: queued, failed }));
@@ -251,6 +311,29 @@ export function HomePage() {
     const formatForSource = hasVideoFormats(result.video)
       ? format
       : { ...format, kind: "audio" as const };
+    const duplicate = findDuplicate(
+      result.video.webpageUrl,
+      useDownloadStore.getState().items,
+    );
+    if (duplicate) {
+      let queueAnyway: boolean;
+      try {
+        queueAnyway = await confirm(
+          t("home.duplicateSingle", {
+            where: duplicateWhere(duplicate.status),
+          }),
+          {
+            title: t("home.duplicateTitle"),
+            kind: "warning",
+            okLabel: t("common.queueAnyway"),
+            cancelLabel: t("common.cancel"),
+          },
+        );
+      } catch {
+        return;
+      }
+      if (!queueAnyway) return;
+    }
     try {
       await queue({
         url: result.video.webpageUrl,
@@ -273,10 +356,47 @@ export function HomePage() {
   const downloadPlaylist = async () => {
     if (!result || isVideo(result)) return;
     const playlist = (result as { playlist: PlaylistInfo }).playlist;
-    const items = playlist.items.filter((item) => selected.has(item.index));
-    if (items.length === 0) {
+    const allItems = playlist.items.filter((item) => selected.has(item.index));
+    if (allItems.length === 0) {
       toast.error(t("home.errors.noSelection"));
       return;
+    }
+    const existing = useDownloadStore.getState().items;
+    const duplicates = allItems.filter((item) =>
+      findDuplicate(item.webpageUrl, existing),
+    );
+    let items = allItems;
+    let skipped = 0;
+    if (duplicates.length > 0) {
+      let queueAnyway: boolean;
+      try {
+        queueAnyway = await confirm(
+          t(
+            duplicates.length === 1
+              ? "home.duplicatePlaylist_one"
+              : "home.duplicatePlaylist_other",
+            { count: duplicates.length },
+          ),
+          {
+            title: t("home.duplicateTitle"),
+            kind: "warning",
+            okLabel: t("common.queueAnyway"),
+            cancelLabel: t("common.skipDuplicates"),
+          },
+        );
+      } catch {
+        return;
+      }
+      if (!queueAnyway) {
+        items = allItems.filter(
+          (item) => !findDuplicate(item.webpageUrl, existing),
+        );
+        skipped = allItems.length - items.length;
+        if (items.length === 0) {
+          toast.info(t("home.duplicatePlaylistAllSkipped"));
+          return;
+        }
+      }
     }
     try {
       await queuePlaylist({
@@ -295,7 +415,10 @@ export function HomePage() {
         })),
       });
       toast.success(t("home.toasts.queuedCount", { count: items.length }), {
-        description: playlist.title,
+        description:
+          skipped > 0
+            ? `${playlist.title} \u00b7 ${skippedMessage(skipped)}`
+            : playlist.title,
       });
       reset();
       navigate("/queue");

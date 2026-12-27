@@ -33,6 +33,7 @@ import { contextMenuAnchor, isContextMenuKey } from "@/lib/contextMenu";
 import { api } from "@/lib/tauri";
 import { formatBytes, formatDuration } from "@/lib/format";
 import { openFile, revealFile } from "@/lib/files";
+import { findDuplicate } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { useDownloadStore } from "@/stores/downloadStore";
 import { useFavoritesStore } from "@/lib/favorites";
@@ -210,6 +211,28 @@ export function LibraryPage() {
 
   const downloadAgain = useCallback(
     async (item: DownloadItem) => {
+      const duplicate = findDuplicate(
+        item.url,
+        useDownloadStore.getState().items,
+        {
+          statuses: ["queued", "downloading", "paused"],
+          ignoreIds: new Set([item.id]),
+        },
+      );
+      if (duplicate) {
+        let queueAnyway: boolean;
+        try {
+          queueAnyway = await confirm(t("library.duplicateActive"), {
+            title: t("library.duplicateTitle"),
+            kind: "warning",
+            okLabel: t("common.queueAnyway"),
+            cancelLabel: t("common.cancel"),
+          });
+        } catch {
+          return;
+        }
+        if (!queueAnyway) return;
+      }
       try {
         await useDownloadStore.getState().queue({
           url: item.url,

@@ -567,3 +567,207 @@ test("focuses the URL field with Ctrl+L and Ctrl+F", async ({ page }) => {
   await page.keyboard.press("Control+f");
   await expect(input).toBeFocused();
 });
+
+test("warns before queueing a link that is already in the queue", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queued: 1 });
+  await page.addInitScript(() => {
+    const existing = window.__downloads.find(
+      (item) => item.title === "Queued 1",
+    );
+    if (existing) existing.url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  });
+  await page.goto("/");
+  await page
+    .getByLabel("Video, track or playlist URL")
+    .fill("https://youtu.be/dQw4w9WgXcQ?si=share");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Sample Video Title" }),
+  ).toBeVisible();
+
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Cancel";
+  });
+  await page.getByRole("button", { name: "Add to queue" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__lastMessage?.message))
+    .toBe("This link is already in the queue. Queue it anyway?");
+  const prompt = await page.evaluate(() => window.__lastMessage);
+  expect(prompt?.title).toBe("Already in your downloads");
+  expect(prompt?.kind).toBe("warning");
+  expect(prompt?.buttons).toEqual({
+    OkCancelCustom: ["Queue anyway", "Cancel"],
+  });
+  await expect(page).toHaveURL(/\/$/);
+  await expect
+    .poll(() => page.evaluate(() => window.__queueRequests?.length ?? 0))
+    .toBe(0);
+  await expect(
+    page.getByRole("heading", { name: "Sample Video Title" }),
+  ).toBeVisible();
+
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Queue anyway";
+  });
+  await page.getByRole("button", { name: "Add to queue" }).click();
+  await expect(page).toHaveURL(/\/queue$/);
+  await expect
+    .poll(() => page.evaluate(() => window.__queueRequests?.length ?? 0))
+    .toBe(1);
+  await expect
+    .poll(() => page.evaluate(() => window.__downloads.length))
+    .toBe(2);
+});
+
+test("skips or queues duplicate links when pasting several at once", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queued: 1 });
+  await page.goto("/");
+  await expect(page.getByText("Paste a link to begin.")).toBeVisible();
+  await page.waitForTimeout(100);
+
+  const pasteLinks = () =>
+    page.evaluate(() => {
+      const data = new DataTransfer();
+      data.setData(
+        "text/plain",
+        "https://youtu.be/queued?si=share https://www.youtube.com/watch?v=fresh https://www.youtube.com/watch?v=queued",
+      );
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: data });
+      document.body.dispatchEvent(event);
+    });
+
+  await pasteLinks();
+  const region = page.getByRole("region", { name: "Several links pasted" });
+  await expect(region.getByText("2 links pasted")).toBeVisible();
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Skip duplicates";
+  });
+  await region.getByRole("button", { name: "Queue all" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__lastMessage?.message))
+    .toBe("1 link is already in your queue or Library. Queue it anyway?");
+  const prompt = await page.evaluate(() => window.__lastMessage);
+  expect(prompt?.buttons).toEqual({
+    OkCancelCustom: ["Queue anyway", "Skip duplicates"],
+  });
+  await expect(page).toHaveURL(/\/queue$/);
+  await expect(page.getByText("Queued 1 link.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Skipped 1 duplicate link already in your queue or Library.",
+    ),
+  ).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.__queueRequests?.map((r) => r.url)))
+    .toEqual(["https://www.youtube.com/watch?v=fresh"]);
+  await expect
+    .poll(() => page.evaluate(() => window.__downloads.length))
+    .toBe(2);
+
+  await page.goto("/");
+  await expect(page.getByText("Paste a link to begin.")).toBeVisible();
+  await page.waitForTimeout(100);
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Queue anyway";
+  });
+  await pasteLinks();
+  await page
+    .getByRole("region", { name: "Several links pasted" })
+    .getByRole("button", { name: "Queue all" })
+    .click();
+  await expect(page).toHaveURL(/\/queue$/);
+  await expect(page.getByText("Queued 2 links.")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.__queueRequests?.map((r) => r.url)))
+    .toEqual([
+      "https://youtu.be/queued?si=share",
+      "https://www.youtube.com/watch?v=fresh",
+    ]);
+  await expect
+    .poll(() => page.evaluate(() => window.__downloads.length))
+    .toBe(3);
+});
+
+test("skips duplicate playlist selections unless the user queues them anyway", async ({
+  page,
+}) => {
+  await installTauriMock(page, { queued: 1 });
+  await page.goto("/");
+  await expect(page.getByText("Paste a link to begin.")).toBeVisible();
+  await page.evaluate(() => {
+    const original = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "fetch_metadata") {
+        return {
+          playlist: {
+            id: "pl-mixed",
+            title: "Mixed Playlist",
+            uploader: "Seed Channel",
+            itemCount: 2,
+            items: [
+              {
+                id: "new-track",
+                title: "New Track",
+                webpageUrl: "https://www.youtube.com/watch?v=fresh",
+                duration: 60,
+                uploader: "Seed Channel",
+                index: 1,
+              },
+              {
+                id: "old-track",
+                title: "Already Queued Track",
+                webpageUrl: "https://www.youtube.com/watch?v=queued",
+                duration: 60,
+                uploader: "Seed Channel",
+                index: 2,
+              },
+            ],
+          },
+        };
+      }
+      return original(cmd, args);
+    };
+  });
+  await page
+    .getByLabel("Video, track or playlist URL")
+    .fill("https://www.youtube.com/playlist?list=PL123");
+  await page.getByRole("button", { name: "Fetch" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Mixed Playlist" }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Skip duplicates";
+  });
+  await page.getByRole("button", { name: "Download selected" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__lastMessage?.message))
+    .toBe(
+      "1 selected video is already in your queue or Library. Queue it anyway?",
+    );
+  const prompt = await page.evaluate(() => window.__lastMessage);
+  expect(prompt?.buttons).toEqual({
+    OkCancelCustom: ["Queue anyway", "Skip duplicates"],
+  });
+  await expect(page).toHaveURL(/\/queue$/);
+  await expect(page.getByText("Queued 1 videos.")).toBeVisible();
+  await expect(
+    page.getByText(/Mixed Playlist .*Skipped 1 duplicate link/),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__queuePlaylistRequests?.length ?? 0),
+    )
+    .toBe(1);
+  const playlistRequests = await page.evaluate(() =>
+    window.__queuePlaylistRequests?.[0]?.items?.map((item) => item.url),
+  );
+  expect(playlistRequests).toEqual(["https://www.youtube.com/watch?v=fresh"]);
+  await expect
+    .poll(() => page.evaluate(() => window.__downloads.length))
+    .toBe(2);
+});

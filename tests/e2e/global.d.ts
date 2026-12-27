@@ -11,6 +11,8 @@ declare global {
       uploader?: string;
       updatedAt?: string;
       queuePriority?: number;
+      playlistIndex?: number;
+      progress?: number;
       format?: { kind?: string };
       error?: string;
       rawLog?: string;
@@ -27,10 +29,21 @@ declare global {
     __updateInstalled?: boolean;
     __missingDownloads?: string[];
     __mockPrioritizeError?: boolean;
+    __mockReorderError?: boolean;
+    __reorderRequests?: string[][];
     __queueRequests?: Array<{
       url?: string;
       title?: string;
       format?: { kind?: string };
+    }>;
+    __queuePlaylistRequests?: Array<{
+      playlistId?: string;
+      playlistTitle?: string;
+      items?: Array<{
+        url?: string;
+        title?: string;
+        index?: number;
+      }>;
     }>;
     __syncPreviewRequests?: Array<{
       playlistId?: string;
@@ -46,7 +59,12 @@ declare global {
       apply?: unknown;
       applyError?: string;
     };
-    __lastMessage?: { message?: string; title?: string };
+    __lastMessage?: {
+      message?: string;
+      title?: string;
+      kind?: string;
+      buttons?: unknown;
+    };
     __mockMessageResponse?: string;
     __notifications?: Array<{ title: string; body?: string }>;
     __copied?: string;

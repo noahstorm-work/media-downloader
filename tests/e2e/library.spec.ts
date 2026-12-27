@@ -241,3 +241,48 @@ test("requeues a library card and offers context actions", async ({ page }) => {
     card.getByRole("button", { name: "Remove from favorites" }),
   ).toHaveAttribute("aria-pressed", "true");
 });
+
+test("warns when Download again would duplicate an active queue item", async ({
+  page,
+}) => {
+  await installTauriMock(page, { completed: 2 });
+  await page.goto("/library");
+  const card = page.locator("article", { hasText: "Video 1" });
+
+  await card.getByRole("button", { name: "Download again" }).click();
+  await expect(
+    page.getByText("Queued \u201cVideo 1\u201d again."),
+  ).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.__downloads.length))
+    .toBe(3);
+
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Cancel";
+  });
+  await card.getByRole("button", { name: "Download again" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__lastMessage?.message))
+    .toBe("This link is already in your queue. Queue it again?");
+  const prompt = await page.evaluate(() => window.__lastMessage);
+  expect(prompt?.title).toBe("Already in your queue");
+  expect(prompt?.kind).toBe("warning");
+  expect(prompt?.buttons).toEqual({
+    OkCancelCustom: ["Queue anyway", "Cancel"],
+  });
+  await expect
+    .poll(() => page.evaluate(() => window.__queueRequests?.length ?? 0))
+    .toBe(1);
+  expect(await page.evaluate(() => window.__downloads.length)).toBe(3);
+
+  await page.evaluate(() => {
+    window.__mockMessageResponse = "Queue anyway";
+  });
+  await card.getByRole("button", { name: "Download again" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__queueRequests?.length ?? 0))
+    .toBe(2);
+  await expect
+    .poll(() => page.evaluate(() => window.__downloads.length))
+    .toBe(4);
+});
