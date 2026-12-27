@@ -1286,11 +1286,60 @@ the missing-file status excludes its action button, and Library cards and Queue
 rows open their context menu from Shift+F10 or the Context Menu key, return
 focus on Escape and actions, and hand focus to the Queue heading after a row is
 removed. Playlist folders name their playlist in the Sync button, and the
-playlist sync dialog keeps focus inside itself across loading, results, retries
-and closing. AppShell announces route and theme changes, moves focus into the
-page for navigation links and Ctrl+1..4, focuses the URL field or returns Home
-with Ctrl+L, and keeps the skip link working. The existing touch-target spec
-continues to check 44px targets across the app.
+playlist sync dialog portals outside `#root`, marks the app root inert while
+open, keeps focus inside itself across loading, results, retries and closing,
+and restores focus to the trigger on Escape. AppShell announces route and theme
+changes, moves focus into the page for navigation links and Ctrl+1..4, focuses
+the URL field or returns Home with Ctrl+L, and keeps the skip link working.
+The existing touch-target spec continues to check 44px targets across the app.
+`tests/e2e/axe.spec.ts` runs axe-core across the main states of Home (empty,
+result, several pasted links and lookup error), Queue (populated, row menu and
+context menu), Library (populated and playlist sync source and up-to-date
+states) and Settings (default and update available), including portaled menus
+and the sync dialog inside labelled landmarks.
+
+## Duplicate-link protection
+
+`src/lib/url.ts` mirrors the backend playlist-sync `canonical_url` rules so
+`youtu.be`, Shorts, embed and watch links with tracking parameters compare
+equal. `findDuplicate` matches queued, downloading, paused and completed rows
+by default and can ignore an id or narrow the statuses checked for Library
+**Download again**. `src/lib/url.test.ts` covers canonicalization, the status
+set, ignored ids and repeated query parameters. Home warns with **Queue
+anyway** for a single video, several pasted links and a selected playlist;
+declining skips the duplicate links and reports the count. The browser tests
+"warns before queueing a link that is already in the queue", "skips or queues
+duplicate links when pasting several at once" and "skips duplicate playlist
+selections unless the user queues them anyway" cover both choices. The Library
+test "warns when Download again would duplicate an active queue item" checks
+that re-queueing a completed card ignores itself but still warns before adding
+another active copy.
+
+## Queue reordering
+
+The `reorder_queue(ids)` command persists an explicit front-to-back order for
+queued rows in one transaction, validates that every id is a unique queued
+download, puts requested rows first and keeps remaining queued rows in their
+previous scheduler order, assigns descending `queue_priority` values, and
+restores in-memory snapshots if persistence fails. The Rust `reorder_tests`
+cover priority persistence and untouched non-queued rows, rejected input,
+rollback and the unchanged-order no-op. On the frontend, `order.ts` derives the
+scheduler order for queued ids and computes single-step and drop-target moves;
+`order.test.ts` covers the helpers. Queue rows expose **Move up** and **Move
+down** in both the row menu and context menu with boundary items disabled, plus
+a drag handle whose drops reorder queued rows only. The browser tests "reorders
+queued rows with Move up and Move down from both menus", "reorders queued rows
+by dragging one row handle onto another row" and "keeps queue order and reports
+when reordering fails" cover keyboard menus, drag and drop, success messages,
+failure messages and persistence calls.
+
+## Update progress announcements
+
+`src/features/settings/updateProgress.ts` throttles the live update download
+status so screen readers hear a new percentage at most once per second and
+only after a five-point step, while the progressbar's `aria-valuenow` keeps
+moving with every chunk. `updateProgress.test.ts` covers first values, unknown
+totals, duplicates, step and interval boundaries and completion.
 
 ## What stays manual
 

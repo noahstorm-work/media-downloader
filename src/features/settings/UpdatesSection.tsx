@@ -1,9 +1,80 @@
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { Download, RefreshCw, RotateCw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUpdateStore } from "@/stores/updateStore";
 import { hintId } from "./fieldIds";
+import {
+  shouldAnnounceUpdateProgress,
+  UPDATE_PROGRESS_INTERVAL_MS,
+  UPDATE_PROGRESS_STEP,
+} from "./updateProgress";
+
+/** Keeps the live status readable while the progressbar stays current. */
+function UpdateDownloadProgress({ progress }: { progress: number | null }) {
+  const { t } = useTranslation();
+  const [announced, setAnnounced] = useState(progress);
+  const announcedRef = useRef<number | null | undefined>(progress);
+  const announcedAtRef = useRef(0);
+
+  useEffect(() => {
+    if (progress === announcedRef.current) return;
+    const now = Date.now();
+    let delay: number | null = null;
+    if (
+      shouldAnnounceUpdateProgress(
+        announcedRef.current,
+        progress,
+        now - announcedAtRef.current,
+      )
+    ) {
+      delay = 0;
+    } else if (
+      progress !== null &&
+      typeof announcedRef.current === "number" &&
+      progress > announcedRef.current &&
+      progress - announcedRef.current >= UPDATE_PROGRESS_STEP &&
+      progress < 100
+    ) {
+      const wait = Math.max(
+        0,
+        UPDATE_PROGRESS_INTERVAL_MS - (now - announcedAtRef.current),
+      );
+      delay = wait;
+    }
+    if (delay === null) return;
+    const timer = window.setTimeout(() => {
+      announcedRef.current = progress;
+      announcedAtRef.current = Date.now();
+      setAnnounced(progress);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [progress]);
+
+  return (
+    <div className="space-y-2">
+      <p className="text-sm" role="status">
+        {announced === null
+          ? t("updates.downloadingUnknown")
+          : t("updates.downloading", { percent: announced })}
+      </p>
+      <div
+        role="progressbar"
+        aria-label={t("updates.downloadingLabel")}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress ?? undefined}
+        className="bg-muted h-2 overflow-hidden rounded-full"
+      >
+        <div
+          className="bg-primary h-full transition-[width] duration-150"
+          style={{ width: `${progress ?? 0}%` }}
+        />
+      </div>
+    </div>
+  );
+}
 
 /**
  * Update controls live in Settings so the startup banner only has to point at
@@ -26,7 +97,6 @@ export function UpdatesSection({
   const download = useUpdateStore((state) => state.download);
   const install = useUpdateStore((state) => state.install);
   const retry = useUpdateStore((state) => state.retry);
-
   const busy =
     status === "checking" ||
     status === "downloading" ||
@@ -91,26 +161,7 @@ export function UpdatesSection({
       )}
 
       {status === "downloading" && (
-        <div className="space-y-2">
-          <p className="text-sm" role="status">
-            {progress === null
-              ? t("updates.downloadingUnknown")
-              : t("updates.downloading", { percent: progress })}
-          </p>
-          <div
-            role="progressbar"
-            aria-label={t("updates.downloadingLabel")}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress ?? undefined}
-            className="bg-muted h-2 overflow-hidden rounded-full"
-          >
-            <div
-              className="bg-primary h-full transition-[width] duration-150"
-              style={{ width: `${progress ?? 0}%` }}
-            />
-          </div>
-        </div>
+        <UpdateDownloadProgress progress={progress} />
       )}
 
       {status === "ready" && release && (

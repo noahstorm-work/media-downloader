@@ -382,6 +382,65 @@ test("playlist sync dialog keeps focus across loading and closing", async ({
   await expect(trigger).toBeFocused();
 });
 
+test("playlist sync dialog makes the app root inert and traps focus", async ({
+  page,
+}) => {
+  await installTauriMock(page, { playlist: 1 });
+  await page.goto("/library");
+  await page.evaluate(() => {
+    window.__mockSyncConfig = {
+      requiresSourceUrl: true,
+      suggestedUrl: "https://www.youtube.com/playlist?list=pl-seed",
+    };
+  });
+
+  const trigger = page.getByRole("button", {
+    name: "Sync Seed Playlist with the live playlist",
+  });
+  await trigger.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Playlist sync for Seed Playlist" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => {
+      const root = document.getElementById("root");
+      const modal = document.querySelector('[role="dialog"]');
+      return {
+        inert: root?.hasAttribute("inert") ?? false,
+        insideRoot: root?.contains(modal) ?? true,
+        region: modal?.closest('[role="region"]')?.getAttribute("aria-label"),
+      };
+    }),
+  ).toEqual({
+    inert: true,
+    insideRoot: false,
+    region: "Playlist sync for Seed Playlist",
+  });
+
+  const url = dialog.getByLabel("Playlist URL");
+  await expect(url).toBeFocused();
+  await dialog.getByRole("button", { name: "Preview changes" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Close", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Preview changes" }),
+  ).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => document.getElementById("root")?.hasAttribute("inert") ?? true,
+    ),
+  ).toBe(false);
+  await expect(trigger).toBeFocused();
+});
+
 test("playlist sync error retry keeps focus inside the dialog", async ({
   page,
 }) => {

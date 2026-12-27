@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Loader2, RefreshCw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -157,13 +158,20 @@ export function PlaylistSyncDialog({
     };
   }, [playlistId]);
 
+  // The dialog portals outside #root so the app behind it can be inert while
+  // open. Capture focus before marking the root inert, then remove inert before
+  // restoring focus to the trigger on close.
   useEffect(() => {
     const previous =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
+    const root = document.getElementById("root");
+    const hadInert = root?.hasAttribute("inert") ?? false;
+    root?.setAttribute("inert", "");
     dialogRef.current?.focus();
     return () => {
+      if (root && !hadInert) root.removeAttribute("inert");
       if (previous?.isConnected) previous.focus();
     };
   }, []);
@@ -259,304 +267,321 @@ export function PlaylistSyncDialog({
       preview.counts.removals
     : 0;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !applying) onClose();
-      }}
+      role="region"
+      aria-label={t("library.syncDialogLabel", { title: group.title })}
+      className="fixed inset-0 z-50"
     >
       <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="playlist-sync-title"
-        tabIndex={-1}
-        className="border-border bg-background max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-lg border p-5 shadow-xl focus:outline-none"
+        className="absolute inset-0 flex items-center justify-center bg-black/50 p-4"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !applying) onClose();
+        }}
       >
-        <div className="flex items-start justify-between gap-4">
-          <h2
-            id="playlist-sync-title"
-            aria-live="polite"
-            className="text-lg font-semibold"
-          >
-            {title}
-          </h2>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            disabled={applying}
-            aria-label={t("library.syncClose")}
-            title={t("library.syncClose")}
-            className="-mt-2 -mr-2 shrink-0"
-          >
-            <X aria-hidden="true" />
-          </Button>
-        </div>
-
-        {phase === "loading" && <SyncLoading fileCount={group.items.length} />}
-
-        {phase === "source" && (
-          <form
-            className="mt-4 space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (sourceUrl.trim()) void loadSource(sourceUrl);
-            }}
-          >
-            <p className="text-muted-foreground text-sm">
-              {t("library.syncSourceHint")}
-            </p>
-            <label className="block space-y-1.5 text-sm font-medium">
-              {t("library.syncSourceLabel")}
-              <input
-                type="url"
-                required
-                autoFocus
-                value={sourceUrl}
-                onChange={(event) => setSourceUrl(event.target.value)}
-                placeholder={t("library.syncSourcePlaceholder")}
-                className="border-input bg-background focus-visible:ring-ring mt-1.5 h-11 w-full rounded-md border px-3 text-sm font-normal shadow-sm focus-visible:ring-2 focus-visible:outline-none"
-              />
-            </label>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={onClose}>
-                {t("library.syncCancel")}
-              </Button>
-              <Button type="submit" disabled={!sourceUrl.trim()}>
-                <RefreshCw aria-hidden="true" />
-                {t("library.syncPreviewAction")}
-              </Button>
-            </div>
-          </form>
-        )}
-
-        {phase === "error" && (
-          <div className="mt-4 space-y-4">
-            <p
-              role="alert"
-              className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm"
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="playlist-sync-title"
+          tabIndex={-1}
+          className="border-border bg-background max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-lg border p-5 shadow-xl focus:outline-none"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <h2
+              id="playlist-sync-title"
+              aria-live="polite"
+              className="text-lg font-semibold"
             >
-              {error
-                ? t("library.syncFailedDetail", { detail: error })
-                : t("library.syncFailed")}
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={onClose}>
-                {t("library.syncClose")}
-              </Button>
-              <Button
-                type="button"
-                onClick={() => void loadSource(sourceUrl || undefined)}
-              >
-                {t("library.syncAgain")}
-              </Button>
-            </div>
+              {title}
+            </h2>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              disabled={applying}
+              aria-label={t("library.syncClose")}
+              title={t("library.syncClose")}
+              className="-mt-2 -mr-2 shrink-0"
+            >
+              <X aria-hidden="true" />
+            </Button>
           </div>
-        )}
 
-        {phase === "preview" && preview && (
-          <div className="mt-4 space-y-4">
-            {preview.upToDate ? (
-              <p role="status" className="text-sm">
-                {t("library.syncUpToDate")}
+          {phase === "loading" && (
+            <SyncLoading fileCount={group.items.length} />
+          )}
+
+          {phase === "source" && (
+            <form
+              className="mt-4 space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (sourceUrl.trim()) void loadSource(sourceUrl);
+              }}
+            >
+              <p className="text-muted-foreground text-sm">
+                {t("library.syncSourceHint")}
               </p>
-            ) : (
-              <>
-                <p className="text-muted-foreground text-sm">
-                  {t("library.syncSummary", { count: totalChanges })}
-                </p>
-                <div className="space-y-4">
-                  {preview.profiles
-                    .filter(
-                      (profile) =>
-                        profile.additions.length +
-                          profile.restorations.length +
-                          profile.renames.length +
-                          profile.removals.length >
-                        0,
-                    )
-                    .map((profile) => (
-                      <section
-                        key={profile.mediaKind}
-                        className="border-border space-y-3 rounded-md border p-3"
-                      >
-                        <h3 className="text-sm font-semibold">
-                          {profile.mediaKind === "audio"
-                            ? t("library.syncAudio")
-                            : t("library.syncVideo")}
-                        </h3>
-                        {profile.additions.length > 0 && (
-                          <div>
-                            <h4 className="text-xs font-medium">
-                              {t("library.syncAdditions", {
-                                count: profile.additions.length,
-                              })}
-                            </h4>
-                            <ul className="mt-1 space-y-0.5 text-sm">
-                              {profile.additions
-                                .slice(0, LIST_PREVIEW_LIMIT)
-                                .map((item) => (
-                                  <li key={item.itemId} className="break-words">
-                                    {item.title}
-                                  </li>
-                                ))}
-                            </ul>
-                            {profile.additions.length > LIST_PREVIEW_LIMIT && (
-                              <p className="text-muted-foreground mt-1 text-xs">
-                                {t("library.syncMore", {
-                                  count:
-                                    profile.additions.length -
-                                    LIST_PREVIEW_LIMIT,
-                                })}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                        {profile.restorations.length > 0 && (
-                          <div>
-                            <h4 className="text-xs font-medium">
-                              {t("library.syncRestorations", {
-                                count: profile.restorations.length,
-                              })}
-                            </h4>
-                            <ul className="mt-1 space-y-0.5 text-sm">
-                              {profile.restorations
-                                .slice(0, LIST_PREVIEW_LIMIT)
-                                .map((item) => (
-                                  <li key={item.itemId} className="break-words">
-                                    {item.title}
-                                  </li>
-                                ))}
-                            </ul>
-                            {profile.restorations.length >
-                              LIST_PREVIEW_LIMIT && (
-                              <p className="text-muted-foreground mt-1 text-xs">
-                                {t("library.syncMore", {
-                                  count:
-                                    profile.restorations.length -
-                                    LIST_PREVIEW_LIMIT,
-                                })}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                        {profile.renames.length > 0 && (
-                          <div>
-                            <h4 className="text-xs font-medium">
-                              {t("library.syncRenames", {
-                                count: profile.renames.length,
-                              })}
-                            </h4>
-                            <ul className="mt-1 space-y-1.5 text-sm">
-                              {profile.renames
-                                .slice(0, LIST_PREVIEW_LIMIT)
-                                .map((rename) => (
-                                  <li key={rename.downloadId}>
-                                    <p className="font-medium break-words">
-                                      {rename.title}
-                                    </p>
-                                    <p className="text-muted-foreground text-xs break-all">
-                                      {rename.from} → {rename.to}
-                                    </p>
-                                  </li>
-                                ))}
-                            </ul>
-                            {profile.renames.length > LIST_PREVIEW_LIMIT && (
-                              <p className="text-muted-foreground mt-1 text-xs">
-                                {t("library.syncMore", {
-                                  count:
-                                    profile.renames.length - LIST_PREVIEW_LIMIT,
-                                })}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                        {profile.removals.length > 0 && (
-                          <div>
-                            <h4 className="text-xs font-medium">
-                              {t("library.syncRemovals", {
-                                count: profile.removals.length,
-                              })}
-                            </h4>
-                            <ul className="mt-1 space-y-1.5 text-sm">
-                              {profile.removals
-                                .slice(0, LIST_PREVIEW_LIMIT)
-                                .map((removal) => (
-                                  <li key={removal.downloadId}>
-                                    <p className="flex items-center gap-1.5 font-medium break-words">
-                                      <Trash2
-                                        className="text-muted-foreground size-3.5 shrink-0"
-                                        aria-hidden="true"
-                                      />
-                                      {removal.title}
-                                    </p>
-                                    {removal.path && (
-                                      <p className="text-muted-foreground text-xs break-all">
-                                        {removal.path}
-                                      </p>
-                                    )}
-                                    {!removal.fileExists && (
-                                      <p className="text-muted-foreground text-xs">
-                                        {t("library.syncAlreadyMissing")}
-                                      </p>
-                                    )}
-                                  </li>
-                                ))}
-                            </ul>
-                            {profile.removals.length > LIST_PREVIEW_LIMIT && (
-                              <p className="text-muted-foreground mt-1 text-xs">
-                                {t("library.syncMore", {
-                                  count:
-                                    profile.removals.length -
-                                    LIST_PREVIEW_LIMIT,
-                                })}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </section>
-                    ))}
-                </div>
-                {preview.counts.removals > 0 && (
-                  <p className="text-muted-foreground text-xs">
-                    {t("library.syncTrashHint")}
-                  </p>
-                )}
-              </>
-            )}
-            <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onClose}
-                disabled={applying}
+              <label className="block space-y-1.5 text-sm font-medium">
+                {t("library.syncSourceLabel")}
+                <input
+                  type="url"
+                  required
+                  autoFocus
+                  value={sourceUrl}
+                  onChange={(event) => setSourceUrl(event.target.value)}
+                  placeholder={t("library.syncSourcePlaceholder")}
+                  className="border-input bg-background focus-visible:ring-ring mt-1.5 h-11 w-full rounded-md border px-3 text-sm font-normal shadow-sm focus-visible:ring-2 focus-visible:outline-none"
+                />
+              </label>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={onClose}>
+                  {t("library.syncCancel")}
+                </Button>
+                <Button type="submit" disabled={!sourceUrl.trim()}>
+                  <RefreshCw aria-hidden="true" />
+                  {t("library.syncPreviewAction")}
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {phase === "error" && (
+            <div className="mt-4 space-y-4">
+              <p
+                role="alert"
+                className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm"
               >
-                {t("library.syncClose")}
-              </Button>
-              {!preview.upToDate && (
+                {error
+                  ? t("library.syncFailedDetail", { detail: error })
+                  : t("library.syncFailed")}
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={onClose}>
+                  {t("library.syncClose")}
+                </Button>
                 <Button
                   type="button"
-                  onClick={() => void apply()}
+                  onClick={() => void loadSource(sourceUrl || undefined)}
+                >
+                  {t("library.syncAgain")}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {phase === "preview" && preview && (
+            <div className="mt-4 space-y-4">
+              {preview.upToDate ? (
+                <p role="status" className="text-sm">
+                  {t("library.syncUpToDate")}
+                </p>
+              ) : (
+                <>
+                  <p className="text-muted-foreground text-sm">
+                    {t("library.syncSummary", { count: totalChanges })}
+                  </p>
+                  <div className="space-y-4">
+                    {preview.profiles
+                      .filter(
+                        (profile) =>
+                          profile.additions.length +
+                            profile.restorations.length +
+                            profile.renames.length +
+                            profile.removals.length >
+                          0,
+                      )
+                      .map((profile) => (
+                        <section
+                          key={profile.mediaKind}
+                          className="border-border space-y-3 rounded-md border p-3"
+                        >
+                          <h3 className="text-sm font-semibold">
+                            {profile.mediaKind === "audio"
+                              ? t("library.syncAudio")
+                              : t("library.syncVideo")}
+                          </h3>
+                          {profile.additions.length > 0 && (
+                            <div>
+                              <h4 className="text-xs font-medium">
+                                {t("library.syncAdditions", {
+                                  count: profile.additions.length,
+                                })}
+                              </h4>
+                              <ul className="mt-1 space-y-0.5 text-sm">
+                                {profile.additions
+                                  .slice(0, LIST_PREVIEW_LIMIT)
+                                  .map((item) => (
+                                    <li
+                                      key={item.itemId}
+                                      className="break-words"
+                                    >
+                                      {item.title}
+                                    </li>
+                                  ))}
+                              </ul>
+                              {profile.additions.length >
+                                LIST_PREVIEW_LIMIT && (
+                                <p className="text-muted-foreground mt-1 text-xs">
+                                  {t("library.syncMore", {
+                                    count:
+                                      profile.additions.length -
+                                      LIST_PREVIEW_LIMIT,
+                                  })}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          {profile.restorations.length > 0 && (
+                            <div>
+                              <h4 className="text-xs font-medium">
+                                {t("library.syncRestorations", {
+                                  count: profile.restorations.length,
+                                })}
+                              </h4>
+                              <ul className="mt-1 space-y-0.5 text-sm">
+                                {profile.restorations
+                                  .slice(0, LIST_PREVIEW_LIMIT)
+                                  .map((item) => (
+                                    <li
+                                      key={item.itemId}
+                                      className="break-words"
+                                    >
+                                      {item.title}
+                                    </li>
+                                  ))}
+                              </ul>
+                              {profile.restorations.length >
+                                LIST_PREVIEW_LIMIT && (
+                                <p className="text-muted-foreground mt-1 text-xs">
+                                  {t("library.syncMore", {
+                                    count:
+                                      profile.restorations.length -
+                                      LIST_PREVIEW_LIMIT,
+                                  })}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          {profile.renames.length > 0 && (
+                            <div>
+                              <h4 className="text-xs font-medium">
+                                {t("library.syncRenames", {
+                                  count: profile.renames.length,
+                                })}
+                              </h4>
+                              <ul className="mt-1 space-y-1.5 text-sm">
+                                {profile.renames
+                                  .slice(0, LIST_PREVIEW_LIMIT)
+                                  .map((rename) => (
+                                    <li key={rename.downloadId}>
+                                      <p className="font-medium break-words">
+                                        {rename.title}
+                                      </p>
+                                      <p className="text-muted-foreground text-xs break-all">
+                                        {rename.from} → {rename.to}
+                                      </p>
+                                    </li>
+                                  ))}
+                              </ul>
+                              {profile.renames.length > LIST_PREVIEW_LIMIT && (
+                                <p className="text-muted-foreground mt-1 text-xs">
+                                  {t("library.syncMore", {
+                                    count:
+                                      profile.renames.length -
+                                      LIST_PREVIEW_LIMIT,
+                                  })}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          {profile.removals.length > 0 && (
+                            <div>
+                              <h4 className="text-xs font-medium">
+                                {t("library.syncRemovals", {
+                                  count: profile.removals.length,
+                                })}
+                              </h4>
+                              <ul className="mt-1 space-y-1.5 text-sm">
+                                {profile.removals
+                                  .slice(0, LIST_PREVIEW_LIMIT)
+                                  .map((removal) => (
+                                    <li key={removal.downloadId}>
+                                      <p className="flex items-center gap-1.5 font-medium break-words">
+                                        <Trash2
+                                          className="text-muted-foreground size-3.5 shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                        {removal.title}
+                                      </p>
+                                      {removal.path && (
+                                        <p className="text-muted-foreground text-xs break-all">
+                                          {removal.path}
+                                        </p>
+                                      )}
+                                      {!removal.fileExists && (
+                                        <p className="text-muted-foreground text-xs">
+                                          {t("library.syncAlreadyMissing")}
+                                        </p>
+                                      )}
+                                    </li>
+                                  ))}
+                              </ul>
+                              {profile.removals.length > LIST_PREVIEW_LIMIT && (
+                                <p className="text-muted-foreground mt-1 text-xs">
+                                  {t("library.syncMore", {
+                                    count:
+                                      profile.removals.length -
+                                      LIST_PREVIEW_LIMIT,
+                                  })}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </section>
+                      ))}
+                  </div>
+                  {preview.counts.removals > 0 && (
+                    <p className="text-muted-foreground text-xs">
+                      {t("library.syncTrashHint")}
+                    </p>
+                  )}
+                </>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onClose}
                   disabled={applying}
                 >
-                  {applying && (
-                    <Loader2
-                      className="size-4 animate-spin"
-                      aria-hidden="true"
-                    />
-                  )}
-                  {applying
-                    ? t("library.syncApplying")
-                    : t("library.syncApply")}
+                  {t("library.syncClose")}
                 </Button>
-              )}
+                {!preview.upToDate && (
+                  <Button
+                    type="button"
+                    onClick={() => void apply()}
+                    disabled={applying}
+                  >
+                    {applying && (
+                      <Loader2
+                        className="size-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {applying
+                      ? t("library.syncApplying")
+                      : t("library.syncApply")}
+                  </Button>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -122,7 +122,7 @@ function useMenuDismiss(
 }
 
 const menuClassName =
-  "border-border bg-popover text-popover-foreground z-50 min-w-44 rounded-md border p-1 shadow-md focus:outline-none";
+  "border-border bg-popover text-popover-foreground pointer-events-auto z-50 min-w-44 rounded-md border p-1 shadow-md focus:outline-none";
 
 function menuStyle(position: { left: number; top: number } | null) {
   return {
@@ -209,19 +209,25 @@ export function ContextMenu({
   useMenuKeyboard(menuRef, position !== null, "first", handleClose);
 
   return createPortal(
-    <MenuFocusContext.Provider value={restoreFocus}>
-      <div
-        ref={menuRef}
-        role="menu"
-        aria-label={label}
-        tabIndex={-1}
-        data-context-menu
-        style={menuStyle(position)}
-        className={menuClassName}
-      >
-        {children}
-      </div>
-    </MenuFocusContext.Provider>,
+    <div
+      role="region"
+      aria-label={label}
+      className="pointer-events-none fixed inset-0 z-50"
+    >
+      <MenuFocusContext.Provider value={restoreFocus}>
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label={label}
+          tabIndex={-1}
+          data-context-menu
+          style={menuStyle(position)}
+          className={menuClassName}
+        >
+          {children}
+        </div>
+      </MenuFocusContext.Provider>
+    </div>,
     document.body,
   );
 }
@@ -280,14 +286,20 @@ export function AnchoredMenu<T extends HTMLElement>({
 
   return createPortal(
     <div
-      ref={menuRef}
-      role="menu"
+      role="region"
       aria-label={label}
-      tabIndex={-1}
-      style={menuStyle(position)}
-      className={menuClassName}
+      className="pointer-events-none fixed inset-0 z-50"
     >
-      {children}
+      <div
+        ref={menuRef}
+        role="menu"
+        aria-label={label}
+        tabIndex={-1}
+        style={menuStyle(position)}
+        className={menuClassName}
+      >
+        {children}
+      </div>
     </div>,
     document.body,
   );
@@ -298,23 +310,27 @@ export function MenuItem({
   children,
   onClick,
   destructive,
+  disabled,
 }: {
   icon: LucideIcon;
   children: ReactNode;
   onClick: () => void;
   destructive?: boolean;
+  disabled?: boolean;
 }) {
   const restoreFocus = useContext(MenuFocusContext);
   return (
     <button
       type="button"
       role="menuitem"
+      disabled={disabled}
       onClick={() => {
+        if (disabled) return;
         restoreFocus?.();
         onClick();
       }}
       className={cn(
-        "focus-visible:ring-ring hover:bg-accent flex min-h-11 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none",
+        "focus-visible:ring-ring hover:bg-accent flex min-h-11 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
         destructive && "text-destructive hover:bg-destructive/10",
       )}
     >
