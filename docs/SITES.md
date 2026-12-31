@@ -107,8 +107,9 @@ Vimeo is not claimed: the pinned extractor requires a login even for public
 videos, so it belongs to the cookie tier.
 
 The nightly `.github/workflows/canary.yml` run checks these URLs with the
-pinned yt-dlp build. YouTube's cloud-IP login wall is reported as inconclusive,
-not as a failed extractor. Other sites in the canary treat a sign-in wall,
+pinned yt-dlp build, retrying a failed site extraction twice before opening an
+issue so a transient site response is not treated as a regression. YouTube's
+cloud-IP login wall is reported as inconclusive, not as a failed extractor. Other sites in the canary treat a sign-in wall,
 rate limit or network timeout the same way; Rumble's row also treats an HTTP
 403 as inconclusive because the site refuses the datacenter IP. The issue
 only opens when the extractor itself stops returning usable metadata.

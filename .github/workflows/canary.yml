@@ -273,19 +273,34 @@ jobs:
           chmod +x "$binary"
           echo "yt-dlp $("$binary" --version)"
 
-          if "$binary" --flat-playlist --simulate --no-warnings \
-              --dump-single-json "$URL" > /tmp/site.json 2>/tmp/site.err; then
-            if [ "$EXPECT" = "playlist" ]; then
-              ok=$(jq -r 'if ._type == "playlist" and (.entries | length) > 0 then "yes" else "no" end' /tmp/site.json)
+          # A site can occasionally serve a malformed or incomplete response.
+          # Retry before opening an issue so a transient failure does not look
+          # like an extractor regression.
+          attempts=3
+          delay=10
+          for attempt in $(seq 1 "$attempts"); do
+            : > /tmp/site.err
+            if "$binary" --flat-playlist --simulate --no-warnings \
+                --dump-single-json "$URL" > /tmp/site.json 2>/tmp/site.err; then
+              if [ "$EXPECT" = "playlist" ]; then
+                ok=$(jq -r 'if ._type == "playlist" and (.entries | length) > 0 then "yes" else "no" end' /tmp/site.json 2>/dev/null || echo no)
+              else
+                ok=$(jq -r 'if ._type == "video" and (.formats | length) > 0 then "yes" else "no" end' /tmp/site.json 2>/dev/null || echo no)
+              fi
             else
-              ok=$(jq -r 'if ._type == "video" and (.formats | length) > 0 then "yes" else "no" end' /tmp/site.json)
+              ok=no
             fi
             if [ "$ok" = "yes" ]; then
               echo "result=ok" >> "$GITHUB_OUTPUT"
               echo "Extraction succeeded."
               exit 0
             fi
-          fi
+            if [ "$attempt" -lt "$attempts" ]; then
+              echo "Extraction attempt ${attempt}/${attempts} failed; retrying in ${delay}s."
+              cat /tmp/site.err
+              sleep "$delay"
+            fi
+          done
 
           cat /tmp/site.err
           blocked=0
