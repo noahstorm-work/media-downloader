@@ -6,6 +6,23 @@ All notable changes to Media Downloader are documented here. The format follows
 section for the pushed tag and uses it for both the release page and the in-app
 update notes.
 
+## [0.23.1] - 2027-01-01
+
+Security and maintenance release; no application behavior changed.
+
+### Security
+
+- Updated `zbus` to 5.19.3 and 6.12.0, and `zvariant` to 5.15.2, for
+  RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0741 and
+  RUSTSEC-2026-0752 (D-Bus message handling and deadlock denial-of-service
+  issues).
+
+### Changed
+
+- The nightly engine canary now retries extraction up to three times, with a
+  10-second delay, before reporting a site regression, so transient network
+  failures do not raise false alarms.
+
 ## [0.23.0] - 2026-12-27
 
 ### Added
